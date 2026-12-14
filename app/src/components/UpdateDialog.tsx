@@ -1,7 +1,18 @@
 import { useState } from 'react';
-import { Linking, ScrollView } from 'react-native';
+import { Alert, Linking, ScrollView } from 'react-native';
+import * as Network from 'expo-network';
 import { Button, Dialog, Portal, Text } from 'react-native-paper';
 import { installUpdate, type Release } from '../update';
+
+// On mobile data, confirm before pulling the ~31 MB APK; on Wi-Fi just go. Unknown network → treat as Wi-Fi (don't block).
+async function okToDownload(release: Release): Promise<boolean> {
+  const net = await Network.getNetworkStateAsync().catch(() => null);
+  if (!net || net.type === Network.NetworkStateType.WIFI) return true;
+  const mb = release.size ? ` ~${Math.round(release.size / 1e6)} MB` : '';
+  return new Promise((res) => Alert.alert('Mobil veri',
+    `Wi-Fi'de değilsin. Güncelleme${mb} mobil verinden inecek. Devam edilsin mi?`,
+    [{ text: 'Vazgeç', style: 'cancel', onPress: () => res(false) }, { text: 'Devam', onPress: () => res(true) }]));
+}
 
 // "Yeni sürüm var" dialog: release notes, then download + open the installer (browser as a fallback).
 export default function UpdateDialog({ release, onClose }: { release: Release | null; onClose: () => void }) {
@@ -9,6 +20,7 @@ export default function UpdateDialog({ release, onClose }: { release: Release | 
   const [error, setError] = useState<string | null>(null);
   const go = async () => {
     if (!release) return;
+    if (!(await okToDownload(release))) return;
     setBusy(true); setError(null);
     try { await installUpdate(release); onClose(); }
     catch (e: any) { setError(e?.message ?? 'İndirme başarısız'); }

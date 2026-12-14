@@ -7,7 +7,7 @@ import * as IntentLauncher from 'expo-intent-launcher';
 
 const REPO = 'alifuaderkan/itu-mobil';
 export const APP_ID = 'dev.itumaterial.app';
-export type Release = { build: number; notes: string; apk: string; page: string };
+export type Release = { build: number; notes: string; apk: string; page: string; size: number };
 
 export const currentBuild = () => Number(Application.nativeBuildVersion) || 0;
 // Expo Go / dev builds report the host app's version; only the real APK can update itself.
@@ -17,9 +17,11 @@ export async function latestRelease(): Promise<Release | null> {
   const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } });
   if (!r.ok) return null;
   const j = await r.json();
-  const apk = j.assets?.find((a: any) => a.name.endsWith('.apk'))?.browser_download_url;
+  const asset = j.assets?.find((a: any) => a.name.endsWith('.apk'));
   const build = Number(/build-(\d+)/.exec(j.tag_name ?? '')?.[1]);
-  return apk && build ? { build, notes: (j.body ?? '').trim(), apk, page: j.html_url } : null;
+  return asset?.browser_download_url && build
+    ? { build, notes: (j.body ?? '').trim(), apk: asset.browser_download_url, page: j.html_url, size: asset.size ?? 0 }
+    : null;
 }
 
 export async function checkUpdate(): Promise<Release | null> {
