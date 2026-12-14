@@ -10,7 +10,9 @@ module.exports = ({ config }) => {
     android: { ...config.android, versionCode: build },
     // OTA: JS-only changes ship as a few-MB bundle from our Cloudflare Worker (ota/); a native change (new fingerprint)
     // still needs a full APK. Applied on the next cold start.
-    runtimeVersion: { policy: 'fingerprint' },
+    // CI passes the fingerprint it already computed: with the policy object, gradle re-fingerprints mid-build while
+    // android/ fills with build output, which stalled the build for 30+ min.
+    runtimeVersion: process.env.OTA_RUNTIME || { policy: 'fingerprint' },
     updates: { url: OTA_URL, checkAutomatically: 'ON_LOAD', fallbackToCacheTimeout: 0 },
   };
 };

@@ -24,6 +24,7 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30 # a normal APK build takes ~9 min
     defaults:
       run:
         working-directory: app
@@ -52,6 +53,7 @@ jobs:
           ota=false; if [ "$code" = 200 ] && [ "${{ inputs.apk }}" != true ]; then ota=true; fi
           echo "runtime $rt · apk marker HTTP $code · ota=$ota"
           echo "v=$rt" >> "$GITHUB_OUTPUT"; echo "ota=$ota" >> "$GITHUB_OUTPUT"
+          echo "OTA_RUNTIME=$rt" >> "$GITHUB_ENV" # app.config.js: later steps (export, gradle) use this, no re-fingerprint
 
       - name: OTA update
         if: steps.rt.outputs.ota == 'true'
