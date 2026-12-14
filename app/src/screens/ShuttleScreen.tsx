@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Banner, Card, SegmentedButtons, Text, useTheme } from 'react-native-paper';
+import { Appbar, Banner, Card, SegmentedButtons, Text, useTheme } from 'react-native-paper';
 import { ituLive, type ShuttleInfo } from '../api/client';
 import Header from '../components/Header';
 import LeafletMap from '../components/LeafletMap';
@@ -65,7 +65,19 @@ export default function ShuttleScreen() {
 
   return (
     <View style={styles.flex}>
-      <Header title="Ring" subtitle={`${vehicles.length} araç takipte`} />
+      <Header title="Ring" subtitle={`${vehicles.length} araç takipte`}>
+        {view === 'map' && <Appbar.Action icon="refresh" onPress={pos.reload} disabled={pos.loading} accessibilityLabel="Konumları yenile" />}
+      </Header>
+      <SegmentedButtons style={styles.seg} value={view} onValueChange={(v) => setView(v as 'times' | 'map')} buttons={[
+        { value: 'times', label: 'Sefer saatleri', icon: 'clock-outline' }, { value: 'map', label: 'Canlı harita', icon: 'map-marker-radius' }]} />
+      {/* The map lives outside the pull-to-refresh scroll: inside it, Android's refresh gesture stole map pans. */}
+      {view === 'map' ? (
+        <LeafletMap style={styles.map} center={[41.1035, 29.0245]} zoom={14}
+          pins={vehicles.map((v) => ({ lat: v.Latitude, lng: v.Longitude, title: v.DeviceNo, color: v.TypeKey === 'staff' ? theme.colors.tertiary : theme.colors.primary,
+            subtitle: `${v.TypeKey === 'staff' ? 'Personel' : 'Öğrenci'} · ${v.Speed} km/s · ${fmtDate(v.LastUpdate)}` }))}
+          onOpen={(p) => openInMaps(p.lat, p.lng, p.title)} />
+      ) : (
+      <>
       <SegmentedButtons style={styles.seg} value={who} onValueChange={(v) => setWho(v as 'student' | 'staff')} buttons={[
         { value: 'student', label: 'Öğrenci', icon: 'school-outline' }, { value: 'staff', label: 'Personel', icon: 'briefcase-outline' }]} />
       <LoadScroll state={{ ...times, reload: () => { times.reload(); pos.reload(); } }}>
@@ -76,15 +88,10 @@ export default function ShuttleScreen() {
             <Column title={info.Rota2Title} times={info.Rota2} />
           </View>
         )}
-        <SegmentedButtons style={styles.seg} value={view} onValueChange={(v) => setView(v as 'times' | 'map')} buttons={[
-          { value: 'times', label: 'Sefer saatleri', icon: 'clock-outline' }, { value: 'map', label: 'Canlı harita', icon: 'map-marker-radius' }]} />
-        {view === 'times' ? info && <Table info={info} /> : (
-          <LeafletMap style={styles.map} center={[41.1035, 29.0245]} zoom={14}
-            pins={vehicles.map((v) => ({ lat: v.Latitude, lng: v.Longitude, title: v.DeviceNo, color: v.TypeKey === 'staff' ? theme.colors.tertiary : theme.colors.primary,
-              subtitle: `${v.TypeKey === 'staff' ? 'Personel' : 'Öğrenci'} · ${v.Speed} km/s · ${fmtDate(v.LastUpdate)}` }))}
-            onOpen={(p) => openInMaps(p.lat, p.lng, p.title)} />
-        )}
+        {info && <Table info={info} />}
       </LoadScroll>
+      </>
+      )}
     </View>
   );
 }
@@ -95,7 +102,7 @@ const styles = StyleSheet.create({
   cols: { flexDirection: 'row', gap: 8, paddingHorizontal: 12 },
   col: { flex: 1 },
   next: { marginVertical: 4 },
-  map: { height: 420, marginHorizontal: 12, marginBottom: 12 },
+  map: { flex: 1, marginHorizontal: 12, marginBottom: 12 },
   table: { marginHorizontal: 12, marginBottom: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: 8 },
   row: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth },
   cell: { flex: 1, textAlign: 'center', paddingVertical: 10, paddingHorizontal: 4 },
