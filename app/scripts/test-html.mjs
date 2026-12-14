@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 const src = ts.transpileModule(readFileSync(new URL('../src/api/html.ts', import.meta.url), 'utf8'),
   { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-const { parseCourses, parseFiles, hiddenFields, parseKart, parseBoard, parseThread, trDate, splitLinks, parseTL } = await import(`data:text/javascript,${encodeURIComponent(src)}`);
+const { parseCourses, parseFiles, hiddenFields, parseKart, parseBoard, parseThread, trDate, splitLinks, parseTL, parseTables } = await import(`data:text/javascript,${encodeURIComponent(src)}`);
 const k = `<li><strong>BLG 223E</strong><ul><li><a id="x" href="/Sinif/19940.120016"><span id="e">CRN: 12472</span></a><script>var t='CRN'</script></li><li><a href="/Sinif/19940.120017">CRN: 12473</a></li></ul></li><li><strong>TUR 101</strong><ul><li><a href="/Sinif/31184.121329">CRN: 10129</a></li></ul></li><a href="/Sinif/31184.121329">dup</a>`;
 assert.deepStrictEqual(parseCourses(k), [
   { path: '/Sinif/19940.120016', code: 'BLG 223E', label: 'CRN: 12472' },
@@ -48,4 +48,12 @@ assert.deepStrictEqual(splitLinks('bkz. https://en.wikipedia.org/wiki/Foo_(bar).
   { text: 'https://a.com/b', href: 'https://a.com/b' }, { text: ') mail: ' }, { text: 'a.b@itu.edu.tr', href: 'mailto:a.b@itu.edu.tr' }]);
 assert.strictEqual(trDate('30 Eylül 2026 19:16'), new Date(2026, 8, 30, 19, 16).getTime());
 assert.deepStrictEqual(['150', '150,5', '150.50', ' 50 ', '1.000', '1.000,50', '50abc', '', ',5'].map(parseTL), [150, 150.5, 150.5, 50, NaN, NaN, NaN, NaN, NaN]);
+// parseTables: portal yurt debt table (fake data, shaped like the ASP.NET repeater). Tags stripped, &nbsp; → space.
+const yurt = `<table><tr><th>Dekont Y&#252;kleme</th><th>Bor&#231; Tipi</th><th>Kalan</th><th>Durum</th></tr>
+  <tr><td><a href="x">Belge Detay&#305;</a></td><td>Ayl&#305;k &#214;deme</td><td>100,00&nbsp;TL</td><td><span>&#214;denmedi</span></td></tr>
+  <tr><td></td><td></td><td></td><td></td></tr></table>`;
+assert.deepStrictEqual(parseTables(yurt), [{
+  headers: ['Dekont Yükleme', 'Borç Tipi', 'Kalan', 'Durum'],
+  rows: [['Belge Detayı', 'Aylık Ödeme', '100,00 TL', 'Ödenmedi']],
+}]);
 console.log('html parsers ok');

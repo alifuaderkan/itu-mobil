@@ -17,6 +17,7 @@ import ProfileScreen from './screens/ProfileScreen';
 import LinksScreen from './screens/LinksScreen';
 import SettingsScreen from './screens/SettingsScreen';
 import KampusKartScreen from './screens/KampusKartScreen';
+import YurtScreen from './screens/YurtScreen';
 
 export type Ctx = { session: LoginSession; setUnread: (n: number) => void; onSignOut: () => void };
 export type Module = { key: string; title: string; icon: string; iconActive?: string; render: (c: Ctx) => ReactNode };
@@ -28,6 +29,7 @@ export const MODULES: Module[] = [
   { key: 'food', title: 'Yemek', icon: 'silverware', iconActive: 'silverware-fork-knife', render: () => <FoodScreen /> },
   { key: 'notif', title: 'Bildirimler', icon: 'bell-outline', iconActive: 'bell', render: (c) => <NotificationsScreen onUnread={c.setUnread} /> },
   { key: 'kart', title: 'Kampüs Kart', icon: 'credit-card-outline', iconActive: 'credit-card', render: () => <KampusKartScreen /> },
+  { key: 'yurt', title: 'Yurt', icon: 'bed-outline', iconActive: 'bed', render: () => <YurtScreen /> },
   { key: 'ring', title: 'Ring', icon: 'bus', iconActive: 'bus-side', render: () => <ShuttleScreen /> },
   { key: 'map', title: 'Harita', icon: 'map-outline', iconActive: 'map', render: () => <MapScreen /> },
   { key: 'directory', title: 'Rehber', icon: 'account-search-outline', iconActive: 'account-search', render: () => <DirectoryScreen /> },

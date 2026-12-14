@@ -14,6 +14,19 @@ export function hiddenFields(html: string) {
   return out;
 }
 
+export type Table = { headers: string[]; rows: string[][] };
+const cellText = (h: string) => unescapeHtml(h.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+// Every <table> as headers + data rows, tags stripped. shortcut: non-greedy match assumes data tables aren't nested
+// (true on the portal yurt pages, ASP.NET repeaters); revisit if a page nests one data table inside another.
+export function parseTables(html: string): Table[] {
+  return [...html.matchAll(/<table[^>]*>([\s\S]*?)<\/table>/gi)].map(([, body]) => ({
+    headers: [...body.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/gi)].map((m) => cellText(m[1])),
+    rows: [...body.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)]
+      .map((m) => [...m[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((c) => cellText(c[1])))
+      .filter((r) => r.some((c) => c)),
+  })).filter((t) => t.headers.length || t.rows.length);
+}
+
 
 export type Course = { path: string; code: string; label: string };
 // kind = Ninova's row icon token (ikon-<kind>.png): pdf, word, excel, ppt, zip, html, jpg, klasor… → file type/extension.
