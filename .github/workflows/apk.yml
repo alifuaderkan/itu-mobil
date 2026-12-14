@@ -9,7 +9,7 @@ permissions:
   contents: write
 concurrency:
   group: apk
-  cancel-in-progress: true
+  cancel-in-progress: false # every push gets its own release
 jobs:
   build:
     runs-on: ubuntu-latest

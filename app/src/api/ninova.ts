@@ -111,3 +111,29 @@ export async function getThread(href: string) {
   await ensureWebSession();
   return parseThread(await (await page(BASE + href)).res.text());
 }
+
+// Board postbacks (plain WebForms, no __EVENTVALIDATION). These are visible to the whole class.
+async function boardPostback(url: string, target: string, fields: Record<string, string>) {
+  await ensureWebSession();
+  const html = await (await page(url)).res.text();
+  if (!Object.keys(fields).every((k) => html.includes(`name="${k}"`))) throw new Error('Bu panoya yazılamıyor');
+  const { res } = await page(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: formBody({ ...hiddenFields(html), ...fields, __EVENTTARGET: target, __EVENTARGUMENT: '' }) });
+  return { before: html, after: await res.text() };
+}
+
+export async function replyThread(href: string, text: string) {
+  const { before, after } = await boardPostback(BASE + href, 'ctl00$ContentPlaceHolder1$lbMesajEkle',
+    { ctl00$ContentPlaceHolder1$txtMesaj: text });
+  const posts = parseThread(after);
+  if (posts.length <= parseThread(before).length) throw new Error('Ninova mesajı kaydetmedi');
+  return posts;
+}
+
+export async function newThread(coursePath: string, title: string, text: string) {
+  const url = `${BASE}${coursePath}/MesajPanosu`;
+  await boardPostback(url, 'ctl00$ContentPlaceHolder1$lbEkle',
+    { ctl00$ContentPlaceHolder1$txtBaslik: title, ctl00$ContentPlaceHolder1$txtIcerik: text });
+  const board = parseBoard(await (await page(url)).res.text());
+  if (!board.some((t) => t.title.trim() === title.trim())) throw new Error('Ninova konuyu kaydetmedi');
+}
