@@ -12,6 +12,8 @@ Ninova'ya ödev yükle, Kepler notlarını gör, Kampüs Kart'a para yükle, rin
 ![Platform](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white)
 ![Expo](https://img.shields.io/badge/Expo-SDK%2058-000020?logo=expo)
 
+![İTÜ Material](docs/tanitim.png)
+
 ### [⬇️ APK'yı indir](https://github.com/alifuaderkan/itu-mobil/releases/latest/download/itu-material.apk)
 
 </div>
@@ -34,6 +36,14 @@ Resmî uygulama mobil Ninova'da salt-okunur, notlar için tarayıcıya gönderir
 | Tek seferlik giriş, oturum hiç düşmez | ✅ | ✅ |
 | Alt menüyü kendin düzenle | ❌ | ✅ |
 | Paket boyutu (JS) | 4.4 MB | ~2 MB |
+
+## Ekranlar
+
+| Ana sayfa | Ninova | Kepler | Yemekhane |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/ana-sayfa.png" width="200"> | <img src="docs/ninova.png" width="200"> | <img src="docs/kepler.png" width="200"> | <img src="docs/yemek.png" width="200"> |
+
+<sub>Görsellerdeki kişi, not ve bakiye bilgileri örnektir; yemek menüsü İTÜ'nün gerçek menüsüdür.</sub>
 
 ## Özellikler
 
