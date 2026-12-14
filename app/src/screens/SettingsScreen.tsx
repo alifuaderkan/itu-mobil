@@ -7,6 +7,7 @@ import { setNotifications } from '../notify';
 import { canUpdate, checkUpdate, currentBuild, type Release } from '../update';
 import UpdateDialog from '../components/UpdateDialog';
 import { useState } from 'react';
+import { isDynamicThemeSupported } from '@pchmn/expo-material3-theme';
 
 export default function SettingsScreen({ onSignOut }: { onSignOut: () => void }) {
   const { settings, update } = useSettings();
@@ -35,6 +36,10 @@ export default function SettingsScreen({ onSignOut }: { onSignOut: () => void })
           { value: 'system', label: 'Sistem', icon: 'theme-light-dark' },
           { value: 'light', label: 'Açık', icon: 'white-balance-sunny' },
           { value: 'dark', label: 'Koyu', icon: 'weather-night' }]} />
+        <List.Item title="Dinamik renk" descriptionNumberOfLines={2}
+          description={isDynamicThemeSupported ? 'Telefonunun duvar kağıdı renklerini kullan (Material You)' : 'Bu cihazda Material You yok; İTÜ mavisi tonları kullanılır'}
+          left={(p) => <List.Icon {...p} icon="palette-outline" />}
+          right={() => <Switch value={settings.dynamicColor} onValueChange={(v) => update({ dynamicColor: v })} />} />
         <List.Subheader>Bildirimler</List.Subheader>
         <List.Item title="Bildirim gönder" description="Yeni not, ödev, duyuru ve teslimden 1 gün önce hatırlatma (~30 dk'da bir kontrol)"
           descriptionNumberOfLines={3} left={(p) => <List.Icon {...p} icon="bell-ring-outline" />}

@@ -1,7 +1,8 @@
 import { MD3LightTheme, MD3DarkTheme } from 'react-native-paper';
 
-// ITU brand blue as the Material 3 seed/primary.
-const ITU = '#004B93';
+// ITU brand blue as the Material 3 seed/primary (also the fallback for dynamic color).
+export const ITU_SEED = '#004B93';
+const ITU = ITU_SEED;
 
 export const lightTheme = {
   ...MD3LightTheme,

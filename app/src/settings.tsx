@@ -3,8 +3,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 
 export type ThemePref = 'system' | 'light' | 'dark';
-export type Settings = { tabs: string[]; theme: ThemePref; notify: boolean };
-export const DEFAULTS: Settings = { tabs: ['home', 'ninova', 'kepler', 'food', 'notif'], theme: 'system', notify: true };
+export type Settings = { tabs: string[]; theme: ThemePref; notify: boolean; dynamicColor: boolean };
+export const DEFAULTS: Settings = { tabs: ['home', 'ninova', 'kepler', 'food', 'notif'], theme: 'system', notify: true, dynamicColor: true };
 export const MAX_TABS = 5; // Material 3 bottom bar limit
 const KEY = 'itu.settings';
 
