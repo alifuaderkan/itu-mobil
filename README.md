@@ -47,7 +47,7 @@ Resmî uygulama mobil Ninova'da salt-okunur, notlar için tarayıcıya gönderir
 
 ## Özellikler
 
-- 📚 **Ninova** — tüm derslerin ödev, duyuru ve mesaj panoları tek akışta (konu aç, cevap yaz); dosya seç → ödevi yükle; yüklediklerini zip olarak indir; ders/sınıf dosyaları klasör klasör.
+- 📚 **Ninova** — tüm derslerin ödev, duyuru ve mesaj panoları tek akışta (ara, derse göre süz, sırala, yeni mesajları gör, konu aç, cevap yaz); dosya seç → ödevi yükle; yüklediklerini zip olarak indir; ders/sınıf dosyaları klasör klasör.
 - 🎓 **Kepler** — GNO, dönem ortalaması, dönem içi notlar (ağırlık, sınıf ortalaması, sıralama), dönem dönem harf notları, ders saatleri ve derslikler.
 - 💳 **Kampüs Kart** — yemekhane bakiyesi ana sayfanın en üstünde; bankanın 3D Secure sayfasıyla para yükleme (kart bilgilerin uygulamadan geçmez); kütüphane cezası, spor tesisi ödemeleri.
 - 🍽️ **Yemekhane** — 1 ay ileriye öğle/akşam/vegan menü, kalori ve makrolar, alerjenler, yemeğe özel ikonlar; toplam kalori seçtiğin tatlı/salata/içeceğe göre hesaplanır.
@@ -71,7 +71,7 @@ cd app
 npm install
 npx expo start          # Expo Go ile telefonda aç (Node >= 22.13)
 npx tsc --noEmit        # tip kontrolü
-node scripts/test-html.mjs && node scripts/test-food-icons.mjs   # ayrıştırıcı ve ikon testleri
+node scripts/test-html.mjs && node scripts/test-board.mjs && node scripts/test-food-icons.mjs   # ayrıştırıcı ve ikon testleri
 ```
 
 `main`'e her push'ta [GitHub Actions](.github/workflows/apk.yml) imzalı bir release APK derler ve Releases'e yayınlar.

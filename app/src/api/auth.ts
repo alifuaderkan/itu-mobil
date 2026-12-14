@@ -66,6 +66,6 @@ export async function signOut() {
   await Promise.all([K.creds, K.session].map((k) => SecureStore.deleteItemAsync(k)));
   // Personal data cached for offline use and the notification state go too.
   const keys = await AsyncStorage.getAllKeys().catch(() => [] as string[]);
-  await AsyncStorage.removeMany(keys.filter((k) => k.startsWith('api:') || k === 'notify.state')).catch(() => {});
+  await AsyncStorage.removeMany(keys.filter((k) => k.startsWith('api:') || k === 'notify.state' || k.startsWith('board.'))).catch(() => {});
   ituLive.setSession(null);
 }
