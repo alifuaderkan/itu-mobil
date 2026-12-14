@@ -22,8 +22,12 @@ Notifications.setNotificationHandler({
 
 const say = (title: string, body: string) => Notifications.scheduleNotificationAsync({ content: { title, body }, trigger: null });
 
+// Grades change rarely, but checking them is the heavy part (full girisv3 SSO + a request per class). Doing it every
+// 30 min drained the battery, so the background run only checks Kepler every few hours. Notifications/assignments stay 30 min.
+const KEPLER_EVERY = 3 * 3600e3;
+
 // Everything worth a notification right now, which sources loaded, and the Ninova feed (reused for deadlines).
-async function collect() {
+async function collect(withKepler: boolean) {
   const items: Item[] = [], ok: string[] = [];
   const [notif, feed] = await Promise.allSettled([ituLive.getNotifications(), ituLive.getNinovaFeed()]);
   if (notif.status === 'fulfilled') {
@@ -34,8 +38,8 @@ async function collect() {
     ok.push('o');
     for (const o of feed.value.NinovaOdevListesi ?? []) items.push([`o:${o.OdevId}`, `Yeni ödev · ${o.DersKodu}`, o.OdevBaslik]);
   }
-  // Kepler needs a web login; skip quietly if it fails.
-  try {
+  // Kepler needs a web login; skip quietly if it fails. Throttled (see KEPLER_EVERY).
+  if (withKepler) try {
     const ds = await kepler.donemler();
     const cur = Math.max(...ds.map((d) => d.akademikDonemId));
     for (const s of await kepler.siniflar(cur))
@@ -63,10 +67,13 @@ async function scheduleDeadlines(odevler: any[]) {
 export async function runCheck() {
   if (!(await loadSaved())) return;
   const raw = await AsyncStorage.getItem(STATE);
-  const { items, ok, odevler } = await collect();
-  const { say: news, next } = diff(raw ? JSON.parse(raw) : null, items, ok);
+  const state = raw ? JSON.parse(raw) : null;
+  const now = Date.now();
+  const withKepler = !state?.lastKepler || now - state.lastKepler > KEPLER_EVERY;
+  const { items, ok, odevler } = await collect(withKepler);
+  const { say: news, next } = diff(state, items, ok);
   for (const [, t, b] of news) await say(t, b);
-  await AsyncStorage.setItem(STATE, JSON.stringify(next));
+  await AsyncStorage.setItem(STATE, JSON.stringify({ ...next, lastKepler: withKepler ? now : state?.lastKepler }));
   if (odevler) await scheduleDeadlines(odevler).catch(() => {});
 }
 
