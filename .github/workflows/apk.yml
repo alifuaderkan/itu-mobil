@@ -37,7 +37,9 @@ jobs:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: |
           if [ -n "$KEYSTORE_B64" ]; then echo "$KEYSTORE_B64" | base64 -d > android/app/debug.keystore; fi
-      - run: ./gradlew assembleRelease --no-daemon
+      # Native C++ (RN, Hermes, Reanimated…) is ~all of the build time; every phone in use is arm64, so skip the
+      # other three ABIs (armv7/x86/x86_64) — roughly 3-4x less native compile.
+      - run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
         working-directory: app/android
       - run: mv android/app/build/outputs/apk/release/app-release.apk itu-material.apk
       - uses: softprops/action-gh-release@v2
