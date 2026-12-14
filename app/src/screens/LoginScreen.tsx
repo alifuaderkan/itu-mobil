@@ -21,7 +21,7 @@ export default function LoginScreen({ onDone }: { onDone: (s: LoginSession) => v
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={styles.body}>
-        <Text variant="displaySmall" style={styles.title}>İTÜ</Text>
+        <Text variant="displaySmall" style={styles.title}>İTÜ'm</Text>
         <Text variant="bodyMedium" style={styles.sub}>İTÜ hesabınla bir kez giriş yap.</Text>
         <TextInput mode="outlined" label="Kullanıcı adı" value={user} onChangeText={setUser}
           autoCapitalize="none" autoCorrect={false} autoComplete="username" textContentType="username" right={<TextInput.Affix text="@itu.edu.tr" />} />

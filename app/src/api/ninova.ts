@@ -86,13 +86,20 @@ export async function openNinovaFile(f: NinovaFile): Promise<NinovaFile[] | null
   await ensureWebSession();
   const { res } = await page(BASE + f.href);
   const type = res.headers.get('content-type') ?? '';
-  if (/text\/html/.test(type)) {
+  const disp = res.headers.get('content-disposition') ?? '';
+  // A real file always comes as an attachment — even .html documents (content-type text/html). A folder listing is
+  // plain text/html with no attachment, so only then parse it as a folder. (Before, .html files opened as empty folders.)
+  if (/text\/html/.test(type) && !/attachment/i.test(disp)) {
     const html = await res.text();
     if (/girisv3|tbPassword/.test(res.url + html.slice(0, 2000))) throw new Error('Ninova oturumu açılamadı');
     return parseFiles(html);
   }
+  // Prefer the server's filename (has the real extension, e.g. .html/.pdf); the listing name often has none.
+  const cd = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disp)?.[1];
+  let name = f.name;
+  if (cd) { try { name = decodeURIComponent(cd); } catch { name = cd; } }
   // shortcut: whole file in memory; fine for course PDFs, stream to disk if 100MB+ files show up.
-  await saveAndShare(f.name, new Uint8Array(await res.arrayBuffer()), type.split(';')[0] || 'application/octet-stream');
+  await saveAndShare(name, new Uint8Array(await res.arrayBuffer()), type.split(';')[0] || 'application/octet-stream');
   return null;
 }
 

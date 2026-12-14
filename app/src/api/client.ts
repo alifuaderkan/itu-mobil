@@ -16,6 +16,7 @@ export type Notification = {
   NotificationObjectId: number; Title: string; SummaryText: string; ContentText: string;
   CreateDate: string; IsRead: boolean; ApplicationName: string; ApplicationTagColor: string;
 };
+export type Sinif = { SinifId: number; DersId: number; DersKodu: string; SinifAdi: string; IsActive: boolean };
 export type Duyuru = { DuyuruId: number; DersKodu: string; DuyuruBaslik: string; DuyuruAciklama: string; DuyuruTarihi: string; YetkiliAdSoyad: string };
 export type Mesaj = { MBId: number; DersKodu: string; MBTitle: string; MessageText: string; DisplayName: string; PostDateTime: string };
 
@@ -104,6 +105,10 @@ export class ItuClient {
   // --- Validated authed endpoints ---
   getUpcomingAssignments() {
     return this.call<ApiResult & { OdevList: any[] }>('NinovaGetirKisiYaklasanOdevlerV2', {}, { auth: true });
+  }
+  // All Ninova classes with IsActive (true = this term). DersId.SinifId matches the web path /Sinif/{DersId}.{SinifId}.
+  getClassList() {
+    return this.call<ApiResult & { SinifList: Sinif[] }>('NinovaGetKisiSinifList', {}, { auth: true });
   }
   getCardBalance() {
     return this.call<ApiResult & { CardList: any[] }>('GetCardBalanceList', {}, { auth: true });

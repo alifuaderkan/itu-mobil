@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { List, Text } from 'react-native-paper';
 import { listCourses, listFiles, openNinovaFile, type Course, type NinovaFile } from '../api/ninova';
+import { ituLive } from '../api/client';
 import Lazy from './Lazy';
 import type { Run } from './OdevItem';
 
@@ -26,10 +27,18 @@ type Group = [string, NinovaFile[]];
 
 export default function NinovaFiles({ run }: { run: Run }) {
   const [courses, setCourses] = useState<Course[] | string | null>(null);
-  useEffect(() => { listCourses().then(setCourses, (e) => setCourses(e?.message ?? 'Dersler yüklenemedi')); }, []);
+  const [active, setActive] = useState<Set<string>>(new Set()); // this term's course paths (IsActive)
+  useEffect(() => {
+    listCourses().then(setCourses, (e) => setCourses(e?.message ?? 'Dersler yüklenemedi'));
+    // Mobile class list carries IsActive; failure just means one flat list.
+    ituLive.getClassList().then(
+      (r) => setActive(new Set((r.SinifList ?? []).filter((s) => s.IsActive).map((s) => `/Sinif/${s.DersId}.${s.SinifId}`))),
+      () => {});
+  }, []);
   if (courses === null) return <Text style={styles.pad}>Ninova'ya bağlanılıyor…</Text>;
   if (typeof courses === 'string') return <Text style={styles.pad}>{courses}</Text>;
-  return courses.map((c) => (
+
+  const card = (c: Course) => (
     <Lazy<Group> key={c.path} title={c.code || c.label} description={c.code ? c.label : undefined} icon="folder-outline"
       empty="Dosya yok." load={async () => {
         const [ders, sinif] = await Promise.all([listFiles(`${c.path}/DersDosyalari`), listFiles(`${c.path}/SinifDosyalari`).catch(() => [])]);
@@ -43,7 +52,20 @@ export default function NinovaFiles({ run }: { run: Run }) {
           </List.Accordion>
         </View>
       )} />
-  ));
+  );
+
+  // Current classes grouped on top, past ones below (like the official app). No IsActive info → one flat list.
+  if (!active.size) return <>{courses.map(card)}</>;
+  const current = courses.filter((c) => active.has(c.path));
+  const past = courses.filter((c) => !active.has(c.path));
+  return (
+    <>
+      {!!current.length && <List.Subheader>Bu Dönem</List.Subheader>}
+      {current.map(card)}
+      {!!past.length && <List.Subheader>Geçmiş Dönemler</List.Subheader>}
+      {past.map(card)}
+    </>
+  );
 }
 
 const styles = StyleSheet.create({

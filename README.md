@@ -1,6 +1,6 @@
 <div align="center">
 
-# İTÜ Material
+# İTÜ'm
 
 **İTÜ öğrencileri için gayriresmî, Material You tasarımlı, hızlı bir kampüs uygulaması.**
 
@@ -12,7 +12,7 @@ Ninova'ya ödev yükle, Kepler notlarını gör, Kampüs Kart'a para yükle, rin
 ![Platform](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white)
 ![Expo](https://img.shields.io/badge/Expo-SDK%2058-000020?logo=expo)
 
-![İTÜ Material](docs/tanitim.png)
+![İTÜ'm](docs/tanitim.png)
 
 ### [⬇️ APK'yı indir](https://github.com/alifuaderkan/itu-mobil/releases/latest/download/itu-material.apk)
 
@@ -23,9 +23,9 @@ Ninova'ya ödev yükle, Kepler notlarını gör, Kampüs Kart'a para yükle, rin
 
 ## Neden?
 
-Resmî uygulama mobil Ninova'da salt-okunur, notlar için tarayıcıya gönderir ve her şeyi birkaç menü derine gömer. İTÜ Material aynı servislere doğrudan bağlanır ve eksik olanları ekler:
+Resmî uygulama mobil Ninova'da salt-okunur, notlar için tarayıcıya gönderir ve her şeyi birkaç menü derine gömer. İTÜ'm aynı servislere doğrudan bağlanır ve eksik olanları ekler:
 
-| | Resmî İTÜ Mobil | İTÜ Material |
+| | Resmî İTÜ Mobil | İTÜ'm |
 |---|:---:|:---:|
 | Ninova'ya ödev yükleme | ❌ | ✅ |
 | Yüklediğin ödev dosyalarını indirme | ❌ | ✅ |
