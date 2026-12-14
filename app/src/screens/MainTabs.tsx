@@ -7,6 +7,8 @@ import { ituLive, type LoginSession } from '../api/client';
 import { DrawerCtx } from '../components/Header';
 import { byKey, MODULES, type Ctx } from '../modules';
 import { useSettings } from '../settings';
+import { prefetch } from '../prefetch';
+import { fetchKepler } from './GradesScreen';
 import { setNotifications } from '../notify';
 import { checkUpdate, type Release } from '../update';
 import UpdateDialog from '../components/UpdateDialog';
@@ -19,7 +21,12 @@ export default function MainTabs({ session, onSignOut }: { session: LoginSession
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState(settings.tabs[0] ?? 'home');
   const [unread, setUnread] = useState(0);
-  useEffect(() => { ituLive.getNotifications().then((r) => setUnread(r.CountUnread ?? 0), () => {}); }, []);
+  // Start the slow loads now so the tabs open with data; the notification call also feeds the unread dot.
+  useEffect(() => {
+    prefetch('notif', () => ituLive.getNotifications()).then((r) => setUnread(r.CountUnread ?? 0), () => {});
+    prefetch('ninova', () => ituLive.getNinovaFeed()).catch(() => {});
+    prefetch('kepler', fetchKepler).catch(() => {});
+  }, []);
   // Register the background check once per start (also records what's already there, so nothing old fires).
   useEffect(() => { setNotifications(settings.notify).catch(() => {}); }, []);
   const [update, setUpdate] = useState<Release | null>(null);

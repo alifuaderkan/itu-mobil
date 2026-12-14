@@ -8,6 +8,7 @@ import OdevItem from '../components/OdevItem';
 import NinovaFiles from '../components/NinovaFiles';
 import { useRun } from '../components/useRun';
 import { cleanText, fmtDate, parseDate } from '../util';
+import { take } from '../prefetch';
 
 type Tab = 'odev' | 'duyuru' | 'mesaj' | 'dosya';
 
@@ -23,7 +24,7 @@ export default function NinovaScreen() {
   const load = useCallback(async () => {
     setLoading(true); setError(null);
     try {
-      const r = await ituLive.getNinovaFeed();
+      const r = await (take<Awaited<ReturnType<typeof ituLive.getNinovaFeed>>>('ninova') ?? ituLive.getNinovaFeed());
       // Newest deadline first; open assignments float to the top.
       const now = Date.now();
       setOdevler([...(r.NinovaOdevListesi ?? [])].sort((a, b) => {

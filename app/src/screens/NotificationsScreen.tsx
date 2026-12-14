@@ -4,6 +4,7 @@ import { Appbar, Banner, Chip, List, Text } from 'react-native-paper';
 import Header from '../components/Header';
 import { ituLive, type Notification } from '../api/client';
 import { cleanText, fmtDate } from '../util';
+import { take } from '../prefetch';
 
 // Course code ("BLG 223E", "ATA 121") from the notification text, so the list shows which class it's about without
 // opening each one. ITU notification titles are generic ("Sınıfınıza Duyuru Eklendi"); the course is in the body.
@@ -22,7 +23,7 @@ export default function NotificationsScreen({ onUnread }: { onUnread: (n: number
   const load = useCallback(async () => {
     setLoading(true); setError(null);
     try {
-      const r = await ituLive.getNotifications();
+      const r = await (take<Awaited<ReturnType<typeof ituLive.getNotifications>>>('notif') ?? ituLive.getNotifications());
       setItems(r.NotificationList ?? []);
       setUnread(r.CountUnread ?? 0);
     } catch (e: any) { setError(e?.message ?? 'Bildirimler yüklenemedi'); }

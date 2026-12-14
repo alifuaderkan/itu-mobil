@@ -4,6 +4,7 @@ import { Banner, Card, Icon, List, Text } from 'react-native-paper';
 import Header from '../components/Header';
 import { kepler, type AkademikDurum, type DonemIciNot, type Donem, type HarfNotu, type KayitliSinif } from '../api/kepler';
 import Lazy from '../components/Lazy';
+import { take } from '../prefetch';
 
 // "Çarşamba 11:30-13:29 / Ayazağa, … Z-19 - Perşembe 11:30-13:29 / …" → [{ time, place }]. Sessions are split by " - "
 // (with spaces; times and room codes use a bare "-").
@@ -15,6 +16,14 @@ const shortDays = (s: string) => sessions(s).map((x) => x.time.replace(/^(\S{3})
 
 const num = (n: number | string | null | undefined) => (n == null ? '–' : String(n));
 
+// Semesters (newest first), GPA of the last graded semester, this term's classes A→Z. Prefetched at app start.
+export async function fetchKepler() {
+  const ds = [...await kepler.donemler()].sort((a, b) => b.akademikDonemId - a.akademikDonemId);
+  const last = ds.find((d) => d.sonAkademikDurumDonemId) ?? ds[1] ?? ds[0];
+  const [st, sc] = await Promise.all([last && kepler.akademikDurum(last.akademikDonemId), ds[0] && kepler.siniflar(ds[0].akademikDonemId)]);
+  return { ds, st: st ?? null, sc: [...(sc ?? [])].sort((a, b) => `${a.bransKodu} ${a.dersKodu}`.localeCompare(`${b.bransKodu} ${b.dersKodu}`, 'tr')) };
+}
+
 export default function GradesScreen() {
   const [donemler, setDonemler] = useState<Donem[]>([]);
   const [durum, setDurum] = useState<AkademikDurum | null>(null);
@@ -25,11 +34,8 @@ export default function GradesScreen() {
   const load = useCallback(async () => {
     setLoading(true); setError(null);
     try {
-      const ds = [...await kepler.donemler()].sort((a, b) => b.akademikDonemId - a.akademikDonemId);
-      setDonemler(ds);
-      const last = ds.find((d) => d.sonAkademikDurumDonemId) ?? ds[1] ?? ds[0];
-      const [st, sc] = await Promise.all([last && kepler.akademikDurum(last.akademikDonemId), ds[0] && kepler.siniflar(ds[0].akademikDonemId)]);
-      setDurum(st ?? null); setSiniflar([...(sc ?? [])].sort((a, b) => `${a.bransKodu} ${a.dersKodu}`.localeCompare(`${b.bransKodu} ${b.dersKodu}`, 'tr')));
+      const { ds, st, sc } = await (take<Awaited<ReturnType<typeof fetchKepler>>>('kepler') ?? fetchKepler());
+      setDonemler(ds); setDurum(st); setSiniflar(sc);
     } catch (e: any) { setError(e?.message ?? 'Notlar yüklenemedi'); }
     setLoading(false);
   }, []);
