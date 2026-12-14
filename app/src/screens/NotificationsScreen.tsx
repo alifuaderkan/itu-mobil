@@ -5,6 +5,14 @@ import Header from '../components/Header';
 import { ituLive, type Notification } from '../api/client';
 import { cleanText, fmtDate } from '../util';
 
+// Course code ("BLG 223E", "ATA 121") from the notification text, so the list shows which class it's about without
+// opening each one. ITU notification titles are generic ("Sınıfınıza Duyuru Eklendi"); the course is in the body.
+const COURSE = /\b([A-ZÇĞİÖŞÜ]{2,4})\s?(\d{3}[A-Z]{0,2})\b/;
+export const courseOf = (n: Pick<Notification, 'Title' | 'SummaryText' | 'ContentText'>) => {
+  const m = COURSE.exec(`${n.Title} ${n.SummaryText ?? ''} ${n.ContentText ?? ''}`);
+  return m ? `${m[1]} ${m[2]}` : null;
+};
+
 export default function NotificationsScreen({ onUnread }: { onUnread: (n: number) => void }) {
   const [items, setItems] = useState<Notification[]>([]);
   const [unread, setUnread] = useState(0);
@@ -48,7 +56,7 @@ export default function NotificationsScreen({ onUnread }: { onUnread: (n: number
         {error && <Banner visible actions={[{ label: 'Tekrar dene', onPress: load }]}>{error}</Banner>}
         {items.map((n) => (
           <List.Accordion key={n.NotificationObjectId} title={n.Title.trim()} titleNumberOfLines={2}
-            titleStyle={!n.IsRead && styles.unread} description={fmtDate(n.CreateDate)}
+            titleStyle={!n.IsRead && styles.unread} description={[courseOf(n), fmtDate(n.CreateDate)].filter(Boolean).join(' · ')}
             onPress={() => markRead(n)}
             left={(p) => <List.Icon {...p} icon={n.IsRead ? 'bell-outline' : 'bell-badge'} />}>
             <View style={styles.body}>
