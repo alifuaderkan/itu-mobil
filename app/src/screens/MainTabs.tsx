@@ -4,7 +4,7 @@ import { Drawer as DrawerLayout } from 'react-native-drawer-layout';
 import { BottomNavigation, Drawer, Text, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ituLive, pruneCache, type LoginSession } from '../api/client';
-import { BarInset, DrawerCtx } from '../components/Header';
+import { BarInset, DrawerCtx, ModuleIcon } from '../components/Header';
 import { byKey, MODULES, type Ctx } from '../modules';
 import { useSettings } from '../settings';
 import { prefetch } from '../prefetch';
@@ -89,8 +89,8 @@ export default function MainTabs({ session, onSignOut }: { session: LoginSession
               activeColor={theme.dark ? theme.colors.onSecondaryContainer : theme.colors.onPrimaryContainer}
               inactiveColor={theme.dark ? theme.colors.onSurfaceVariant : theme.colors.inverseOnSurface}
               activeIndicatorStyle={{ backgroundColor: theme.dark ? theme.colors.secondaryContainer : theme.colors.inversePrimary }}
-              renderScene={({ route }) => <BarInset.Provider value={BAR_H + BAR_GAP * 2 + insets.bottom}>{byKey[route.key].render(ctx)}</BarInset.Provider>} />
-          ) : byKey[current].render(ctx)}
+              renderScene={({ route }) => <BarInset.Provider value={BAR_H + BAR_GAP * 2 + insets.bottom}><ModuleIcon.Provider value={byKey[route.key].iconActive ?? byKey[route.key].icon}>{byKey[route.key].render(ctx)}</ModuleIcon.Provider></BarInset.Provider>} />
+          ) : <ModuleIcon.Provider value={byKey[current].iconActive ?? byKey[current].icon}>{byKey[current].render(ctx)}</ModuleIcon.Provider>}
         </Animated.View>
       </DrawerLayout>
       <UpdateDialog release={update} onClose={() => setUpdate(null)} />

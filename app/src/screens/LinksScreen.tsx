@@ -1,6 +1,6 @@
 import { Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { List } from 'react-native-paper';
-import Header, { BarSpace } from '../components/Header';
+import Header, { BarSpace, ListGroup } from '../components/Header';
 
 // Web services the official app opens in a WebView; we hand them to the browser.
 const LINKS: [string, string, string][] = [
@@ -22,11 +22,13 @@ export default function LinksScreen() {
     <View style={styles.flex}>
       <Header title="Bağlantılar" />
       <ScrollView>
+        <ListGroup>
         {LINKS.map(([t, url, icon]) => (
           <List.Item key={url} title={t} description={url.replace(/^https:\/\//, '').replace(/\/$/, '')}
             left={(p) => <List.Icon {...p} icon={icon} />} right={(p) => <List.Icon {...p} icon="open-in-new" />}
             onPress={() => Linking.openURL(url)} />
         ))}
+        </ListGroup>
         <BarSpace />
       </ScrollView>
     </View>
