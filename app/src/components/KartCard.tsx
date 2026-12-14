@@ -32,28 +32,34 @@ export default function KartCard() {
     setBusy(false);
   };
   const [main, ...rest] = kart?.rows ?? [];
-  const c = useTheme().colors;
-  const on = { color: c.onPrimary };
+  const { colors: c, dark } = useTheme();
+  // Light: solid brand block. Dark: the container tone, so it doesn't glare.
+  const bg = dark ? c.primaryContainer : c.primary, fg = dark ? c.onPrimaryContainer : c.onPrimary;
+  const on = { color: fg };
+  const shown = rest.filter(([, v]) => !/^0[,.]00\b/.test(v)); // hide "Bekleyen bakiye: 0,00 ₺"
 
   return (
     // Expressive hero tile: brand-primary block with one squared-off corner.
-    <Card mode="contained" style={[styles.card, { backgroundColor: c.primary }]}>
-      <Card.Title title="Kampüs Kart" subtitle={kart?.cardNo ? `Kart ${kart.cardNo}` : undefined} titleStyle={on} subtitleStyle={[on, styles.dim]}
-        left={(p) => <List.Icon {...p} color={c.onPrimary} icon="credit-card-outline" />} />
-      <Card.Content>
-        {kart ? (
-          <>
-            <Text variant="displaySmall" style={[on, styles.big]}>{main?.[1] ?? '—'}</Text>
-            <Text variant="bodySmall" style={[on, styles.dim]}>{main && label(main[0])}</Text>
-            {rest.map(([k, v]) => <Text key={k} variant="bodySmall" style={[on, styles.dim]}>{label(k)}: {v}</Text>)}
-          </>
-        ) : <Text style={on}>{error ?? 'Yükleniyor…'}</Text>}
+    <Card mode="contained" style={[styles.card, { backgroundColor: bg }]}>
+      <Card.Content style={styles.content}>
+        <View style={styles.row}>
+          <List.Icon color={fg} icon="credit-card-outline" />
+          <Text variant="labelLarge" style={[on, styles.dim, styles.flex]} numberOfLines={1}>
+            {main ? label(main[0]) : 'Kampüs Kart'}{kart?.cardNo ? ` · ${kart.cardNo}` : ''}
+          </Text>
+        </View>
+        <View style={styles.row}>
+          <View style={styles.flex}>
+            {kart ? <Text variant="displaySmall" style={[on, styles.big]}>{main?.[1] ?? '—'}</Text>
+              : <Text style={on}>{error ?? 'Yükleniyor…'}</Text>}
+          </View>
+          {!kart && !!error ? <Button textColor={fg} onPress={load}>Tekrar dene</Button>
+            : <Button mode="contained" icon="plus" buttonColor={dark ? c.primary : c.primaryContainer} textColor={dark ? c.onPrimary : c.onPrimaryContainer}
+                disabled={!kart} onPress={() => setAsking(true)}>Yükle</Button>}
+        </View>
+        {shown.map(([k, v]) => <Text key={k} variant="bodySmall" style={[on, styles.dim]}>{label(k)}: {v}</Text>)}
         {!!error && kart && <HelperText type="error">{error}</HelperText>}
       </Card.Content>
-      <Card.Actions>
-        {!kart && !!error && <Button textColor={c.onPrimary} onPress={load}>Tekrar dene</Button>}
-        <Button mode="contained" icon="plus" buttonColor={c.primaryContainer} textColor={c.onPrimaryContainer} disabled={!kart} onPress={() => setAsking(true)}>Para yükle</Button>
-      </Card.Actions>
 
       <Portal>
         <Dialog visible={asking} onDismiss={() => setAsking(false)}>
@@ -88,7 +94,10 @@ export default function KartCard() {
 
 const styles = StyleSheet.create({
   quick: { flexDirection: 'row', gap: 8, marginBottom: 12 },
-  card: { borderRadius: 36, borderBottomLeftRadius: 12 },
+  card: { borderRadius: 32, borderBottomLeftRadius: 12 },
+  content: { gap: 4, paddingVertical: 16 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  flex: { flex: 1 },
   big: { fontWeight: '800', letterSpacing: -1 },
   dim: { opacity: 0.8 },
 });

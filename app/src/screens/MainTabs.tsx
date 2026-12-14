@@ -85,7 +85,7 @@ export default function MainTabs({ session, onSignOut }: { session: LoginSession
               // Expressive floating pill bar: inverse surface, icons only (labels stay as accessibility labels).
               labeled={false} safeAreaInsets={{ bottom: 0 }}
               // Absolute so screens scroll under it and only the pill itself is opaque; dark pill on light, raised surface on dark.
-              barStyle={[styles.bar, { bottom: insets.bottom + BAR_GAP, backgroundColor: theme.dark ? theme.colors.elevation.level3 : theme.colors.inverseSurface }]}
+              barStyle={[styles.bar, { bottom: insets.bottom + BAR_GAP, borderColor: theme.colors.outlineVariant, backgroundColor: theme.dark ? theme.colors.surfaceVariant : theme.colors.inverseSurface }]}
               activeColor={theme.dark ? theme.colors.onSecondaryContainer : theme.colors.onPrimaryContainer}
               inactiveColor={theme.dark ? theme.colors.onSurfaceVariant : theme.colors.inverseOnSurface}
               activeIndicatorStyle={{ backgroundColor: theme.dark ? theme.colors.secondaryContainer : theme.colors.inversePrimary }}
@@ -98,4 +98,5 @@ export default function MainTabs({ session, onSignOut }: { session: LoginSession
   );
 }
 
-const styles = StyleSheet.create({ flex: { flex: 1 }, bar: { position: 'absolute', left: 16, right: 16, borderRadius: 40, overflow: 'hidden' }, name: { paddingHorizontal: 28 }, unit: { paddingHorizontal: 28, paddingBottom: 12, opacity: 0.7 } });
+const styles = StyleSheet.create({ flex: { flex: 1 }, // zIndex: Paper puts the focused scene at zIndex 1, which (Fabric stacking) covered the absolute bar and ate its taps.
+  bar: { position: 'absolute', left: 16, right: 16, borderRadius: 40, overflow: 'hidden', zIndex: 2, elevation: 6, borderWidth: StyleSheet.hairlineWidth }, name: { paddingHorizontal: 28 }, unit: { paddingHorizontal: 28, paddingBottom: 12, opacity: 0.7 } });

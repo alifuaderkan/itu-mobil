@@ -41,8 +41,9 @@ export default function HomeScreen({ session, go, gno, unread }: Props) {
 
   useEffect(() => { load(); }, [load]);
 
-  const next = odevler.map((o) => ({ o, d: parseDate(o.OdevTeslimBitis) })).filter((x) => x.d.getTime() > Date.now())
-    .sort((a, b) => a.d.getTime() - b.d.getTime())[0];
+  const upcoming = odevler.map((o) => ({ o, d: parseDate(o.OdevTeslimBitis) })).filter((x) => x.d.getTime() > Date.now())
+    .sort((a, b) => a.d.getTime() - b.d.getTime());
+  const [next, ...later] = upcoming;
   const today = new Date().toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' }).toLocaleUpperCase('tr');
   const c = t.colors;
 
@@ -52,7 +53,7 @@ export default function HomeScreen({ session, go, gno, unread }: Props) {
         <View style={styles.head}>
           <View style={styles.flex}>
             <Text variant="labelLarge" style={{ color: c.primary, letterSpacing: 0.6 }}>{today}</Text>
-            <Text style={[styles.hello, { color: c.onBackground }]} numberOfLines={2}>Merhaba,{'\n'}{session.FirstName}</Text>
+            <Text style={[styles.hello, { color: c.onBackground }]} numberOfLines={2}>Merhaba, {session.FirstName}</Text>
           </View>
           <IconButton icon="menu" mode="contained-tonal" size={26} style={styles.menu} onPress={openDrawer} accessibilityLabel="Menü" />
         </View>
@@ -65,8 +66,16 @@ export default function HomeScreen({ session, go, gno, unread }: Props) {
             {next ? (
               <>
                 <Text style={[styles.num, { color: c.onTertiaryContainer }]}>{left(next.d).big}<Text style={styles.unit}> {left(next.d).unit}</Text></Text>
-                <Text variant="titleSmall" numberOfLines={1} style={{ color: c.onTertiaryContainer, marginTop: 'auto' }}>{next.o.DersKodu}</Text>
-                <Text variant="bodySmall" numberOfLines={2} style={{ color: c.onTertiaryContainer }}>{next.o.OdevBaslik}</Text>
+                <Text variant="titleSmall" numberOfLines={1} style={{ color: c.onTertiaryContainer }}>{next.o.DersKodu} · {next.o.OdevBaslik}</Text>
+                {/* The tall tile has room for what's after the first deadline. */}
+                <View style={styles.later}>
+                  {later.slice(0, 3).map(({ o, d }) => (
+                    <View key={o.OdevId} style={styles.laterRow}>
+                      <Text variant="bodySmall" numberOfLines={1} style={[styles.flex, { color: c.onTertiaryContainer }]}>{o.DersKodu}</Text>
+                      <Text variant="labelMedium" style={{ color: c.onTertiaryContainer }}>{left(d).big} {left(d).unit}</Text>
+                    </View>
+                  ))}
+                </View>
               </>
             ) : <Text variant="titleMedium" style={{ color: c.onTertiaryContainer, marginTop: 'auto' }}>{loading ? '…' : 'Teslim yok'}</Text>}
           </Tile>
@@ -81,12 +90,12 @@ export default function HomeScreen({ session, go, gno, unread }: Props) {
         </View>
 
         <Pressable onPress={() => go('food')} accessibilityRole="button" accessibilityLabel="Yemek menüsü"
-          style={[styles.card, styles.food, { backgroundColor: c.secondaryContainer }]}>
-          <Text variant="titleLarge" style={[styles.bold, { color: c.onSecondaryContainer }]}>{food?.Baslik ?? 'Günün menüsü'}</Text>
+          style={[styles.card, styles.food, { backgroundColor: c.elevation.level2 }]}>
+          <Text variant="titleLarge" style={[styles.bold, { color: c.onSurface }]}>{food?.Baslik ?? 'Günün menüsü'}</Text>
           <View style={styles.chips}>
             {food?.Yemek.length ? food.Yemek.map((y, i) => (
-              <View key={i} style={[styles.chip, { backgroundColor: c.surface }]}><Icon source={foodIcon('', y)} size={18} color={c.onSurfaceVariant} /><Text variant="labelLarge">{y}</Text></View>
-            )) : <Text style={{ color: c.onSecondaryContainer }}>{loading ? 'Yükleniyor…' : 'Menü bulunamadı.'}</Text>}
+              <View key={i} style={[styles.chip, { backgroundColor: c.secondaryContainer }]}><Icon source={foodIcon('', y)} size={18} color={c.onSecondaryContainer} /><Text variant="labelLarge" style={{ color: c.onSecondaryContainer }}>{y}</Text></View>
+            )) : <Text style={{ color: c.onSurfaceVariant }}>{loading ? 'Yükleniyor…' : 'Menü bulunamadı.'}</Text>}
           </View>
         </Pressable>
         <BarSpace />
@@ -109,12 +118,14 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   body: { padding: 16, gap: 10, paddingBottom: 24 },
   head: { flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: 4, paddingTop: 8, paddingBottom: 6 },
-  hello: { fontSize: 40, lineHeight: 44, fontWeight: '800', letterSpacing: -1, marginTop: 6 },
+  hello: { fontSize: 32, lineHeight: 38, fontWeight: '800', letterSpacing: -0.5, marginTop: 4 },
   menu: { borderRadius: 18, width: 52, height: 52, margin: 0 },
   row: { flexDirection: 'row', gap: 10 },
   col: { flex: 1, gap: 10 },
   tile: { borderRadius: 28, padding: 18, overflow: 'hidden', flex: 1 },
   tall: { minHeight: 200 },
+  later: { marginTop: 'auto', gap: 4, paddingTop: 12 },
+  laterRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   blob: { borderTopLeftRadius: 60, borderTopRightRadius: 60 },
   tileHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   num: { fontSize: 34, fontWeight: '800', letterSpacing: -0.5, marginTop: 4 },
