@@ -23,7 +23,7 @@ export const odevPath = (o: Odev) => {
 // Already logged in → Ninova skips girisv3.
 const ensureWebSession = () => webLogin(`${BASE}/Login.aspx?ReturnUrl=/Kampus1`, 'ninova.itu.edu.tr');
 
-async function saveAndShare(name: string, bytes: Uint8Array, mime: string) {
+export async function saveAndShare(name: string, bytes: Uint8Array, mime: string) {
   const f = new File(Paths.cache, name.replace(/[\\/:*?"<>|]/g, '_'));
   f.create({ overwrite: true });
   await f.write(bytes);

@@ -28,6 +28,12 @@ export type KayitliSinif = { sinifId: number; crn: string; bransKodu: string; de
 export type DonemIciNot = { degerlendirmeOlcutuAdi: string; sinifBasariDegerlendirmeOlcutuId: number; not: string | null; degerlendirmeKatkisi: string;
   ortalama: string | null; standartSapma: string | null; aciklama: string; sinifSirasi: number | null; ogrenciSayisi: number | null };
 export type AkademikDurum = { genelNotOrtalamasi: number; donemlikNotOrtalamasi: number; alinanKredi: number; sinifSeviye: string };
+// Attendance: genelKatilim like "%85", katilim like "17/20". Week detail exists but we only surface the summary.
+export type Yoklama = { genelKatilim: string | null; katilim: string | null } | null;
+export type Final = { dersKodu: string; dersAdiTR: string; baslangicTarihi: string; bitisTarihi: string; finalMekanList: { derslikKodu: string }[] | null };
+export type MezunDers = { donemNo: number; bransKodu: string | null; dersAdi: string; kredisiDec: number; isMet: boolean; harfNotu: string | null };
+export type Mezuniyet = { metKrediTotal: number; metIngKrediTotal: number; gpa: number;
+  dersPlaniVM?: { gerekliMezuniyetKredisi?: number; gerekliIngilizceKredi?: number }; checkMetMezuniyetList: MezunDers[] };
 
 export const kepler = {
   donemler: () => api<{ ogrenciDonemListesi: Donem[] }>('DonemListesi/').then((r) => r.ogrenciDonemListesi),
@@ -35,4 +41,10 @@ export const kepler = {
   harfNotlari: (d: number) => api<{ sinifHarfNotuResultList: HarfNotu[] }>(`Sinif/SinifHarfNotuListesi/${d}`).then((r) => r.sinifHarfNotuResultList ?? []),
   siniflar: (d: number) => api<{ kayitSinifResultList: KayitliSinif[] }>(`sinif/KayitliSinifListesi/${d}`).then((r) => r.kayitSinifResultList ?? []),
   donemIci: (s: number) => api<{ sinifDonemIciNotListesi: DonemIciNot[] }>(`Sinif/SinifDonemIciNotListesi/${s}`).then((r) => r.sinifDonemIciNotListesi ?? []),
+  yoklama: (s: number) => api<{ sinifOgrenciYoklama: Yoklama }>(`sinif/SinifOgrenciYoklama/${s}`).then((r) => r.sinifOgrenciYoklama),
+  finalTakvimi: (d: number) => api<{ finalBilgiList: Final[] }>(`takvim/FinalTakvimi?donemId=${d}`).then((r) => r.finalBilgiList ?? []),
+  programlar: () => api<{ ogrenciProgramBilgiListesi: { ogrenciProgramId: number }[] }>('OgrenciProgamListesi/').then((r) => r.ogrenciProgramBilgiListesi ?? []),
+  mezuniyet: (programId: number) => api<{ mezuniyetimeNeKaldiBilgi: Mezuniyet | null }>(`MezuniyetimeNeKaldi/${programId}`).then((r) => r.mezuniyetimeNeKaldiBilgi),
+  // Transcript preview PDF: { belgeAsByteArray: base64 }.
+  transkript: () => api<{ belgeAsByteArray: string }>('Belgeler/TranskriptOnizleme').then((r) => r.belgeAsByteArray),
 };

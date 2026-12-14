@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 const src = ts.transpileModule(readFileSync(new URL('../src/api/html.ts', import.meta.url), 'utf8'),
   { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-const { parseCourses, parseFiles, hiddenFields, parseKart, parseBoard, parseThread, trDate, splitLinks, parseTL, parseTables } = await import(`data:text/javascript,${encodeURIComponent(src)}`);
+const { parseCourses, parseFiles, hiddenFields, parseKart, parseBoard, parseThread, trDate, splitLinks, parseTL, parseTables, parseCalendar } = await import(`data:text/javascript,${encodeURIComponent(src)}`);
 const k = `<li><strong>BLG 223E</strong><ul><li><a id="x" href="/Sinif/19940.120016"><span id="e">CRN: 12472</span></a><script>var t='CRN'</script></li><li><a href="/Sinif/19940.120017">CRN: 12473</a></li></ul></li><li><strong>TUR 101</strong><ul><li><a href="/Sinif/31184.121329">CRN: 10129</a></li></ul></li><a href="/Sinif/31184.121329">dup</a>`;
 assert.deepStrictEqual(parseCourses(k), [
   { path: '/Sinif/19940.120016', code: 'BLG 223E', label: 'CRN: 12472' },
@@ -56,4 +56,9 @@ assert.deepStrictEqual(parseTables(yurt), [{
   headers: ['Dekont Yükleme', 'Borç Tipi', 'Kalan', 'Durum'],
   rows: [['Belge Detayı', 'Aylık Ödeme', '100,00 TL', 'Ödenmedi']],
 }]);
+// Academic calendar: h4 per table, section rows ("…", "Tarih", "Kalan Gün"), past = "geçti". Shape from takvim.sis 12-14.
+const cal = `<h4>2026-2027 Lisans Akademik Takvimi</h4><table><tr><td class="tablo-baslik" >Güz Dönemi</td><td class="tablo-baslik" >Tarih</td><td class="tablo-baslik" >Kalan Gün</td></tr><tr><td>Ara Tatil</td><td>16  - 20 Kasım 2026 </td><td>24 gün geçti</td></tr><tr><td>Final Sınavları</td><td>21  - 25 Aralık 2026 </td><td><font color="#FF0000">7 gün kaldı</font></td></tr></table><h4>Boş</h4><table><tr><td class="tablo-baslik">X</td><td class="tablo-baslik">Tarih</td><td>Kalan Gün</td></tr></table>`;
+assert.deepStrictEqual(parseCalendar(cal), [{ title: '2026-2027 Lisans Akademik Takvimi', rows: [
+  { section: 'Güz Dönemi', event: 'Ara Tatil', date: '16 - 20 Kasım 2026', left: '24 gün geçti', past: true },
+  { section: 'Güz Dönemi', event: 'Final Sınavları', date: '21 - 25 Aralık 2026', left: '7 gün kaldı', past: false }] }]);
 console.log('html parsers ok');

@@ -33,6 +33,8 @@ test: https://mobil.itu.edu.tr/v2/service/test/service.aspx
 - **Acil durum (anonim)**: PanicAlert, PanicSolved, PanicMove, PanicStatus.
 - **Yardım/ticket**: Yardim{SubmitTicket, ReplyTicket, GetFAQList, GetPersonTicketCount/List, GetTicketListAktifProblem, GetTicketDetailList, GetCategoryList, GetUnitList}.
 - **Diğer**: CreateLimitedAuthToken, CallKeplerService (Kepler = ITU servis gateway), PortalServicesGetMenuItemList (dinamik menü — sunucudan sürülüyor).
+- **CallKeplerService (live 12-14)**: `method=CallKeplerService&path=<obs /api/ogrenci path>&ITUNumber=<Session.ITUNumber>&Token=<Session.Token>&SecurityId=<cihaz>` → obs.itu.edu.tr/api/ogrenci/<path> ile aynı JSON, **girisv3/JWT olmadan**. `test=aka` (İTÜ SuperApp kullanıyor) gereksiz. Uygulama şimdilik girisv3+JWT yolunu kullanıyor; Kepler girişi sorun çıkarırsa bu yola geçilebilir.
+- **OBS /api/ogrenci yolları (live 12-14, JWT)**: `sinif/SinifOgrenciYoklama/{sinifId}` (genelKatilim "%85.714", katilim "6 / 21 (%28.6)", yoklamaHaftaListe), `takvim/FinalTakvimi?donemId=` (finalBilgiList; tarih yerel saat, offset yok; finalMekanList {binaAdi, derslikKodu}), `OgrenciProgamListesi/`, `MezuniyetimeNeKaldi/{ogrenciProgramId}` (checkMetMezuniyetList, dersPlaniVM.gerekli*, gerekliStajGunu/ogrenciTamamlananStaj), `KayitDurumu`, `Belgeler/TranskriptOnizleme` (belgeAsByteArray = base64 PDF).
 
 ### Dış/webview servisleri
 sis.itu.edu.tr (OBS), ninova, kutuphane.itu.edu.tr/m/, akademi, etkinlik.itu.edu.tr, mezun, webmail, bidb, tanitim, 250yil, radyo.

@@ -18,6 +18,13 @@ import LinksScreen from './screens/LinksScreen';
 import SettingsScreen from './screens/SettingsScreen';
 import KampusKartScreen from './screens/KampusKartScreen';
 import YurtScreen from './screens/YurtScreen';
+import AttendanceScreen from './screens/AttendanceScreen';
+import FinalsScreen from './screens/FinalsScreen';
+import GraduationScreen from './screens/GraduationScreen';
+import GpaScreen from './screens/GpaScreen';
+import CalendarScreen from './screens/CalendarScreen';
+import RoomsScreen from './screens/RoomsScreen';
+import PrereqScreen from './screens/PrereqScreen';
 
 export type Ctx = { session: LoginSession; setUnread: (n: number) => void; onSignOut: () => void };
 export type Module = { key: string; title: string; icon: string; iconActive?: string; render: (c: Ctx) => ReactNode };
@@ -26,6 +33,13 @@ export const MODULES: Module[] = [
   { key: 'home', title: 'Ana Sayfa', icon: 'home-outline', iconActive: 'home', render: (c) => <HomeScreen session={c.session} /> },
   { key: 'ninova', title: 'Ninova', icon: 'book-open-outline', iconActive: 'book-open-variant', render: () => <NinovaScreen /> },
   { key: 'kepler', title: 'Kepler', icon: 'school-outline', iconActive: 'school', render: () => <GradesScreen /> },
+  { key: 'attendance', title: 'Devamsızlık', icon: 'account-check-outline', iconActive: 'account-check', render: () => <AttendanceScreen /> },
+  { key: 'finals', title: 'Final Takvimi', icon: 'calendar-clock-outline', iconActive: 'calendar-clock', render: () => <FinalsScreen /> },
+  { key: 'gpa', title: 'GPA Simülatörü', icon: 'calculator-variant-outline', iconActive: 'calculator-variant', render: () => <GpaScreen /> },
+  { key: 'graduation', title: 'Mezuniyet', icon: 'certificate-outline', iconActive: 'certificate', render: () => <GraduationScreen /> },
+  { key: 'calendar', title: 'Akademik Takvim', icon: 'calendar-month-outline', iconActive: 'calendar-month', render: () => <CalendarScreen /> },
+  { key: 'rooms', title: 'Boş Sınıflar', icon: 'door-open', render: () => <RoomsScreen /> },
+  { key: 'prereq', title: 'Önşartlar', icon: 'sitemap-outline', iconActive: 'sitemap', render: () => <PrereqScreen /> },
   { key: 'food', title: 'Yemek', icon: 'silverware', iconActive: 'silverware-fork-knife', render: () => <FoodScreen /> },
   { key: 'notif', title: 'Bildirimler', icon: 'bell-outline', iconActive: 'bell', render: (c) => <NotificationsScreen onUnread={c.setUnread} /> },
   { key: 'kart', title: 'Kampüs Kart', icon: 'credit-card-outline', iconActive: 'credit-card', render: () => <KampusKartScreen /> },

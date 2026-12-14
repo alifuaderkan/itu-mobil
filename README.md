@@ -4,7 +4,7 @@
 
 **İTÜ öğrencileri için gayriresmî, Material You tasarımlı, hızlı bir kampüs uygulaması.**
 
-Ninova'ya ödev yükle, Kepler notlarını gör, Kampüs Kart'a para yükle, ringi canlı takip et — hepsi tek uygulamada.
+Ninova'ya ödev yükle, Kepler notlarını ve devamsızlığını gör, finallerini ve mezuniyete kalanı takip et, Kampüs Kart'a para yükle, ringi canlı izle — hepsi tek uygulamada.
 
 [![APK](https://github.com/alifuaderkan/itu-mobil/actions/workflows/apk.yml/badge.svg)](https://github.com/alifuaderkan/itu-mobil/actions/workflows/apk.yml)
 [![Son sürüm](https://img.shields.io/github/v/release/alifuaderkan/itu-mobil?label=s%C3%BCr%C3%BCm)](https://github.com/alifuaderkan/itu-mobil/releases/latest)
@@ -32,6 +32,8 @@ Resmî uygulama mobil Ninova'da salt-okunur, notlar için tarayıcıya gönderir
 | Ders ve sınıf dosyaları | ⚠️ | ✅ |
 | Kepler notları (dönem içi + harf, sınıf ortalaması/sıralama) | Web | ✅ |
 | Kampüs Kart bakiye + para yükleme | ❌ | ✅ |
+| Devamsızlık, final takvimi, mezuniyete kalan | Web | ✅ |
+| GPA simülatörü, boş sınıflar, önşartlar | ❌ | ✅ |
 | Yeni not / ödev / duyuru bildirimi, teslim hatırlatması | Kısmen | ✅ |
 | Tek seferlik giriş, oturum hiç düşmez | ✅ | ✅ |
 | Alt menüyü kendin düzenle | ❌ | ✅ |
@@ -49,6 +51,13 @@ Resmî uygulama mobil Ninova'da salt-okunur, notlar için tarayıcıya gönderir
 
 - 📚 **Ninova** — tüm derslerin ödev, duyuru ve mesaj panoları tek akışta (ara, derse göre süz, sırala, yeni mesajları gör, konu aç, cevap yaz); dosya seç → ödevi yükle; yüklediklerini zip olarak indir; ders/sınıf dosyaları klasör klasör.
 - 🎓 **Kepler** — GNO, dönem ortalaması, dönem içi notlar (ağırlık, sınıf ortalaması, sıralama), dönem dönem harf notları, ders saatleri ve derslikler.
+- 📋 **Devamsızlık** — bu dönemki derslerin katılım yüzdesi; sınıra yaklaşanlar renkli.
+- 📝 **Final takvimi** — yaklaşan finaller tarih, saat, derslik ve kalan günle.
+- 🎓 **Mezuniyet** — tamamlanan / gereken kredi, İngilizce kredi, henüz alınmamış dersler; transkripti PDF olarak aç veya paylaş.
+- 🧮 **GPA simülatörü** — mevcut GNO'nun üstüne planladığın dersleri ve notları ekle, yeni ortalamayı gör.
+- 📅 **Akademik takvim** — İTÜ'nün resmî takvimi; yaklaşan tarihler öne, geçmiş istersen.
+- 🚪 **Boş sınıflar** — seçtiğin binada şu an ders olmayan derslikler ve ne zamana kadar boş oldukları.
+- 🔗 **Önşartlar** — ders kodunu yaz, önşartlarını okunur şekilde gör.
 - 💳 **Kampüs Kart** — yemekhane bakiyesi ana sayfanın en üstünde; bankanın 3D Secure sayfasıyla para yükleme (kart bilgilerin uygulamadan geçmez); kütüphane cezası, spor tesisi ödemeleri.
 - 🍽️ **Yemekhane** — 1 ay ileriye öğle/akşam/vegan menü, kalori ve makrolar, alerjenler, yemeğe özel ikonlar; toplam kalori seçtiğin tatlı/salata/içeceğe göre hesaplanır.
 - 🚌 **Ring** — sıradaki sefer, tam sefer çizelgesi ve araçların canlı konumu.
@@ -71,7 +80,8 @@ cd app
 npm install
 npx expo start          # Expo Go ile telefonda aç (Node >= 22.13)
 npx tsc --noEmit        # tip kontrolü
-node scripts/test-html.mjs && node scripts/test-board.mjs && node scripts/test-notify.mjs && node scripts/test-food-icons.mjs   # ayrıştırıcı ve ikon testleri
+node scripts/test-html.mjs && node scripts/test-board.mjs && node scripts/test-notify.mjs && node scripts/test-food-icons.mjs \
+  && node scripts/test-gpa.mjs && node scripts/test-ituhelper.mjs   # ayrıştırıcı, ikon, GPA ve boş sınıf testleri
 ```
 
 `main`'e her push'ta [GitHub Actions](.github/workflows/apk.yml) imzalı bir release APK derler ve Releases'e yayınlar.
@@ -85,7 +95,8 @@ app/
 │  ├─ client.ts            mobil API (mobil.itu.edu.tr, 58 metot), çevrimdışı önbellek
 │  ├─ auth.ts              giriş, SecureStore, sessiz oturum yenileme
 │  ├─ web.ts               girisv3 SSO (Ninova / Kepler / Kampüs Kart için düz HTTP giriş)
-│  ├─ ninova.ts  kepler.ts  kampuskart.ts  html.ts
+│  ├─ ninova.ts  kepler.ts  kampuskart.ts  portal.ts  html.ts
+│  ├─ ituhelper.ts         itu-helper ders verisi (boş sınıflar, önşartlar), 1 gün önbellek
 ├─ src/screens/            her modül bir ekran; kayıt: src/modules.tsx
 ├─ src/notify.ts           yerel bildirimler + arka plan kontrolü
 └─ scripts/                canlı API denetim/CLI araçları, testler
@@ -96,6 +107,8 @@ app/
 ### Teşekkür
 
 - [AtaTrkgl/itu-sdk](https://github.com/AtaTrkgl/itu-sdk) — girisv3 ve Kepler API notları.
+- **Mustafa Polat** — [İTÜ SuperApp](https://github.com/pltmustafa/ITU-SuperApp). Devamsızlık, final takvimi, mezuniyet / transkript, GPA simülatörü, akademik takvim, boş sınıflar ve önşartlar fikirleri ile ilgili OBS uç noktaları onun uygulamasından öğrenildi (kod kopyalanmadı, kendimiz yazdık).
+- [itu-helper/data](https://github.com/itu-helper/data) — boş sınıflar ve önşartlar için ders programı ve katalog verisi.
 - [Expo](https://expo.dev), [React Native Paper](https://reactnativepaper.com), [Leaflet](https://leafletjs.com) ve [OpenStreetMap](https://www.openstreetmap.org) katkıcıları.
 
 ## Lisans

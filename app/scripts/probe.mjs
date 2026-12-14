@@ -8,7 +8,10 @@ const call = (p) => {
   const qs = Object.keys(p).sort().map((k) => `${k}=${encodeURIComponent(p[k])}`).join('&');
   const a = ['-sS', '-m', '60', '-A', 'ITUMobil/4.2.0', `https://mobil.itu.edu.tr/v2/service/service.aspx?${qs}`];
   if (process.env.ITU_PROXY) a.unshift('--proxy', process.env.ITU_PROXY);
-  const out = execFileSync('curl', a, { encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out;
+  // The login URL carries the password (base64): a thrown execFileSync error would print it, so report only the exit code.
+  try { out = execFileSync('curl', a, { encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'ignore'] }); }
+  catch (e) { console.error(`✗ curl failed (exit ${e.status}) on ${p.method}`); process.exit(1); }
   try { return JSON.parse(out); } catch { return { _html: out.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').slice(0, 160) }; }
 };
 

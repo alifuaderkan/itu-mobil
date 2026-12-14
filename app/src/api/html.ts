@@ -27,6 +27,21 @@ export function parseTables(html: string): Table[] {
   })).filter((t) => t.headers.length || t.rows.length);
 }
 
+// takvim.sis.itu.edu.tr academic calendar: one <h4> title per <table>; rows [event, date, "N gün kaldı|geçti" | "Devam ediyor…"],
+// with in-table section rows like ["Güz Dönemi", "Tarih", "Kalan Gün"].
+export type CalRow = { section: string; event: string; date: string; left: string; past: boolean };
+export function parseCalendar(html: string): { title: string; rows: CalRow[] }[] {
+  const titles = [...html.matchAll(/<h4[^>]*>([\s\S]*?)<\/h4>/gi)].map((m) => cellText(m[1]));
+  return parseTables(html).map((t, i) => {
+    let section = '';
+    const rows: CalRow[] = [];
+    for (const [event, date = '', left = ''] of t.rows) {
+      if (date === 'Tarih') { section = event; continue; }
+      rows.push({ section, event, date, left, past: /geçti/.test(left) });
+    }
+    return { title: titles[i] ?? '', rows };
+  }).filter((t) => t.rows.length);
+}
 
 export type Course = { path: string; code: string; label: string };
 // kind = Ninova's row icon token (ikon-<kind>.png): pdf, word, excel, ppt, zip, html, jpg, klasor… → file type/extension.
