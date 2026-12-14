@@ -1,15 +1,26 @@
-# Builds a release APK on every push to main and publishes it as a GitHub release.
+# Every push to main ships the app. JS-only change (same native fingerprint as the last APK) → OTA update to the
+# Cloudflare Worker (ota/), a few MB, applied on next app start. Native change → full APK as a GitHub release.
 name: APK
 on:
   push:
     branches: [main]
     paths: ['app/**', '.github/workflows/apk.yml']
   workflow_dispatch:
+    inputs:
+      apk:
+        description: Build a full APK even if only JS changed
+        type: boolean
+        default: false
 permissions:
   contents: write
 concurrency:
   group: apk
   cancel-in-progress: false # every push gets its own release
+env:
+  CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+  CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+  CF_KV_NAMESPACE: 15055d044ff8454ab7d8fa564d82e190
+  OTA_BASE: https://itu-ota.alifuaderkan.workers.dev
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -31,23 +42,59 @@ jobs:
       - run: npm ci
       # Sign-out relies on this RN internal to wipe web sessions (src/api/auth.ts); stop if an upgrade removed it.
       - run: grep -q 'clearCookies(callback' node_modules/react-native/Libraries/Network/RCTNetworking.android.js
-      - run: npx expo prebuild --platform android --no-install
+      # Native fingerprint (fingerprint.config.js); an APK for it exists ⇔ KV key apk:<fingerprint> was set below.
+      - name: Runtime version
+        id: rt
+        run: |
+          rt=$(npx expo-updates runtimeversion:resolve --platform android | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).runtimeVersion))')
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $CF_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/storage/kv/namespaces/$CF_KV_NAMESPACE/values/apk%3A$rt")
+          ota=false; if [ "$code" = 200 ] && [ "${{ inputs.apk }}" != true ]; then ota=true; fi
+          echo "runtime $rt · apk marker HTTP $code · ota=$ota"
+          echo "v=$rt" >> "$GITHUB_OUTPUT"; echo "ota=$ota" >> "$GITHUB_OUTPUT"
+
+      - name: OTA update
+        if: steps.rt.outputs.ota == 'true'
+        run: |
+          npx expo export --platform android --output-dir dist
+          npx expo config --json --type public > dist/expoConfig.json
+          node scripts/ota-publish.mjs dist dist/expoConfig.json ${{ steps.rt.outputs.v }}
+
+      - if: steps.rt.outputs.ota != 'true'
+        run: npx expo prebuild --platform android --no-install
       # Expo's template signs release with android/app/debug.keystore; swap in our fixed key (repo secret, base64)
       # so every APK installs as an update over the previous one. Forks without the secret get a throwaway debug key.
       - name: Signing key
+        if: steps.rt.outputs.ota != 'true'
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: |
           if [ -n "$KEYSTORE_B64" ]; then echo "$KEYSTORE_B64" | base64 -d > android/app/debug.keystore; fi
       # Native C++ (RN, Hermes, Reanimated…) is ~all of the build time; every phone in use is arm64, so skip the
       # other three ABIs (armv7/x86/x86_64) — roughly 3-4x less native compile.
-      - run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
+      - if: steps.rt.outputs.ota != 'true'
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
         working-directory: app/android
-      - run: mv android/app/build/outputs/apk/release/app-release.apk itu-material.apk
+      - if: steps.rt.outputs.ota != 'true'
+        run: mv android/app/build/outputs/apk/release/app-release.apk itu-material.apk
+      # The fingerprint gradle embedded must equal the one OTA updates will be published under, or they'd never apply.
+      - name: Check embedded runtime
+        if: steps.rt.outputs.ota != 'true'
+        run: |
+          got=$(unzip -p itu-material.apk assets/app.manifest | grep -o '"runtimeVersion":"[^"]*"' | cut -d'"' -f4 || true)
+          echo "embedded: ${got:-?} · expected: ${{ steps.rt.outputs.v }}"
+          if [ -n "$got" ] && [ "$got" != "${{ steps.rt.outputs.v }}" ]; then echo "::error::runtime mismatch"; exit 1; fi
+          if [ -z "$got" ]; then echo "::warning::could not read the embedded runtime version"; fi
       - uses: softprops/action-gh-release@v2
+        if: steps.rt.outputs.ota != 'true'
         with:
           tag_name: build-${{ github.run_number }}
           name: İTÜ'm · build ${{ github.run_number }}
           body: ${{ github.event.head_commit.message || format('Commit {0}', github.sha) }}
           files: app/itu-material.apk
           make_latest: true
+      - name: Mark APK runtime
+        if: steps.rt.outputs.ota != 'true'
+        run: |
+          curl -sf -X PUT -H "Authorization: Bearer $CF_API_TOKEN" --data "${{ github.run_number }}" \
+            "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/storage/kv/namespaces/$CF_KV_NAMESPACE/values/apk%3A${{ steps.rt.outputs.v }}"

@@ -1,0 +1,7 @@
+name = "itu-ota"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[[kv_namespaces]]
+binding = "OTA"
+id = "15055d044ff8454ab7d8fa564d82e190"
