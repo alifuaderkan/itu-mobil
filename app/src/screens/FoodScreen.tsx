@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { Banner, Card, Chip, List, SegmentedButtons, Text } from 'react-native-paper';
+import { Banner, Card, Chip, List, SegmentedButtons, Text, useTheme } from 'react-native-paper';
 import Header from '../components/Header';
 import { ituLive, type Besin, type DailyMenu } from '../api/client';
 import { foodIcon } from '../foodIcons';
@@ -27,6 +27,7 @@ function totals(foods: Food[]): Besin[] {
 }
 
 export default function FoodScreen() {
+  const theme = useTheme();
   const [day, setDay] = useState(0);
   // Default to dinner after 14:00, like the cafeteria switches over.
   const [meal, setMeal] = useState<'0' | '1'>(new Date().getHours() >= 14 ? '1' : '0');
@@ -66,7 +67,8 @@ export default function FoodScreen() {
       <ScrollView refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}>
         {error && <Banner visible actions={[{ label: 'Tekrar dene', onPress: load }]}>{error}</Banner>}
         {!!foods.length && (
-          <Card style={styles.card} mode="contained">
+          <Card style={styles.card} mode="contained"
+            theme={{ colors: { surfaceVariant: theme.colors.secondaryContainer, onSurface: theme.colors.onSecondaryContainer } }}>
             <Card.Content>
               <Text variant="labelMedium">Toplam{choices.length > 1 ? ' · seçtiğin tatlı/salata/meyve/içecekle' : ''}</Text>
               <Text variant="headlineMedium">{sum.find((b) => /kcal/.test(b.ValueName))?.Amount ?? '—'} kcal</Text>

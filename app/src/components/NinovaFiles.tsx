@@ -6,14 +6,32 @@ import { ituLive } from '../api/client';
 import Lazy from './Lazy';
 import type { Run } from './OdevItem';
 
+// Ninova's row icon (ikon-<kind>.png) → file extension + a type-specific icon. The listing name has no extension;
+// we append the type's (the real downloaded file keeps its own name via Content-Disposition).
+const KIND: Record<string, { ext: string; icon: string }> = {
+  pdf: { ext: 'pdf', icon: 'file-pdf-box' },
+  word: { ext: 'docx', icon: 'file-word-box' },
+  excel: { ext: 'xlsx', icon: 'file-excel-box' },
+  ppt: { ext: 'pptx', icon: 'file-powerpoint-box' },
+  zip: { ext: 'zip', icon: 'folder-zip-outline' },
+  html: { ext: 'html', icon: 'language-html5' },
+  jpg: { ext: 'jpg', icon: 'file-image-outline' },
+  png: { ext: 'png', icon: 'file-image-outline' },
+  txt: { ext: 'txt', icon: 'file-document-outline' },
+  klasor: { ext: '', icon: 'folder-outline' },
+};
+const withExt = (name: string, ext: string) => (ext && !new RegExp(`\\.${ext}$`, 'i').test(name) ? `${name}.${ext}` : name);
+
 // A ?g link: a file opens the share sheet; a folder expands in place.
 function FileRow({ f, run }: { f: NinovaFile; run: Run }) {
   const [children, setChildren] = useState<NinovaFile[] | null>(null);
-  const folder = children !== null || /klasor|folder/i.test(f.name);
+  const k = f.kind ? KIND[f.kind] : undefined;
+  const folder = children !== null || f.kind === 'klasor' || (!f.kind && /klasor|folder/i.test(f.name));
   return (
     <View>
-      <List.Item title={f.name} titleNumberOfLines={2} description={[f.size, f.date].filter(Boolean).join(' · ')}
-        left={(p) => <List.Icon {...p} icon={folder ? 'folder-outline' : 'file-outline'} />}
+      <List.Item title={folder ? f.name : withExt(f.name, k?.ext ?? '')} titleNumberOfLines={2}
+        description={[f.size, f.date].filter(Boolean).join(' · ')}
+        left={(p) => <List.Icon {...p} icon={folder ? 'folder-outline' : k?.icon ?? 'file-outline'} />}
         onPress={() => children ? setChildren(null)
           : run(f.name, async () => { const sub = await openNinovaFile(f); if (sub) setChildren(sub); }, 'açılıyor…')} />
       {children && <View style={styles.indent}>

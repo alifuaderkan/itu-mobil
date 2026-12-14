@@ -16,7 +16,8 @@ export function hiddenFields(html: string) {
 
 
 export type Course = { path: string; code: string; label: string };
-export type NinovaFile = { href: string; name: string; size: string; date: string };
+// kind = Ninova's row icon token (ikon-<kind>.png): pdf, word, excel, ppt, zip, html, jpg, klasor… → file type/extension.
+export type NinovaFile = { href: string; name: string; size: string; date: string; kind?: string };
 
 const strip = (h: string) => unescapeHtml(h.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
 
@@ -37,7 +38,8 @@ export function parseFiles(html: string): NinovaFile[] {
     const a = /<a[^>]*href="([^"]*\?g\d+)"[^>]*>([\s\S]*?)<\/a>/.exec(tr);
     if (!a) return [];
     const td = [...tr.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((x) => strip(x[1]));
-    return [{ href: unescapeHtml(a[1]), name: strip(a[2]), size: td[1] ?? '', date: td[2] ?? '' }];
+    const kind = /ikon-([a-z0-9]+)\.png/i.exec(tr)?.[1]?.toLowerCase();
+    return [{ href: unescapeHtml(a[1]), name: strip(a[2]), size: td[1] ?? '', date: td[2] ?? '', kind }];
   });
 }
 

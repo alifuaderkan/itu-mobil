@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { Banner, Card, Icon, List, Text } from 'react-native-paper';
+import { Banner, Card, Icon, List, Text, useTheme } from 'react-native-paper';
 import Header from '../components/Header';
 import { kepler, type AkademikDurum, type DonemIciNot, type Donem, type HarfNotu, type KayitliSinif } from '../api/kepler';
 import Lazy from '../components/Lazy';
@@ -25,6 +25,7 @@ export async function fetchKepler() {
 }
 
 export default function GradesScreen() {
+  const theme = useTheme();
   const [donemler, setDonemler] = useState<Donem[]>([]);
   const [durum, setDurum] = useState<AkademikDurum | null>(null);
   const [siniflar, setSiniflar] = useState<KayitliSinif[]>([]);
@@ -48,7 +49,8 @@ export default function GradesScreen() {
       <ScrollView refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}>
         {error && <Banner visible actions={[{ label: 'Tekrar dene', onPress: load }]}>{error}</Banner>}
         {durum && (
-          <Card style={styles.card} mode="contained">
+          <Card style={styles.card} mode="contained"
+            theme={{ colors: { surfaceVariant: theme.colors.secondaryContainer, onSurface: theme.colors.onSecondaryContainer } }}>
             <Card.Content style={styles.row}>
               <View><Text variant="labelMedium">GNO</Text><Text variant="headlineMedium">{num(durum.genelNotOrtalamasi)}</Text></View>
               <View><Text variant="labelMedium">Dönem</Text><Text variant="headlineMedium">{num(durum.donemlikNotOrtalamasi)}</Text></View>

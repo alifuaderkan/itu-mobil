@@ -11,7 +11,7 @@ assert.deepStrictEqual(parseCourses(k), [
   { path: '/Sinif/19940.120017', code: 'BLG 223E', label: 'CRN: 12473' },
   { path: '/Sinif/31184.121329', code: 'TUR 101', label: 'CRN: 10129' }]);
 const f = `<table><tr><th>Dosyalar</th></tr><tr> <td> <img src='/images/ds/ikon-pdf.png' /> <a href="/Sinif/31184.121329/DersDosyalari?g6361214">Ali_İhsan_T&#252;rk.pdf</a> </td> <td align="right" style="width: 50px;"> 6 MB </td> <td align="right" style="width: 130px;"> 05 Ekim 2023 18:41 </td> </tr></table>`;
-assert.deepStrictEqual(parseFiles(f), [{ href: '/Sinif/31184.121329/DersDosyalari?g6361214', name: 'Ali_İhsan_Türk.pdf', size: '6 MB', date: '05 Ekim 2023 18:41' }]);
+assert.deepStrictEqual(parseFiles(f), [{ href: '/Sinif/31184.121329/DersDosyalari?g6361214', name: 'Ali_İhsan_Türk.pdf', size: '6 MB', date: '05 Ekim 2023 18:41', kind: 'pdf' }]);
 
 assert.deepStrictEqual(hiddenFields('<input type="hidden" name="hfAppName" value="&#214;&#287;renci&#32;Bilgi" />'), { hfAppName: 'Öğrenci Bilgi' });
 const kk = `<span class="text_red"><em class="fa fa-id-card"></em>&nbsp;KART NO&nbsp;&nbsp;5******E</span>

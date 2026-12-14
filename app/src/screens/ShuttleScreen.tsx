@@ -55,6 +55,7 @@ function Table({ info }: { info: ShuttleInfo }) {
 }
 
 export default function ShuttleScreen() {
+  const theme = useTheme();
   const [who, setWho] = useState<'student' | 'staff'>('student');
   const [view, setView] = useState<'times' | 'map'>('times');
   const times = useLoad(() => ituLive.getShuttleTimes());
@@ -79,7 +80,7 @@ export default function ShuttleScreen() {
           { value: 'times', label: 'Sefer saatleri', icon: 'clock-outline' }, { value: 'map', label: 'Canlı harita', icon: 'map-marker-radius' }]} />
         {view === 'times' ? info && <Table info={info} /> : (
           <LeafletMap style={styles.map} center={[41.1035, 29.0245]} zoom={14}
-            pins={vehicles.map((v) => ({ lat: v.Latitude, lng: v.Longitude, title: v.DeviceNo, color: v.TypeKey === 'staff' ? '#E8710A' : '#004B93',
+            pins={vehicles.map((v) => ({ lat: v.Latitude, lng: v.Longitude, title: v.DeviceNo, color: v.TypeKey === 'staff' ? theme.colors.tertiary : theme.colors.primary,
               subtitle: `${v.TypeKey === 'staff' ? 'Personel' : 'Öğrenci'} · ${v.Speed} km/s · ${fmtDate(v.LastUpdate)}` }))}
             onOpen={(p) => openInMaps(p.lat, p.lng, p.title)} />
         )}
