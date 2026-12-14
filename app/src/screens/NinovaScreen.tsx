@@ -3,10 +3,11 @@ import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Banner, List, SegmentedButtons, Text } from 'react-native-paper';
 import Header from '../components/Header';
 import LinkText from '../components/LinkText';
-import { ituLive, type Duyuru, type Mesaj } from '../api/client';
+import { ituLive, type Duyuru } from '../api/client';
 import type { Odev } from '../api/ninova';
 import OdevItem from '../components/OdevItem';
 import NinovaFiles from '../components/NinovaFiles';
+import NinovaBoard from '../components/NinovaBoard';
 import { useRun } from '../components/useRun';
 import { cleanText, fmtDate, parseDate } from '../util';
 import { take } from '../prefetch';
@@ -17,7 +18,7 @@ export default function NinovaScreen() {
   const [tab, setTab] = useState<Tab>('odev');
   const [odevler, setOdevler] = useState<Odev[]>([]);
   const [duyurular, setDuyurular] = useState<Duyuru[]>([]);
-  const [mesajlar, setMesajlar] = useState<Mesaj[]>([]);
+  const [refreshKey, setRefreshKey] = useState(0); // pull-to-refresh also reloads the boards
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const { run, snackbar } = useRun();
@@ -33,7 +34,6 @@ export default function NinovaScreen() {
         return (da < now ? 1 : 0) - (db < now ? 1 : 0) || (da < now ? db - da : da - db);
       }));
       setDuyurular(r.NinovaDuyuruListesi ?? []);
-      setMesajlar(r.NinovaMesajListesi ?? []);
     } catch (e: any) { setError(e?.message ?? 'Ninova yüklenemedi'); }
     setLoading(false);
   }, []);
@@ -51,7 +51,7 @@ export default function NinovaScreen() {
         { value: 'mesaj', label: 'Mesaj', icon: 'forum-outline' },
         { value: 'dosya', label: 'Dosya', icon: 'folder-outline' },
       ]} />
-      <ScrollView refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}>
+      <ScrollView refreshControl={<RefreshControl refreshing={loading} onRefresh={() => { load(); setRefreshKey((k) => k + 1); }} />}>
         {error && <Banner visible actions={[{ label: 'Tekrar dene', onPress: load }]}>{error}</Banner>}
         {tab === 'odev' && (odevler.length ? odevler.map((o) => <OdevItem key={o.OdevId} o={o} run={run} />) : empty('Ödev yok.'))}
         {tab === 'duyuru' && (duyurular.length ? duyurular.map((d) => (
@@ -61,12 +61,7 @@ export default function NinovaScreen() {
           </List.Accordion>
         )) : empty('Duyuru yok.'))}
         {tab === 'dosya' && <NinovaFiles run={run} />}
-        {tab === 'mesaj' && (mesajlar.length ? mesajlar.map((m) => (
-          <List.Accordion key={m.MBId} title={m.MBTitle} description={`${m.DersKodu} · ${m.DisplayName.trim()} · ${fmtDate(m.PostDateTime)}`}
-            left={(p) => <List.Icon {...p} icon="forum-outline" />}>
-            <LinkText style={styles.body}>{cleanText(m.MessageText)}</LinkText>
-          </List.Accordion>
-        )) : empty('Mesaj yok.'))}
+        {tab === 'mesaj' && <NinovaBoard refreshKey={refreshKey} />}
       </ScrollView>
       {snackbar}
     </View>

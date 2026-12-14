@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 const src = ts.transpileModule(readFileSync(new URL('../src/api/html.ts', import.meta.url), 'utf8'),
   { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-const { parseCourses, parseFiles, hiddenFields, parseKart } = await import(`data:text/javascript,${encodeURIComponent(src)}`);
+const { parseCourses, parseFiles, hiddenFields, parseKart, parseBoard, parseThread, trDate } = await import(`data:text/javascript,${encodeURIComponent(src)}`);
 const k = `<li><strong>BLG 223E</strong><ul><li><a id="x" href="/Sinif/19940.120016"><span id="e">CRN: 12472</span></a><script>var t='CRN'</script></li><li><a href="/Sinif/19940.120017">CRN: 12473</a></li></ul></li><li><strong>TUR 101</strong><ul><li><a href="/Sinif/31184.121329">CRN: 10129</a></li></ul></li><a href="/Sinif/31184.121329">dup</a>`;
 assert.deepStrictEqual(parseCourses(k), [
   { path: '/Sinif/19940.120016', code: 'BLG 223E', label: 'CRN: 12472' },
@@ -24,4 +24,17 @@ const kk = `<span class="text_red"><em class="fa fa-id-card"></em>&nbsp;KART NO&
 <input type="text" name="TUTAR" value="0.00" /><input name="__RequestVerificationToken" type="hidden" value="tok" /></form>`;
 assert.deepStrictEqual(parseKart(kk), { cardNo: '5******E', rows: [['YEMEKHANE BAKİYE', '12,50 ₺'], ['BAKİYE BEKLEYEN', '0,00 ₺']],
   form: { ID: '56182,0', ID_HASH: 'XkI6IP2FB+Y=', __RequestVerificationToken: 'tok' } });
+// Message board / thread (shape from live Ninova, 12-14; names and text made up).
+const board = `<table cellspacing="0" rules="all" border="1" id="ctl00_ContentPlaceHolder1_gvMesajPanosuBasliklari" style="width:100%;">
+<tr><th align="left" scope="col">Mesaj Başlığı</th><th align="left" scope="col">Son Mesaj</th></tr><tr>
+<td> <strong><a href='/Sinif/1.2/MesajPanosu/145906'> DERS SINIFI</a></strong><br /> Dersimiz 203&#39;te... </td><td style="width:140px;">\r\n <strong>Ayşe Yılmaz </strong><br />\r\n 30 Eylül 2026 19:16\r\n </td>
+</tr><tr><td> <strong><a href='/Sinif/1.2/MesajPanosu/147603'> whatsapp grubu</a></strong><br /> https://chat.whatsapp.com/X?a=1&amp;b=2 </td><td style="width:140px;"> <strong>Ali Veli </strong><br /> 20 Ekim 2026 12:12 </td></tr></table>`;
+assert.deepStrictEqual(parseBoard(board), [
+  { href: '/Sinif/1.2/MesajPanosu/145906', title: 'DERS SINIFI', preview: "Dersimiz 203'te...", author: 'Ayşe Yılmaz', date: '30 Eylül 2026 19:16' },
+  { href: '/Sinif/1.2/MesajPanosu/147603', title: 'whatsapp grubu', preview: 'https://chat.whatsapp.com/X?a=1&b=2', author: 'Ali Veli', date: '20 Ekim 2026 12:12' }]);
+const thread = `<table class="data" style="width: 760px;"><tbody><tr><th>Gönderen </th><th>Mesaj </th></tr>
+<tr><td style="width: 135px;"> Ayşe Yılmaz <br /> 30 Eylül 2026 19:16 </td><td> <p>Merhaba arkadaşlar,</p> <p>Dersimiz 203&#39;te.</p> </td></tr>
+<tr><td valign="top"> <br /> <strong>Mesaj &nbsp;</strong> </td><td> <textarea name="ctl00$ContentPlaceHolder1$txtMesaj"></textarea> </td></tr></tbody></table>`;
+assert.deepStrictEqual(parseThread(thread), [{ author: 'Ayşe Yılmaz', date: '30 Eylül 2026 19:16', text: "Merhaba arkadaşlar,\nDersimiz 203'te." }]);
+assert.strictEqual(trDate('30 Eylül 2026 19:16'), new Date(2026, 8, 30, 19, 16).getTime());
 console.log('html parsers ok');

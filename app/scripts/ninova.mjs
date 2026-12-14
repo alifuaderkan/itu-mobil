@@ -85,8 +85,9 @@ if (cmd === 'board') {
   let saved = 0;
   for (const c of courses) {
     const b = http(`${BASE}/Sinif/${c}/MesajPanosu`);
-    const threads = [...new Set([...b.body.matchAll(/href="([^"]*MesajPanosu\/\d+[^"]*)"/g)].map((m) => m[1]))];
+    const threads = [...new Set([...b.body.matchAll(/href=["']([^"']*MesajPanosu\/\d+[^"']*)["']/g)].map((m) => m[1]))];
     console.log(`  ${c}: HTTP ${b.code}, ${threads.length} thread links, ${b.body.length} B`);
+    writeFileSync(join(out, `board-${c}.html`), b.body, "latin1");
     if (threads.length && saved < 2) {
       writeFileSync(join(out, `board-${c}.html`), b.body, 'latin1');
       const t = http(new URL(threads[0].replace(/&amp;/g, '&'), `${BASE}/Sinif/${c}/MesajPanosu`).href);

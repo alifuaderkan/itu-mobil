@@ -51,3 +51,38 @@ export function parseKart(html: string): Kart {
   const formHtml = /<form[^>]*id="FORM_PARA_YUKLEME"[\s\S]*?<\/form>/.exec(html)?.[0] ?? '';
   return { cardNo, rows, form: hiddenFields(formHtml) };
 }
+
+// Ninova dates: "30 Eylül 2026 19:16" → epoch ms (0 if unparseable), for sorting threads across courses.
+const AYLAR = ['ocak', 'şubat', 'mart', 'nisan', 'mayıs', 'haziran', 'temmuz', 'ağustos', 'eylül', 'ekim', 'kasım', 'aralık'];
+export function trDate(s: string): number {
+  const m = /(\d{1,2})\s+(\S+)\s+(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/.exec(s);
+  const mon = m ? AYLAR.indexOf(m[2].toLocaleLowerCase('tr')) : -1;
+  return m && mon >= 0 ? new Date(+m[3], mon, +m[1], +(m[4] ?? 0), +(m[5] ?? 0)).getTime() : 0;
+}
+
+// HTML fragment → plain text keeping paragraph/line breaks.
+const textOf = (h: string) => unescapeHtml(h.replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>\s*/gi, '\n').replace(/<[^>]+>/g, ''))
+  .replace(/[ \t\r\u00a0]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+
+// /Sinif/{c}/MesajPanosu: table gvMesajPanosuBasliklari, one row per thread (title link + preview | last author + date).
+export type Thread = { href: string; title: string; preview: string; author: string; date: string };
+export function parseBoard(html: string): Thread[] {
+  const table = /id="ctl00_ContentPlaceHolder1_gvMesajPanosuBasliklari"[\s\S]*?<\/table>/.exec(html)?.[0] ?? '';
+  return [...table.matchAll(/<tr>\s*<td>([\s\S]*?)<\/td>\s*<td[^>]*>([\s\S]*?)<\/td>\s*<\/tr>/g)].flatMap(([, a, b]) => {
+    const link = /<a href=['"]([^'"]*MesajPanosu\/\d+)['"]>([\s\S]*?)<\/a>/.exec(a);
+    if (!link) return [];
+    const [author = '', date = ''] = textOf(b).split('\n').filter(Boolean);
+    return [{ href: link[1], title: textOf(link[2]), preview: textOf(a.slice(a.indexOf('</a>') + 4)), author, date }];
+  });
+}
+
+// /Sinif/{c}/MesajPanosu/{id}: table.data, one row per post (author <br/> date | message HTML); the reply form row is skipped.
+export type Post = { author: string; date: string; text: string };
+export function parseThread(html: string): Post[] {
+  const table = /<table class="data"[\s\S]*?<\/table>/.exec(html)?.[0] ?? '';
+  return [...table.matchAll(/<tr>\s*<td[^>]*>([\s\S]*?)<\/td>\s*<td[^>]*>([\s\S]*?)<\/td>\s*<\/tr>/g)].flatMap(([, a, b]) => {
+    if (/txtMesaj/.test(b)) return [];
+    const [author = '', date = ''] = textOf(a).split('\n').filter(Boolean);
+    return [{ author, date, text: textOf(b) }];
+  });
+}

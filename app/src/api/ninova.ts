@@ -6,8 +6,8 @@ import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { ituLive, type ApiResult } from './client';
 import { formBody, hiddenFields, page, webLogin } from './web';
-import { parseCourses, parseFiles, type NinovaFile } from './html';
-export type { Course, NinovaFile } from './html';
+import { parseBoard, parseCourses, parseFiles, parseThread, trDate, type NinovaFile, type Thread } from './html';
+export type { Course, NinovaFile, Post, Thread } from './html';
 
 const BASE = 'https://ninova.itu.edu.tr';
 
@@ -94,4 +94,20 @@ export async function openNinovaFile(f: NinovaFile): Promise<NinovaFile[] | null
   // shortcut: whole file in memory; fine for course PDFs, stream to disk if 100MB+ files show up.
   await saveAndShare(f.name, new Uint8Array(await res.arrayBuffer()), type.split(';')[0] || 'application/octet-stream');
   return null;
+}
+
+// 5. Message boards ("Mesaj Panosu"), scraped per course: the mobile feed (GetNinovaSinif) only returns your own posts.
+export type BoardThread = Thread & { code: string; ts: number };
+export async function listBoard(): Promise<BoardThread[]> {
+  const courses = await listCourses();
+  const boards = await Promise.all(courses.map(async (c) => {
+    const html = await (await page(`${BASE}${c.path}/MesajPanosu`)).res.text().catch(() => '');
+    return parseBoard(html).map((t) => ({ ...t, code: c.code || c.label, ts: trDate(t.date) }));
+  }));
+  return boards.flat().sort((a, b) => b.ts - a.ts); // newest first across all courses
+}
+
+export async function getThread(href: string) {
+  await ensureWebSession();
+  return parseThread(await (await page(BASE + href)).res.text());
 }
