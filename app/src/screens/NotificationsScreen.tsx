@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Appbar, Banner, Chip, List, Text } from 'react-native-paper';
-import Header from '../components/Header';
+import Header, { BarSpace } from '../components/Header';
 import LinkText from '../components/LinkText';
 import { ituLive, type Notification } from '../api/client';
 import { cleanText, fmtDate } from '../util';
@@ -71,6 +71,7 @@ export default function NotificationsScreen({ onUnread }: { onUnread: (n: number
           </Accordion>
         ))}
         {!items.length && <Text style={styles.pad}>{loading ? 'Yükleniyor…' : 'Bildirim yok.'}</Text>}
+        <BarSpace />
       </ScrollView>
     </View>
   );

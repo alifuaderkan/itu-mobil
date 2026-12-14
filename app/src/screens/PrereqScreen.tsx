@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Card, Chip, Icon, Searchbar, Text, useTheme } from 'react-native-paper';
-import Header from '../components/Header';
+import Header, { BarSpace } from '../components/Header';
 import { prereqGroups, searchCourses, unlocks, type Course } from '../api/ituhelper';
 
 type Hit = Course & { opens: string[] };
@@ -68,6 +68,7 @@ export default function PrereqScreen() {
             </Card>
           );
         })}
+        <BarSpace />
       </ScrollView>
     </View>
   );

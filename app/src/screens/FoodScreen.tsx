@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Banner, Card, Chip, List, SegmentedButtons, Text, useTheme } from 'react-native-paper';
-import Header from '../components/Header';
+import Header, { BarSpace } from '../components/Header';
 import { ituLive, type Besin, type DailyMenu } from '../api/client';
 import { foodIcon } from '../foodIcons';
 import { Accordion } from '../components/Motion';
@@ -103,6 +103,7 @@ export default function FoodScreen() {
           );
         })}
         {!foods.length && !error && <Text style={styles.pad}>{loading ? 'Yükleniyor…' : 'Bu öğün için menü yok.'}</Text>}
+        <BarSpace />
       </ScrollView>
     </View>
   );

@@ -1,6 +1,6 @@
 import { Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { List } from 'react-native-paper';
-import Header from '../components/Header';
+import Header, { BarSpace } from '../components/Header';
 
 // Web services the official app opens in a WebView; we hand them to the browser.
 const LINKS: [string, string, string][] = [
@@ -27,6 +27,7 @@ export default function LinksScreen() {
             left={(p) => <List.Icon {...p} icon={icon} />} right={(p) => <List.Icon {...p} icon="open-in-new" />}
             onPress={() => Linking.openURL(url)} />
         ))}
+        <BarSpace />
       </ScrollView>
     </View>
   );

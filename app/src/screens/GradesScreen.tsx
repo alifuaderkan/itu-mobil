@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Banner, Card, Icon, List, Text, useTheme } from 'react-native-paper';
-import Header from '../components/Header';
+import Header, { BarSpace } from '../components/Header';
 import { kepler, type AkademikDurum, type DonemIciNot, type Donem, type HarfNotu, type KayitliSinif } from '../api/kepler';
 import Lazy from '../components/Lazy';
 import { take } from '../prefetch';
@@ -81,6 +81,7 @@ export default function GradesScreen() {
             )} />
         ))}
         {!donemler.length && !error && <Text style={styles.pad}>{loading ? 'OBS\'ye bağlanılıyor…' : 'Veri yok.'}</Text>}
+        <BarSpace />
       </ScrollView>
     </View>
   );

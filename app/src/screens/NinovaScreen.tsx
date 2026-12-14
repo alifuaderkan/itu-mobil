@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Banner, List, SegmentedButtons, Text } from 'react-native-paper';
-import Header from '../components/Header';
+import Header, { BarSpace } from '../components/Header';
 import LinkText from '../components/LinkText';
 import { ituLive, type Duyuru } from '../api/client';
 import type { Odev } from '../api/ninova';
@@ -63,6 +63,7 @@ export default function NinovaScreen() {
         )) : empty('Duyuru yok.'))}
         {tab === 'dosya' && <NinovaFiles run={run} />}
         {tab === 'mesaj' && <NinovaBoard refreshKey={refreshKey} />}
+        <BarSpace />
       </ScrollView>
       {snackbar}
     </View>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { BarSpace } from './Header';
 import Animated from 'react-native-reanimated';
 import { contentIn } from './Motion';
 import { RefreshControl, ScrollView, StyleSheet } from 'react-native';
@@ -29,6 +30,7 @@ export function LoadScroll({ state, empty, children }: {
       {state.error && <Banner visible actions={[{ label: 'Tekrar dene', onPress: state.reload }]}>{state.error}</Banner>}
       <Animated.View key={loaded.current ? 'ready' : 'loading'} entering={loaded.current ? contentIn : undefined}>{children}</Animated.View>
       {!!empty && !state.error && <Text style={styles.pad}>{state.loading ? 'Yükleniyor…' : empty}</Text>}
+      <BarSpace />
     </ScrollView>
   );
 }

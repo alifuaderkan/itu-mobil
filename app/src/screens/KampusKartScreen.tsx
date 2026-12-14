@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { List } from 'react-native-paper';
 import { KK } from '../api/kampuskart';
-import Header from '../components/Header';
+import Header, { BarSpace } from '../components/Header';
 import KartCard from '../components/KartCard';
 import WebModal from '../components/WebModal';
 
@@ -26,6 +26,7 @@ export default function KampusKartScreen() {
             <List.Item key={path} title={t} left={(p) => <List.Icon {...p} icon={icon} />} onPress={() => setOpen([t, path])} />
           ))}
         </List.Section>
+        <BarSpace />
       </ScrollView>
       <WebModal title={open?.[0] ?? ''} source={open ? { uri: KK + open[1] } : null} onClose={() => setOpen(null)} />
     </View>

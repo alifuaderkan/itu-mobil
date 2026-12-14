@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { Banner, List, Searchbar, Text } from 'react-native-paper';
 import { ituLive } from '../api/client';
-import Header from '../components/Header';
+import Header, { BarSpace } from '../components/Header';
 
 // shortcut: PersonList item fields are guessed from the official bundle (FullName, Email, PrimaryIdentityTypeName); probe to pin them.
 export default function DirectoryScreen() {
@@ -27,6 +27,7 @@ export default function DirectoryScreen() {
             onPress={() => p.Email && Linking.openURL(`mailto:${p.Email}`)} />
         ))}
         {people && !people.length && !error && <Text style={styles.pad}>Kimse bulunamadı.</Text>}
+        <BarSpace />
       </ScrollView>
     </View>
   );

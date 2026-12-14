@@ -4,7 +4,7 @@ import { Drawer as DrawerLayout } from 'react-native-drawer-layout';
 import { BottomNavigation, Drawer, Text, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ituLive, pruneCache, type LoginSession } from '../api/client';
-import { DrawerCtx } from '../components/Header';
+import { BarInset, DrawerCtx } from '../components/Header';
 import { byKey, MODULES, type Ctx } from '../modules';
 import { useSettings } from '../settings';
 import { prefetch } from '../prefetch';
@@ -14,6 +14,9 @@ import { checkUpdate, cleanupApks, type Release } from '../update';
 import UpdateDialog from '../components/UpdateDialog';
 import Animated from 'react-native-reanimated';
 import { EMPHASIZED_RN, screenEnter } from '../components/Motion';
+
+const BAR_H = 80; // Paper's MD3 bar height without labels
+const BAR_GAP = 12;
 
 // Shell: swipe-in side drawer with every module + user-chosen bottom bar.
 export default function MainTabs({ session, onSignOut }: { session: LoginSession; onSignOut: () => void }) {
@@ -58,7 +61,7 @@ export default function MainTabs({ session, onSignOut }: { session: LoginSession
 
   return (
     <DrawerCtx.Provider value={() => setOpen(true)}>
-      <DrawerLayout open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)} swipeEdgeWidth={48}
+      <DrawerLayout open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)} drawerPosition="right" swipeEdgeWidth={48}
         drawerStyle={{ backgroundColor: theme.colors.surface, width: 300 }}
         renderDrawerContent={() => (
           <ScrollView contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom }}>
@@ -81,10 +84,12 @@ export default function MainTabs({ session, onSignOut }: { session: LoginSession
               sceneAnimationEnabled sceneAnimationType="shifting" sceneAnimationEasing={EMPHASIZED_RN}
               // Expressive floating pill bar: inverse surface, icons only (labels stay as accessibility labels).
               labeled={false} safeAreaInsets={{ bottom: 0 }}
-              barStyle={[styles.bar, { backgroundColor: theme.colors.inverseSurface, marginBottom: insets.bottom + 12 }]}
-              activeColor={theme.colors.onPrimaryContainer} inactiveColor={theme.colors.inverseOnSurface}
-              activeIndicatorStyle={{ backgroundColor: theme.colors.inversePrimary }}
-              renderScene={({ route }) => byKey[route.key].render(ctx)} />
+              // Absolute so screens scroll under it and only the pill itself is opaque; dark pill on light, raised surface on dark.
+              barStyle={[styles.bar, { bottom: insets.bottom + BAR_GAP, backgroundColor: theme.dark ? theme.colors.elevation.level3 : theme.colors.inverseSurface }]}
+              activeColor={theme.dark ? theme.colors.onSecondaryContainer : theme.colors.onPrimaryContainer}
+              inactiveColor={theme.dark ? theme.colors.onSurfaceVariant : theme.colors.inverseOnSurface}
+              activeIndicatorStyle={{ backgroundColor: theme.dark ? theme.colors.secondaryContainer : theme.colors.inversePrimary }}
+              renderScene={({ route }) => <BarInset.Provider value={BAR_H + BAR_GAP * 2 + insets.bottom}>{byKey[route.key].render(ctx)}</BarInset.Provider>} />
           ) : byKey[current].render(ctx)}
         </Animated.View>
       </DrawerLayout>
@@ -93,4 +98,4 @@ export default function MainTabs({ session, onSignOut }: { session: LoginSession
   );
 }
 
-const styles = StyleSheet.create({ flex: { flex: 1 }, bar: { marginHorizontal: 16, borderRadius: 36, overflow: 'hidden' }, name: { paddingHorizontal: 28 }, unit: { paddingHorizontal: 28, paddingBottom: 12, opacity: 0.7 } });
+const styles = StyleSheet.create({ flex: { flex: 1 }, bar: { position: 'absolute', left: 16, right: 16, borderRadius: 40, overflow: 'hidden' }, name: { paddingHorizontal: 28 }, unit: { paddingHorizontal: 28, paddingBottom: 12, opacity: 0.7 } });

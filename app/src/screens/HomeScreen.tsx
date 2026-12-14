@@ -1,14 +1,13 @@
 import { useEffect, useState, useCallback, useContext, type ReactNode } from 'react';
 import { ScrollView, RefreshControl, View, StyleSheet, Pressable, type ViewStyle } from 'react-native';
-import { Card, Text, Banner, IconButton, Icon, useTheme } from 'react-native-paper';
+import { Text, Banner, IconButton, Icon, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ituLive, type LoginSession } from '../api/client';
 import type { Odev } from '../api/ninova';
-import OdevItem from '../components/OdevItem';
 import KartCard from '../components/KartCard';
-import { DrawerCtx } from '../components/Header';
+import { BarSpace, DrawerCtx } from '../components/Header';
+import { foodIcon } from '../foodIcons';
 import { parseDate } from '../util';
-import { useRun } from '../components/useRun';
 
 type Food = { Baslik: string; Tarih: string; Yemek: string[] };
 type Props = { session: LoginSession; go: (k: string) => void; gno: number | null; unread: number };
@@ -27,7 +26,6 @@ export default function HomeScreen({ session, go, gno, unread }: Props) {
   const openDrawer = useContext(DrawerCtx);
   const [food, setFood] = useState<Food | null>(null);
   const [odevler, setOdevler] = useState<Odev[]>([]);
-  const { run, snackbar } = useRun();
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -82,25 +80,17 @@ export default function HomeScreen({ session, go, gno, unread }: Props) {
           </View>
         </View>
 
-        <Card mode="contained" style={[styles.card, { backgroundColor: c.surfaceVariant }]}>
-          <Card.Content>
-            <Text variant="titleLarge" style={styles.bold}>Yaklaşan ödevler</Text>
-          </Card.Content>
-          {odevler.length ? odevler.map((o) => <OdevItem key={o.OdevId} o={o} run={run} />)
-            : <Text style={styles.pad}>{loading ? 'Yükleniyor…' : 'Yaklaşan ödev yok.'}</Text>}
-        </Card>
-
         <Pressable onPress={() => go('food')} accessibilityRole="button" accessibilityLabel="Yemek menüsü"
           style={[styles.card, styles.food, { backgroundColor: c.secondaryContainer }]}>
           <Text variant="titleLarge" style={[styles.bold, { color: c.onSecondaryContainer }]}>{food?.Baslik ?? 'Günün menüsü'}</Text>
           <View style={styles.chips}>
             {food?.Yemek.length ? food.Yemek.map((y, i) => (
-              <View key={i} style={[styles.chip, { backgroundColor: c.surface }]}><Text variant="labelLarge">{y}</Text></View>
+              <View key={i} style={[styles.chip, { backgroundColor: c.surface }]}><Icon source={foodIcon('', y)} size={18} color={c.onSurfaceVariant} /><Text variant="labelLarge">{y}</Text></View>
             )) : <Text style={{ color: c.onSecondaryContainer }}>{loading ? 'Yükleniyor…' : 'Menü bulunamadı.'}</Text>}
           </View>
         </Pressable>
+        <BarSpace />
       </ScrollView>
-      {snackbar}
     </View>
   );
 }
@@ -133,6 +123,6 @@ const styles = StyleSheet.create({
   food: { padding: 20, gap: 12 },
   bold: { fontWeight: '800' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { borderRadius: 16, paddingHorizontal: 14, paddingVertical: 8 },
+  chip: { borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 6 },
   pad: { padding: 16 },
 });

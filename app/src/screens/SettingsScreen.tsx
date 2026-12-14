@@ -1,6 +1,6 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Checkbox, IconButton, List, SegmentedButtons, Switch, Text } from 'react-native-paper';
-import Header from '../components/Header';
+import Header, { BarSpace } from '../components/Header';
 import { byKey, MODULES } from '../modules';
 import { DEFAULTS, MAX_TABS, useSettings, type ThemePref } from '../settings';
 import { setNotifications } from '../notify';
@@ -8,6 +8,11 @@ import { canUpdate, checkUpdate, currentBuild, type Release } from '../update';
 import UpdateDialog from '../components/UpdateDialog';
 import { useState } from 'react';
 import { isDynamicThemeSupported } from '@pchmn/expo-material3-theme';
+import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
+import { EMPHASIZED } from '../components/Motion';
+
+// Rows slide to their new place when the tab order or selection changes.
+const slide = LinearTransition.duration(300).easing(EMPHASIZED);
 
 export default function SettingsScreen({ onSignOut }: { onSignOut: () => void }) {
   const { settings, update } = useSettings();
@@ -46,22 +51,28 @@ export default function SettingsScreen({ onSignOut }: { onSignOut: () => void })
           right={() => <Switch value={settings.notify} onValueChange={async (v) => update({ notify: await setNotifications(v) })} />} />
         <List.Subheader>Alt menü sırası</List.Subheader>
         {tabs.filter((k) => byKey[k]).map((k, i) => (
-          <List.Item key={k} title={`${i + 1}. ${byKey[k].title}`} left={(p) => <List.Icon {...p} icon={byKey[k].icon} />}
-            right={() => (
-              <View style={styles.arrows}>
-                <IconButton icon="arrow-up" disabled={i === 0} onPress={() => move(i, -1)} accessibilityLabel={`${byKey[k].title} yukarı`} />
-                <IconButton icon="arrow-down" disabled={i === tabs.length - 1} onPress={() => move(i, 1)} accessibilityLabel={`${byKey[k].title} aşağı`} />
-              </View>
-            )} />
+          <Animated.View key={k} layout={slide} entering={FadeIn} exiting={FadeOut}>
+            <List.Item title={`${i + 1}. ${byKey[k].title}`} left={(p) => <List.Icon {...p} icon={byKey[k].icon} />}
+              right={() => (
+                <View style={styles.arrows}>
+                  <IconButton icon="arrow-up" disabled={i === 0} onPress={() => move(i, -1)} accessibilityLabel={`${byKey[k].title} yukarı`} />
+                  <IconButton icon="arrow-down" disabled={i === tabs.length - 1} onPress={() => move(i, 1)} accessibilityLabel={`${byKey[k].title} aşağı`} />
+                </View>
+              )} />
+          </Animated.View>
         ))}
         <List.Subheader>Alt menüde gösterilenler ({tabs.length}/{MAX_TABS})</List.Subheader>
         <Text style={styles.hint}>2 ile {MAX_TABS} arası modül seç. Hepsi yan menüde her zaman var.</Text>
-        {MODULES.filter((m) => m.key !== 'settings').map((m) => {
+        {/* Picked ones first, in bar order; the rest keep the drawer order. */}
+        {[...tabs.filter((k) => byKey[k]).map((k) => byKey[k]), ...MODULES.filter((m) => !tabs.includes(m.key))]
+          .filter((m) => m.key !== 'settings').map((m) => {
           const on = tabs.includes(m.key);
           return (
-            <List.Item key={m.key} title={m.title} left={(p) => <List.Icon {...p} icon={m.icon} />}
-              disabled={!on && tabs.length >= MAX_TABS} onPress={() => toggle(m.key)}
-              right={() => <Checkbox status={on ? 'checked' : 'unchecked'} disabled={!on && tabs.length >= MAX_TABS} onPress={() => toggle(m.key)} />} />
+            <Animated.View key={m.key} layout={slide}>
+              <List.Item title={m.title} left={(p) => <List.Icon {...p} icon={m.icon} />}
+                disabled={!on && tabs.length >= MAX_TABS} onPress={() => toggle(m.key)}
+                right={() => <Checkbox status={on ? 'checked' : 'unchecked'} disabled={!on && tabs.length >= MAX_TABS} onPress={() => toggle(m.key)} />} />
+            </Animated.View>
           );
         })}
         <Button style={styles.pad} onPress={() => update({ tabs: DEFAULTS.tabs })}>Varsayılana dön</Button>
@@ -70,6 +81,7 @@ export default function SettingsScreen({ onSignOut }: { onSignOut: () => void })
           left={(p) => <List.Icon {...p} icon="update" />} onPress={canUpdate() ? check : undefined} />
         <UpdateDialog release={release} onClose={() => setRelease(null)} />
         <Button style={styles.pad} mode="outlined" icon="logout" onPress={onSignOut}>Çıkış yap</Button>
+        <BarSpace />
       </ScrollView>
     </View>
   );
