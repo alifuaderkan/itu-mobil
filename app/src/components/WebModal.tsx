@@ -1,0 +1,38 @@
+import { useEffect, useState } from 'react';
+import { BackHandler, KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
+import { Appbar, Portal, ProgressBar, useTheme } from 'react-native-paper';
+import { WebView, type WebViewProps } from 'react-native-webview';
+import { UA } from '../api/web';
+
+// Full-screen in-app browser. Shares the native cookie store with fetch, so ITU sessions opened by the app carry over.
+// Rendered in a Paper Portal, not an RN <Modal>: on Android a Modal is a separate window that doesn't resize for the
+// keyboard, which left the bank's card form cut off with a blank area below (12-14).
+// Downloads are disabled natively (patches/react-native-webview+*.patch): Kampüs Kart's hidden privacy-PDF iframe
+// otherwise lands in Downloads on every page load.
+export default function WebModal({ title, source, onClose, onNavigate }: {
+  title: string; source: WebViewProps['source'] | null; onClose: () => void; onNavigate?: (url: string) => boolean | void;
+}) {
+  const theme = useTheme();
+  const [progress, setProgress] = useState(0);
+  useEffect(() => {
+    if (!source) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { onClose(); return true; });
+    return () => sub.remove();
+  }, [source, onClose]);
+  if (!source) return null;
+  return (
+    <Portal>
+      <KeyboardAvoidingView style={[StyleSheet.absoluteFill, { backgroundColor: theme.colors.background }]}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <Appbar.Header elevated>
+          <Appbar.Action icon="close" onPress={onClose} accessibilityLabel="Kapat" />
+          <Appbar.Content title={title} />
+        </Appbar.Header>
+        {progress < 1 && <ProgressBar progress={progress} />}
+        <WebView source={source} userAgent={UA} sharedCookiesEnabled thirdPartyCookiesEnabled startInLoadingState
+          style={{ flex: 1 }} onLoadProgress={(e) => setProgress(e.nativeEvent.progress)}
+          onNavigationStateChange={(s) => { if (onNavigate?.(s.url)) onClose(); }} />
+      </KeyboardAvoidingView>
+    </Portal>
+  );
+}

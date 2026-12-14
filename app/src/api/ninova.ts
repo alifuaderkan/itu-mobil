@@ -1,0 +1,97 @@
+// Ninova files. Two channels, both live-verified (see REVERSE_ENGINEERING.md §6):
+//  1. Resource files: mobile Token → NinovaCreateFileSystemToken → GET {Path}{fsToken}/odev/{OdevId}. No web login.
+//  2. "Yüklediğiniz ödev dosyalarını indirin": Ninova web postback. Needs a web session, which we open
+//     silently with the stored creds via plain-HTTP girisv3 login. The native cookie jar carries cookies across redirects.
+import { File, Paths } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
+import { ituLive, type ApiResult } from './client';
+import { formBody, hiddenFields, page, webLogin } from './web';
+import { parseCourses, parseFiles, type NinovaFile } from './html';
+export type { Course, NinovaFile } from './html';
+
+const BASE = 'https://ninova.itu.edu.tr';
+
+export type Odev = { OdevId: number; DersKodu: string; OdevBaslik: string; OdevTeslimBitis: string;
+  DosyaList: { DosyaAdi: string; Path: string }[]; DetailQuery: string };
+
+// "&DersId=19940&SinifId=120016&OdevId=261903" → web page path
+export const odevPath = (o: Odev) => {
+  const q = Object.fromEntries(o.DetailQuery.split('&').filter(Boolean).map((p) => p.split('=')));
+  return `/Sinif/${q.DersId}.${q.SinifId}/Odev/${o.OdevId}`;
+};
+
+// Already logged in → Ninova skips girisv3.
+const ensureWebSession = () => webLogin(`${BASE}/Login.aspx?ReturnUrl=/Kampus1`, 'ninova.itu.edu.tr');
+
+async function saveAndShare(name: string, bytes: Uint8Array, mime: string) {
+  const f = new File(Paths.cache, name.replace(/[\\/:*?"<>|]/g, '_'));
+  f.create({ overwrite: true });
+  await f.write(bytes);
+  await Sharing.shareAsync(f.uri, { mimeType: mime, dialogTitle: name });
+}
+
+// 1. Instructor's resource file of an assignment.
+export async function openResourceFile(o: Odev, file: Odev['DosyaList'][number]) {
+  const { Token } = await ituLive.call<ApiResult & { Token: string }>('NinovaCreateFileSystemToken', {}, { auth: true });
+  const url = `${file.Path.replace(/^http:/, 'https:')}${Token}/odev/${o.OdevId}`;
+  const out = await File.downloadFileAsync(url, new File(Paths.cache, file.DosyaAdi), { idempotent: true });
+  await Sharing.shareAsync(out.uri, { dialogTitle: file.DosyaAdi });
+}
+
+// 2. The files you submitted, as Ninova's zip ("Yüklediğiniz ödev dosyalarını indirin").
+export async function downloadSubmitted(o: Odev) {
+  await ensureWebSession();
+  const url = BASE + odevPath(o);
+  const p = await page(url);
+  const html = await p.res.text();
+  if (!/lbOdevDosyalar/.test(html)) throw new Error('Bu ödeve henüz dosya yüklememişsin');
+  const r = await page(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: formBody({ ...hiddenFields(html), __EVENTTARGET: 'ctl00$ContentPlaceHolder1$lbOdevDosyalar', __EVENTARGUMENT: '' }),
+  });
+  if (!/zip/.test(r.res.headers.get('content-type') ?? '')) throw new Error('Ninova dosyayı vermedi, tekrar dene');
+  const bytes = new Uint8Array(await r.res.arrayBuffer());
+  await saveAndShare(`${o.DersKodu} ${o.OdevBaslik}.zip`, bytes, 'application/zip');
+}
+
+// 3. Upload a submission (web only; the official app can't). REPLACES the previous submission.
+export async function uploadSubmission(o: Odev, file: { uri: string; name: string; mimeType?: string; size?: number }) {
+  if ((file.size ?? 0) > 50 * 1024 * 1024) throw new Error('Dosya 50 MB sınırını aşıyor');
+  await ensureWebSession();
+  const url = `${BASE}${odevPath(o)}/OdevGonder`;
+  const html = await (await page(url)).res.text();
+  const field = /name="([^"]*\$fuUpload)"/.exec(html)?.[1];
+  if (!field) throw new Error('Bu ödeve yükleme kapalı');
+  const fd = new FormData();
+  for (const [k, v] of Object.entries({ ...hiddenFields(html), __EVENTTARGET: 'ctl00$ContentPlaceHolder1$lbEkle', __EVENTARGUMENT: '' })) fd.append(k, v);
+  fd.append(field, { uri: file.uri, name: file.name, type: file.mimeType ?? 'application/octet-stream' } as any); // RN file part
+  const r = await page(url, { method: 'POST', body: fd });
+  if (!/uyari-yesil/.test(await r.res.text())) throw new Error('Ninova yüklemeyi onaylamadı (dosya türünü kontrol et)');
+}
+
+// 4. Course files ("Ders Dosyaları"), scraped from the web (mobile NinovaGetirDosyalar returns empty).
+export async function listCourses() {
+  await ensureWebSession();
+  return parseCourses(await (await page(`${BASE}/Kampus1`)).res.text());
+}
+
+export async function listFiles(path: string) {
+  await ensureWebSession();
+  return parseFiles(await (await page(BASE + path)).res.text());
+}
+
+// A ?g link is either a file (attachment) or a folder (HTML listing). Files are shared; folders return their rows.
+export async function openNinovaFile(f: NinovaFile): Promise<NinovaFile[] | null> {
+  await ensureWebSession();
+  const { res } = await page(BASE + f.href);
+  const type = res.headers.get('content-type') ?? '';
+  if (/text\/html/.test(type)) {
+    const html = await res.text();
+    if (/girisv3|tbPassword/.test(res.url + html.slice(0, 2000))) throw new Error('Ninova oturumu açılamadı');
+    return parseFiles(html);
+  }
+  // shortcut: whole file in memory; fine for course PDFs, stream to disk if 100MB+ files show up.
+  await saveAndShare(f.name, new Uint8Array(await res.arrayBuffer()), type.split(';')[0] || 'application/octet-stream');
+  return null;
+}

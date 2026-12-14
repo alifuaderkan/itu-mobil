@@ -1,0 +1,5 @@
+# Official APK and its decompiled sources: third-party code, large (re/ ~586 MB). Findings live in REVERSE_ENGINEERING.md.
+*.apk
+re/
+# Personal test files (homework PDFs)
+uploads/

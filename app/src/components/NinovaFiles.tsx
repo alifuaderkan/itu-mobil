@@ -1,0 +1,52 @@
+import { useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { List, Text } from 'react-native-paper';
+import { listCourses, listFiles, openNinovaFile, type Course, type NinovaFile } from '../api/ninova';
+import Lazy from './Lazy';
+import type { Run } from './OdevItem';
+
+// A ?g link: a file opens the share sheet; a folder expands in place.
+function FileRow({ f, run }: { f: NinovaFile; run: Run }) {
+  const [children, setChildren] = useState<NinovaFile[] | null>(null);
+  const folder = children !== null || /klasor|folder/i.test(f.name);
+  return (
+    <View>
+      <List.Item title={f.name} titleNumberOfLines={2} description={[f.size, f.date].filter(Boolean).join(' · ')}
+        left={(p) => <List.Icon {...p} icon={folder ? 'folder-outline' : 'file-outline'} />}
+        onPress={() => children ? setChildren(null)
+          : run(f.name, async () => { const sub = await openNinovaFile(f); if (sub) setChildren(sub); }, 'açılıyor…')} />
+      {children && <View style={styles.indent}>
+        {children.length ? children.map((c) => <FileRow key={c.href} f={c} run={run} />) : <Text style={styles.pad}>Klasör boş.</Text>}
+      </View>}
+    </View>
+  );
+}
+
+type Group = [string, NinovaFile[]];
+
+export default function NinovaFiles({ run }: { run: Run }) {
+  const [courses, setCourses] = useState<Course[] | string | null>(null);
+  useEffect(() => { listCourses().then(setCourses, (e) => setCourses(e?.message ?? 'Dersler yüklenemedi')); }, []);
+  if (courses === null) return <Text style={styles.pad}>Ninova'ya bağlanılıyor…</Text>;
+  if (typeof courses === 'string') return <Text style={styles.pad}>{courses}</Text>;
+  return courses.map((c) => (
+    <Lazy<Group> key={c.path} title={c.code || c.label} description={c.code ? c.label : undefined} icon="folder-outline"
+      empty="Dosya yok." load={async () => {
+        const [ders, sinif] = await Promise.all([listFiles(`${c.path}/DersDosyalari`), listFiles(`${c.path}/SinifDosyalari`).catch(() => [])]);
+        // Only non-empty folders; both empty → the course shows "Dosya yok."
+        return ([['Ders Dosyaları', ders], ['Sınıf Dosyaları', sinif]] as Group[]).filter(([, f]) => f.length);
+      }}
+      render={([title, files]) => (
+        <View key={title} style={styles.indent}>
+          <List.Accordion title={title} description={`${files.length} öğe`} left={(p) => <List.Icon {...p} icon="folder-outline" />}>
+            {files.map((f) => <FileRow key={f.href} f={f} run={run} />)}
+          </List.Accordion>
+        </View>
+      )} />
+  ));
+}
+
+const styles = StyleSheet.create({
+  indent: { paddingLeft: 24 },
+  pad: { padding: 16, textAlign: 'center', opacity: 0.7 },
+});
