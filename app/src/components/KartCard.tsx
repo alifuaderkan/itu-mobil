@@ -3,7 +3,7 @@ import { Alert, StyleSheet, View } from 'react-native';
 import { Button, Card, Dialog, HelperText, List, Portal, Text, TextInput } from 'react-native-paper';
 import type { WebViewProps } from 'react-native-webview';
 import { kartHome, KK, topUpRequest } from '../api/kampuskart';
-import type { Kart } from '../api/html';
+import { parseTL, type Kart } from '../api/html';
 import WebModal from './WebModal';
 
 const QUICK = [50, 100, 200];
@@ -24,7 +24,7 @@ export default function KartCard() {
   const load = useCallback(() => { setError(null); kartHome().then(setKart, (e) => setError(e?.message ?? 'Kampüs Kart yüklenemedi')); }, []);
   useEffect(load, [load]);
 
-  const tl = parseFloat(amount.replace(',', '.'));
+  const tl = parseTL(amount);
   const start = async () => {
     setBusy(true); setError(null);
     try { setWeb(await topUpRequest(tl)); setSawBank(false); setAsking(false); }
@@ -57,6 +57,7 @@ export default function KartCard() {
           <Dialog.Content>
             <View style={styles.quick}>{QUICK.map((q) => <Button key={q} mode="outlined" compact onPress={() => setAmount(String(q))}>{q} ₺</Button>)}</View>
             <TextInput mode="outlined" label="Tutar" keyboardType="decimal-pad" value={amount} onChangeText={setAmount} right={<TextInput.Affix text="₺" />} />
+            {!!amount.trim() && !(tl > 0) && <HelperText type="error">Tutarı 150 ya da 150,50 gibi yaz</HelperText>}
             <HelperText type="info">Akbank'ın güvenli ödeme sayfası açılacak; kart bilgilerin uygulamadan geçmez.</HelperText>
           </Dialog.Content>
           <Dialog.Actions>

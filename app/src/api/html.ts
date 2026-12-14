@@ -52,6 +52,9 @@ export function parseKart(html: string): Kart {
   return { cardNo, rows, form: hiddenFields(formHtml) };
 }
 
+// Top-up amount as typed: "150", "150,5" or "150.50" → 150.5; anything else (e.g. "1.000", which reads as 1 TL) → NaN.
+export const parseTL = (s: string) => (/^\d+([.,]\d{1,2})?$/.test(s.trim()) ? parseFloat(s.trim().replace(',', '.')) : NaN);
+
 // Ninova dates: "30 Eylül 2026 19:16" → epoch ms (0 if unparseable), for sorting threads across courses.
 const AYLAR = ['ocak', 'şubat', 'mart', 'nisan', 'mayıs', 'haziran', 'temmuz', 'ağustos', 'eylül', 'ekim', 'kasım', 'aralık'];
 export function trDate(s: string): number {

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Banner, Button, Chip, Dialog, HelperText, List, Menu, Portal, Searchbar, Text, TextInput } from 'react-native-paper';
 import { getThread, listBoard, listCourses, newThread, replyThread, type BoardThread, type Course, type Post } from '../api/ninova';
-import { courseCounts, organize, seedSeen, SORTS, type Seen, type SortMode } from '../boardView';
+import { courseCounts, organize, pruneSeen, seedSeen, SORTS, type Seen, type SortMode } from '../boardView';
 import LinkText from './LinkText';
 
 const SEEN_KEY = 'board.seen', SORT_KEY = 'board.sort';
@@ -14,6 +14,7 @@ export default function NinovaBoard({ refreshKey }: { refreshKey: number }) {
   const [threads, setThreads] = useState<BoardThread[] | null>(null);
   const [seen, setSeen] = useState<Seen>({});
   const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string[]>([]);
   const [composing, setComposing] = useState(false);
   const [q, setQ] = useState('');
   const [course, setCourse] = useState<string | null>(null);
@@ -26,11 +27,11 @@ export default function NinovaBoard({ refreshKey }: { refreshKey: number }) {
   }, []);
   const load = useCallback(() => {
     setError(null);
-    listBoard().then(async (t) => {
+    listBoard().then(async ({ threads: t, failed: f }) => {
       const stored: Seen | null = await AsyncStorage.getItem(SEEN_KEY).then((v) => (v ? JSON.parse(v) : null), () => null);
-      const s = seedSeen(t, stored);
-      if (!stored) AsyncStorage.setItem(SEEN_KEY, JSON.stringify(s)).catch(() => {});
-      setSeen(s); setThreads(t);
+      const s = pruneSeen(seedSeen(t, stored), t, f);
+      if (!stored || Object.keys(s).length !== Object.keys(stored).length) AsyncStorage.setItem(SEEN_KEY, JSON.stringify(s)).catch(() => {});
+      setSeen(s); setThreads(t); setFailed(f);
     }, (e) => setError(e?.message ?? 'Mesaj panoları yüklenemedi'));
   }, []);
   useEffect(load, [load, refreshKey]);
@@ -75,6 +76,7 @@ export default function NinovaBoard({ refreshKey }: { refreshKey: number }) {
           ))}
         </ScrollView>
       )}
+      {!error && failed.length > 0 && <Banner visible actions={[{ label: 'Tekrar dene', onPress: load }]}>{`Yüklenemeyen pano: ${failed.join(', ')}`}</Banner>}
       {error ? <Banner visible actions={[{ label: 'Tekrar dene', onPress: load }]}>{error}</Banner>
         : !threads ? <Text style={styles.pad}>Mesaj panoları yükleniyor…</Text>
         : !threads.length ? <Text style={styles.pad}>Mesaj yok.</Text>

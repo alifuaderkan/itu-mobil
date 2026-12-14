@@ -3,10 +3,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 // Endpoint: GET {base}?method=<Name>&<params...>  → JSON with StatusCode.
 // See ~/itu-mobil/REVERSE_ENGINEERING.md
 
-export const ENDPOINTS = {
-  live: 'https://mobil.itu.edu.tr/v2/service/service.aspx',
-  test: 'https://mobil.itu.edu.tr/v2/service/test/service.aspx',
-} as const;
+// The test endpoint (…/v2/service/test/service.aspx) is noted in REVERSE_ENGINEERING.md.
+const BASE = 'https://mobil.itu.edu.tr/v2/service/service.aspx';
 
 // Anonymous access: the app ships these fixed public credentials for
 // unauthenticated methods (food, map, announcements, pharmacy, panic).
@@ -42,14 +40,20 @@ export type Besin = { ValueName: string; Amount: string };
 export type DailyMenu = { Baslik: string; Tarih: string; KaloriValue: string; TotalBesinList: Besin[] | null;
   FoodList: { FoodName: string; FoodType: string; FoodSideEffects: string[] | null; FoodBesinList: Besin[] | null }[] | null };
 
-const NO_CACHE = /^(Login|Update|Delete|Save|Panic|YardimSubmit|YardimReply|NinovaCreateFileSystemToken)/;
+// Writes, logins and one-off lookups (directory searches: other people's data, a new key per query) are never cached.
+const NO_CACHE = /^(Login|Update|Delete|Save|Panic|YardimSubmit|YardimReply|NinovaCreateFileSystemToken|SearchPerson)/;
+
+// Offline cache housekeeping at app start: past days' menus are never asked again; searches from older builds go too.
+export async function pruneCache() {
+  const today = new Date().toISOString().slice(0, 10);
+  const keys = await AsyncStorage.getAllKeys();
+  await AsyncStorage.removeMany(keys.filter((k) => k.startsWith('api:SearchPerson')
+    || (/^api:GetDailyFoodMenuByDate:Day=(\d{4}-\d\d-\d\d)/.exec(k)?.[1] ?? '9') < today));
+}
 
 export class ItuClient {
-  constructor(
-    private base: string = ENDPOINTS.live,
-    public locale: 'tr' | 'en' = 'tr',
-    private session: Session = null,
-  ) {}
+  locale: 'tr' | 'en' = 'tr';
+  private session: Session = null;
 
   setSession(s: Session) { this.session = s; }
 
@@ -57,29 +61,33 @@ export class ItuClient {
   async call<T extends ApiResult>(
     method: string,
     params: Record<string, string | number | undefined> = {},
-    opts: { auth?: boolean; setLocale?: boolean } = {},
+    opts: { auth?: boolean } = {},
   ): Promise<T> {
     const auth = opts.auth ? this.session ?? PUBLIC_AUTH : PUBLIC_AUTH;
     const qs = buildQuery({
       method,
       ...auth,
-      ...(opts.setLocale !== false ? { Locale: this.locale } : {}),
+      Locale: this.locale,
       ...params,
     });
     // Offline fallback: reads are cached by method+params (never the token or a login/write call) and served
     // when the network fails, so screens show the last data instead of an error.
     const key = NO_CACHE.test(method) ? null : `api:${method}:${buildQuery(params)}`;
+    let data: T;
     try {
-      const res = await fetch(`${this.base}?${qs}`, { headers: { 'User-Agent': 'ITUMobil/4.2.0' } });
+      const res = await fetch(`${BASE}?${qs}`, { headers: { 'User-Agent': 'ITUMobil/4.2.0' } });
       if (!res.ok) throw new Error(`${method}: HTTP ${res.status}`);
-      const data = (await res.json()) as T;
-      if (key && !data.StatusCode) AsyncStorage.setItem(key, JSON.stringify(data)).catch(() => {});
-      return data;
+      data = (await res.json()) as T;
     } catch (e) {
       const cached = key && (await AsyncStorage.getItem(key).catch(() => null));
       if (cached) return JSON.parse(cached) as T;
       throw e;
     }
+    // A dead token comes back as StatusCode 1 "Invalid Token." (live 12-14) with null lists: an error, not "nothing here".
+    // StatusCode 1 alone also means "no data" for some methods, so match the message.
+    if (data.StatusCode && /invalid token/i.test(data.ResultMessage ?? '')) throw new Error('Oturum geçersiz: Ayarlar → Çıkış yap, sonra tekrar giriş yap');
+    if (key && !data.StatusCode) AsyncStorage.setItem(key, JSON.stringify(data)).catch(() => {});
+    return data;
   }
 
   // Login exactly like the official app: base64 creds + per-device SecurityId → ~31-day Token.
@@ -97,9 +105,6 @@ export class ItuClient {
   getUpcomingAssignments() {
     return this.call<ApiResult & { OdevList: any[] }>('NinovaGetirKisiYaklasanOdevlerV2', {}, { auth: true });
   }
-  getClassList() {
-    return this.call<ApiResult & { SinifList: any[] }>('NinovaGetKisiSinifList', {}, { auth: true });
-  }
   getCardBalance() {
     return this.call<ApiResult & { CardList: any[] }>('GetCardBalanceList', {}, { auth: true });
   }
@@ -116,9 +121,6 @@ export class ItuClient {
   // Despite the name: all your classes' assignments, announcements and message-board posts in one call.
   getNinovaFeed() {
     return this.call<ApiResult & { NinovaOdevListesi: any[]; NinovaDuyuruListesi: Duyuru[]; NinovaMesajListesi: Mesaj[] }>('GetNinovaSinif', {}, { auth: true });
-  }
-  getAllAssignments() {
-    return this.call<ApiResult & { OdevList: any[] }>('NinovaGetirKisiTumOdevler', {}, { auth: true });
   }
 
   // --- Validated anonymous endpoints ---
@@ -148,14 +150,8 @@ export class ItuClient {
   searchPerson(fullName: string) {
     return this.call<ApiResult & { PersonList: Record<string, any>[] }>('SearchPersonWithFullName', { FullName: fullName }, { auth: true });
   }
-  getAnnouncements() {
-    return this.call<ApiResult & { AnnouncementInformationList: any[] }>('GetAnnouncementList');
-  }
   getMarkerList() {
     return this.call<ApiResult & { MarkerTypeList: { MarkerTypeKey: string; MarkerTypeName: string }[]; MarkerList: Marker[] }>('GetMarkerList');
-  }
-  getSocialMediaURLs() {
-    return this.call<ApiResult & Record<string, string | null>>('GetSocialMediaURLs');
   }
 }
 

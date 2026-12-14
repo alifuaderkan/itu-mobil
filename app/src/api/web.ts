@@ -29,6 +29,8 @@ export async function webLogin(loginUrl: string, host: string) {
     const action = act ? new URL(unescapeHtml(act), p.url).href : p.url;
     if (/tbPassword/.test(html)) {
       if (posted) throw new Error('ITU girişi reddetti (şifre değişmiş olabilir)');
+      // The password only ever goes to an ITU host, whatever hops led here.
+      if (!/(^|\.)itu\.edu\.tr$/.test(new URL(action).host) || !action.startsWith('https:')) throw new Error('Beklenmeyen giriş adresi, şifre gönderilmedi');
       const creds = await getCreds();
       if (!creds) throw new Error('Tekrar giriş yapmalısın');
       posted = true;

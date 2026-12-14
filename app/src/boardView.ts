@@ -41,3 +41,11 @@ export function courseCounts(threads: T[], seen: Seen) {
 // First run: everything already on the board counts as seen, so only later activity is "new".
 export const seedSeen = (threads: T[], seen: Seen | null): Seen =>
   seen ?? Object.fromEntries(threads.map((t) => [t.href, t.ts]));
+
+// Forget threads that are gone (finished terms) so the record doesn't grow forever. Only when every board loaded and
+// something came back: an empty or partial load would wipe the record and make every old thread look new.
+export function pruneSeen(seen: Seen, threads: T[], failed: string[]): Seen {
+  if (failed.length || !threads.length) return seen;
+  const live = new Set(threads.map((t) => t.href));
+  return Object.fromEntries(Object.entries(seen).filter(([h]) => live.has(h)));
+}

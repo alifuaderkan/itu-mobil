@@ -71,7 +71,7 @@ cd app
 npm install
 npx expo start          # Expo Go ile telefonda aç (Node >= 22.13)
 npx tsc --noEmit        # tip kontrolü
-node scripts/test-html.mjs && node scripts/test-board.mjs && node scripts/test-food-icons.mjs   # ayrıştırıcı ve ikon testleri
+node scripts/test-html.mjs && node scripts/test-board.mjs && node scripts/test-notify.mjs && node scripts/test-food-icons.mjs   # ayrıştırıcı ve ikon testleri
 ```
 
 `main`'e her push'ta [GitHub Actions](.github/workflows/apk.yml) imzalı bir release APK derler ve Releases'e yayınlar.

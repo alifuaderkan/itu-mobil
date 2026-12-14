@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 const src = ts.transpileModule(readFileSync(new URL('../src/boardView.ts', import.meta.url), 'utf8'),
   { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-const { organize, courseCounts, seedSeen, fold } = await import(`data:text/javascript,${encodeURIComponent(src)}`);
+const { organize, courseCounts, seedSeen, pruneSeen, fold } = await import(`data:text/javascript,${encodeURIComponent(src)}`);
 const th = [
   { href: 'a', title: 'Ödev teslimi', author: 'Ayşe Işık', code: 'MAT 281E', ts: 300 },
   { href: 'b', title: 'Final yeri', author: 'Ali Veli', code: 'BLG 223E', ts: 500 },
@@ -28,4 +28,9 @@ assert.deepStrictEqual(courseCounts(later, seen), [
   { code: 'ATA 121', total: 2, unread: 1 }, { code: 'BLG 223E', total: 1, unread: 0 }, { code: 'MAT 281E', total: 2, unread: 1 }]);
 assert.strictEqual(seedSeen(th, { a: 1 }).a, 1);
 assert.strictEqual(fold('İSTANBUL Işık'), 'istanbul isik');
+// pruneSeen: drops gone threads only after a full, non-empty load.
+const rec = { a: 1, b: 2, gone: 3 };
+assert.deepStrictEqual(pruneSeen(rec, th, []), { a: 1, b: 2 });
+assert.strictEqual(pruneSeen(rec, th, ['BLG 223E']), rec);
+assert.strictEqual(pruneSeen(rec, [], []), rec);
 console.log('board view ok');

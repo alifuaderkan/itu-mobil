@@ -98,13 +98,19 @@ export async function openNinovaFile(f: NinovaFile): Promise<NinovaFile[] | null
 
 // 5. Message boards ("Mesaj Panosu"), scraped per course: the mobile feed (GetNinovaSinif) only returns your own posts.
 export type BoardThread = Thread & { code: string; ts: number };
-export async function listBoard(): Promise<BoardThread[]> {
+// Boards that didn't load come back in `failed` (course codes), so the screen says so instead of silently missing them.
+export async function listBoard(): Promise<{ threads: BoardThread[]; failed: string[] }> {
   const courses = await listCourses();
+  const failed: string[] = [];
   const boards = await Promise.all(courses.map(async (c) => {
-    const html = await (await page(`${BASE}${c.path}/MesajPanosu`)).res.text().catch(() => '');
-    return parseBoard(html).map((t) => ({ ...t, code: c.code || c.label, ts: trDate(t.date) }));
+    const code = c.code || c.label;
+    try {
+      const { res, url } = await page(`${BASE}${c.path}/MesajPanosu`);
+      if (!res.ok || /girisv3|Login\.aspx/i.test(url)) throw new Error(code);
+      return parseBoard(await res.text()).map((t) => ({ ...t, code, ts: trDate(t.date) }));
+    } catch { failed.push(code); return []; }
   }));
-  return boards.flat().sort((a, b) => b.ts - a.ts); // newest first across all courses
+  return { threads: boards.flat().sort((a, b) => b.ts - a.ts), failed: [...new Set(failed)] }; // newest first across all courses
 }
 
 export async function getThread(href: string) {

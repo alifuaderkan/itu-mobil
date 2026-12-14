@@ -29,6 +29,8 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
       - run: npm ci
+      # Sign-out relies on this RN internal to wipe web sessions (src/api/auth.ts); stop if an upgrade removed it.
+      - run: grep -q 'clearCookies(callback' node_modules/react-native/Libraries/Network/RCTNetworking.android.js
       - run: npx expo prebuild --platform android --no-install
       # Expo's template signs release with android/app/debug.keystore; swap in our fixed key (repo secret, base64)
       # so every APK installs as an update over the previous one. Forks without the secret get a throwaway debug key.

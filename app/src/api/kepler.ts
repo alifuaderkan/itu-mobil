@@ -4,6 +4,7 @@ import { page, webLogin } from './web';
 
 const OBS = 'https://obs.itu.edu.tr';
 let jwt = '';
+export const resetKepler = () => { jwt = ''; };
 
 async function fetchJwt() {
   const body = (await (await page(`${OBS}/ogrenci/auth/jwt`)).res.text()).trim().replace(/^"|"$/g, '');

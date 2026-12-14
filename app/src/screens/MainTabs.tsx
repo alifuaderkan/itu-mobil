@@ -3,7 +3,7 @@ import { BackHandler, ScrollView, StyleSheet, View } from 'react-native';
 import { Drawer as DrawerLayout } from 'react-native-drawer-layout';
 import { BottomNavigation, Drawer, Text, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ituLive, type LoginSession } from '../api/client';
+import { ituLive, pruneCache, type LoginSession } from '../api/client';
 import { DrawerCtx } from '../components/Header';
 import { byKey, MODULES, type Ctx } from '../modules';
 import { useSettings } from '../settings';
@@ -26,6 +26,7 @@ export default function MainTabs({ session, onSignOut }: { session: LoginSession
     prefetch('notif', () => ituLive.getNotifications()).then((r) => setUnread(r.CountUnread ?? 0), () => {});
     prefetch('ninova', () => ituLive.getNinovaFeed()).catch(() => {});
     prefetch('kepler', fetchKepler).catch(() => {});
+    pruneCache().catch(() => {});
   }, []);
   // Register the background check once per start (also records what's already there, so nothing old fires).
   useEffect(() => { setNotifications(settings.notify).catch(() => {}); }, []);
