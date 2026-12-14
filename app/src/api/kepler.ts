@@ -31,9 +31,11 @@ export type AkademikDurum = { genelNotOrtalamasi: number; donemlikNotOrtalamasi:
 // Attendance: genelKatilim like "%85", katilim like "17/20". Week detail exists but we only surface the summary.
 export type Yoklama = { genelKatilim: string | null; katilim: string | null } | null;
 export type Final = { dersKodu: string; dersAdiTR: string; baslangicTarihi: string; bitisTarihi: string; finalMekanList: { derslikKodu: string }[] | null };
-export type MezunDers = { donemNo: number; bransKodu: string | null; dersAdi: string; kredisiDec: number; isMet: boolean; harfNotu: string | null };
-export type Mezuniyet = { metKrediTotal: number; metIngKrediTotal: number; gpa: number;
-  dersPlaniVM?: { gerekliMezuniyetKredisi?: number; gerekliIngilizceKredi?: number }; checkMetMezuniyetList: MezunDers[] };
+export type MezunDers = { donemNo: number; bransKodu: string | null; dersAdi: string; kredisiDec: number; isMet: boolean; harfNotu: string | null; crn: string | null };
+// Live 12-14. crn set on a not-yet-met course = taking it this term.
+export type Mezuniyet = { metKrediTotal: number; metIngKrediTotal: number; gpa: number; toplamDersSayisi?: number; tamamlananDersSayisi?: number;
+  ogrenciTamamlananStaj?: number; dersPlaniVM?: { gerekliMezuniyetKredisi?: number; gerekliIngilizceKredi?: number; gerekliStajGunu?: number };
+  checkMetMezuniyetList: MezunDers[] };
 
 export const kepler = {
   donemler: () => api<{ ogrenciDonemListesi: Donem[] }>('DonemListesi/').then((r) => r.ogrenciDonemListesi),

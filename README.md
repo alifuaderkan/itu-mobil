@@ -51,13 +51,13 @@ Resmî uygulama mobil Ninova'da salt-okunur, notlar için tarayıcıya gönderir
 
 - 📚 **Ninova** — tüm derslerin ödev, duyuru ve mesaj panoları tek akışta (ara, derse göre süz, sırala, yeni mesajları gör, konu aç, cevap yaz); dosya seç → ödevi yükle; yüklediklerini zip olarak indir; ders/sınıf dosyaları klasör klasör.
 - 🎓 **Kepler** — GNO, dönem ortalaması, dönem içi notlar (ağırlık, sınıf ortalaması, sıralama), dönem dönem harf notları, ders saatleri ve derslikler.
-- 📋 **Devamsızlık** — bu dönemki derslerin katılım yüzdesi; sınıra yaklaşanlar renkli.
+- 📋 **Devamsızlık** — her dersin katılım yüzdesi ve %70 sınırına göre **kaç saat daha devamsızlık hakkın kaldığı**; en riskli ders en üstte.
 - 📝 **Final takvimi** — yaklaşan finaller tarih, saat, derslik ve kalan günle.
-- 🎓 **Mezuniyet** — tamamlanan / gereken kredi, İngilizce kredi, henüz alınmamış dersler; transkripti PDF olarak aç veya paylaş.
+- 🎓 **Mezuniyet** — tamamlanan / gereken kredi, ders, İngilizce kredi ve staj günü; kalan dersler yarıyıla göre, bu dönem aldıkların işaretli; transkripti PDF olarak aç veya paylaş.
 - 🧮 **GPA simülatörü** — mevcut GNO'nun üstüne planladığın dersleri ve notları ekle, yeni ortalamayı gör.
 - 📅 **Akademik takvim** — İTÜ'nün resmî takvimi; yaklaşan tarihler öne, geçmiş istersen.
 - 🚪 **Boş sınıflar** — seçtiğin binada şu an ders olmayan derslikler ve ne zamana kadar boş oldukları.
-- 🔗 **Önşartlar** — ders kodunu yaz, önşartlarını okunur şekilde gör.
+- 🔗 **Önşartlar** — ders kodunu yaz, önşartları minimum notlarıyla gör ("biri yeterli" / "gerekli" grupları), dokunup o derse geç; dersi verince hangi derslerin açıldığını da gör.
 - 💳 **Kampüs Kart** — yemekhane bakiyesi ana sayfanın en üstünde; bankanın 3D Secure sayfasıyla para yükleme (kart bilgilerin uygulamadan geçmez); kütüphane cezası, spor tesisi ödemeleri.
 - 🍽️ **Yemekhane** — 1 ay ileriye öğle/akşam/vegan menü, kalori ve makrolar, alerjenler, yemeğe özel ikonlar; toplam kalori seçtiğin tatlı/salata/içeceğe göre hesaplanır.
 - 🚌 **Ring** — sıradaki sefer, tam sefer çizelgesi ve araçların canlı konumu.
@@ -81,7 +81,7 @@ npm install
 npx expo start          # Expo Go ile telefonda aç (Node >= 22.13)
 npx tsc --noEmit        # tip kontrolü
 node scripts/test-html.mjs && node scripts/test-board.mjs && node scripts/test-notify.mjs && node scripts/test-food-icons.mjs \
-  && node scripts/test-gpa.mjs && node scripts/test-ituhelper.mjs   # ayrıştırıcı, ikon, GPA ve boş sınıf testleri
+  && node scripts/test-gpa.mjs && node scripts/test-ituhelper.mjs && node scripts/test-attendance.mjs   # ayrıştırıcı, ikon, GPA, boş sınıf ve devamsızlık testleri
 ```
 
 `main`'e her push'ta [GitHub Actions](.github/workflows/apk.yml) imzalı bir release APK derler ve Releases'e yayınlar.

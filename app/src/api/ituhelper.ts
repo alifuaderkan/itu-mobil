@@ -28,7 +28,7 @@ export const buildings = () => psv('building_codes.psv').then((r) => r.map(([cod
   .filter((b) => b.code).sort((a, b) => a.name.localeCompare(b.name, 'tr')));
 
 // Rooms in `building` free *right now* (not booked by any lesson at the current weekday+time), plus each room's next booking today.
-export type FreeRoom = { room: string; freeUntil: string | null }; // freeUntil: next class start today, or null if free all day
+export type FreeRoom = { room: string; freeUntil: string | null }; // freeUntil: next class start today, or null if no more classes today
 export const emptyRooms = async (building: string) => freeRooms(await psv('lessons.psv'), building, new Date());
 
 export function freeRooms(lessons: string[][], building: string, now: Date): FreeRoom[] {
@@ -60,5 +60,32 @@ export async function searchCourses(query: string): Promise<Course[]> {
 }
 
 // "MAT 102 MIN DDveya MAT 102E MIN DD" → "MAT 102 (min DD) veya MAT 102E (min DD)": the source glues "veya"/"ve" onto grades.
-export const prettyPrereq = (s: string) => s.replace(/MIN ([A-F]{2}\+?)/g, '(min $1)').replace(/\)\s*(veya|ve)\b/g, ') $1 ')
+export const prettyPrereq = (s: string) => s.replace(/MIN ([A-F]{2}\+?)/g, '(min $1)').replace(/(\d[A-Z]{0,2})(veya|ve)\b/g, '$1 $2').replace(/\)\s*(veya|ve)\b/g, ') $1 ')
   .replace(/\s+/g, ' ').trim();
+
+// Prerequisite text → AND-groups of OR-alternatives: "(A veya B) ve C" → [[A, B], [C]]. "ve" binds weaker than "veya"
+// in the catalog, so split on top-level " ve " and collect every course inside each part as an alternative.
+export type Req = { code: string; min: string }; // min '' = no minimum grade given
+export function prereqGroups(raw: string): Req[][] {
+  const s = prettyPrereq(raw);
+  const parts: string[] = [];
+  let depth = 0, cur = '';
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === '(') depth++;
+    if (ch === ')') depth--;
+    if (depth === 0 && s.startsWith(' ve ', i)) { parts.push(cur); cur = ''; i += 3; continue; }
+    cur += ch;
+  }
+  parts.push(cur);
+  return parts.map((p) => [...p.matchAll(/([A-ZÇĞİÖŞÜ]{2,4} \d{3,4}[A-Z]{0,2})(?: \(min ([A-F]{2}\+?)\))?/g)].map(([, code, min]) => ({ code, min: min ?? '' })))
+    .filter((g) => g.length);
+}
+
+// Courses that list `code` among their prerequisites ("bu ders neyi açar").
+export async function unlocks(code: string): Promise<string[]> {
+  const re = new RegExp(`(^|[^A-Z0-9])${code.replace(/\s+/g, ' ')}( |$)`);
+  const out = new Set<string>();
+  for (const [c, , , , , prereq] of await psv('courses.psv')) if (prereq && re.test(prettyPrereq(prereq))) out.add(c);
+  return [...out].sort();
+}
