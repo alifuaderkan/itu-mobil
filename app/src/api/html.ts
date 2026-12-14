@@ -61,7 +61,12 @@ export function trDate(s: string): number {
 }
 
 // HTML fragment → plain text keeping paragraph/line breaks.
-const textOf = (h: string) => unescapeHtml(h.replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>\s*/gi, '\n').replace(/<[^>]+>/g, ''))
+// Anchors become [label](url) so LinkText keeps links whose label isn't the URL (Ninova wraps long hrefs with spaces).
+const anchor = (_: string, href: string, label: string) => {
+  const url = href.replace(/\s+/g, ''), text = label.replace(/<[^>]+>/g, '').trim();
+  return !text || text === url ? url : /^https?:/i.test(url) ? `[${text}](${url})` : text;
+};
+const textOf = (h: string) => unescapeHtml(h.replace(/<a\b[^>]*?href=["']([^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi, anchor).replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>\s*/gi, '\n').replace(/<[^>]+>/g, ''))
   .replace(/[ \t\r\u00a0]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 
 // /Sinif/{c}/MesajPanosu: table gvMesajPanosuBasliklari, one row per thread (title link + preview | last author + date).

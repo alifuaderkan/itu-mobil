@@ -1,14 +1,20 @@
 import { Linking, StyleProp, TextStyle } from 'react-native';
 import { Text, useTheme } from 'react-native-paper';
 
-// Body text with tappable links: http(s) URLs, bare www./chat.whatsapp.com-style hosts and e-mail addresses.
-const LINK = /(https?:\/\/[^\s<>"']+|www\.[^\s<>"']+|[\w.+-]+@[\w-]+\.[\w.-]+)/gi;
+// Body text with tappable links: [label](url) (from parsed HTML anchors), http(s) URLs, bare www./chat.whatsapp.com-style hosts and e-mail addresses.
+const LINK = /\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>"']+|www\.[^\s<>"']+|[\w.+-]+@[\w-]+\.[\w.-]+)/gi;
 const TRAIL = /[.,;:!?)\]}'"»]+$/; // punctuation that ends a sentence, not the URL
 
 export function splitLinks(text: string): { text: string; href?: string }[] {
   const out: { text: string; href?: string }[] = [];
   let last = 0;
   for (const m of text.matchAll(LINK)) {
+    if (m[1]) { // [label](url)
+      if (m.index! > last) out.push({ text: text.slice(last, m.index) });
+      out.push({ text: m[1], href: m[2] });
+      last = m.index! + m[0].length;
+      continue;
+    }
     let raw = m[0];
     const trail = TRAIL.exec(raw)?.[0] ?? '';
     raw = raw.slice(0, raw.length - trail.length);

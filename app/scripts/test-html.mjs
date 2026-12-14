@@ -36,5 +36,7 @@ const thread = `<table class="data" style="width: 760px;"><tbody><tr><th>Gönder
 <tr><td style="width: 135px;"> Ayşe Yılmaz <br /> 30 Eylül 2026 19:16 </td><td> <p>Merhaba arkadaşlar,</p> <p>Dersimiz 203&#39;te.</p> </td></tr>
 <tr><td valign="top"> <br /> <strong>Mesaj &nbsp;</strong> </td><td> <textarea name="ctl00$ContentPlaceHolder1$txtMesaj"></textarea> </td></tr></tbody></table>`;
 assert.deepStrictEqual(parseThread(thread), [{ author: 'Ayşe Yılmaz', date: '30 Eylül 2026 19:16', text: "Merhaba arkadaşlar,\nDersimiz 203'te." }]);
+assert.strictEqual(parseThread(thread.replace('<p>Dersimiz 203&#39;te.</p>', `<p><a href="https://x.sharepoint.com/:v:/a?b=c d&amp;e=1">Kayıt.mp4</a> ve <a href="https://y.com/z">https://y.com/z</a></p>`))[0].text,
+  'Merhaba arkadaşlar,\n[Kayıt.mp4](https://x.sharepoint.com/:v:/a?b=cd&e=1) ve https://y.com/z');
 assert.strictEqual(trDate('30 Eylül 2026 19:16'), new Date(2026, 8, 30, 19, 16).getTime());
 console.log('html parsers ok');
