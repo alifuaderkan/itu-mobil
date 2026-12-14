@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Banner, List, SegmentedButtons, Text } from 'react-native-paper';
 import Header from '../components/Header';
+import LinkText from '../components/LinkText';
 import { ituLive, type Duyuru, type Mesaj } from '../api/client';
 import type { Odev } from '../api/ninova';
 import OdevItem from '../components/OdevItem';
@@ -56,14 +57,14 @@ export default function NinovaScreen() {
         {tab === 'duyuru' && (duyurular.length ? duyurular.map((d) => (
           <List.Accordion key={d.DuyuruId} title={d.DuyuruBaslik} description={`${d.DersKodu} · ${fmtDate(d.DuyuruTarihi)}`}
             left={(p) => <List.Icon {...p} icon="bullhorn-outline" />}>
-            <Text selectable style={styles.body}>{cleanText(d.DuyuruAciklama)}{'\n\n'}— {d.YetkiliAdSoyad}</Text>
+            <LinkText style={styles.body}>{`${cleanText(d.DuyuruAciklama)}\n\n— ${d.YetkiliAdSoyad}`}</LinkText>
           </List.Accordion>
         )) : empty('Duyuru yok.'))}
         {tab === 'dosya' && <NinovaFiles run={run} />}
         {tab === 'mesaj' && (mesajlar.length ? mesajlar.map((m) => (
           <List.Accordion key={m.MBId} title={m.MBTitle} description={`${m.DersKodu} · ${m.DisplayName.trim()} · ${fmtDate(m.PostDateTime)}`}
             left={(p) => <List.Icon {...p} icon="forum-outline" />}>
-            <Text selectable style={styles.body}>{cleanText(m.MessageText)}</Text>
+            <LinkText style={styles.body}>{cleanText(m.MessageText)}</LinkText>
           </List.Accordion>
         )) : empty('Mesaj yok.'))}
       </ScrollView>

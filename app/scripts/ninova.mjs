@@ -4,12 +4,13 @@
 //
 //   node scripts/ninova.mjs info      --eid E --sinif S --odev O               # parse page, no side effects
 //   node scripts/ninova.mjs submitted --eid E --sinif S --odev O --out f.zip   # "Yüklediğiniz ödev dosyalarını indirin"
+//   node scripts/ninova.mjs board                                              # message board of each course (read-only), raw HTML to $OUT_DIR
 //   node scripts/ninova.mjs files                                              # course list + DersDosyalari of each (names only)
 //   node scripts/ninova.mjs upload    --eid E --sinif S --odev O --file x.pdf [--submit]   # dry run unless --submit
 //
 //   ITU_PROXY=socks5h://host:port   # optional, if ITU resets your IP
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -19,7 +20,7 @@ const UA = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Geck
 const arg = (k) => { const i = process.argv.indexOf(`--${k}`); return i > -1 ? process.argv[i + 1] : undefined; };
 const cmd = process.argv[2];
 const [eId, sinifId, odevId] = [arg('eid'), arg('sinif'), arg('odev')];
-if (!['info', 'submitted', 'upload', 'files'].includes(cmd) || (cmd !== 'files' && (!eId || !sinifId || !odevId))) {
+if (!['info', 'submitted', 'upload', 'files', 'board'].includes(cmd) || (!['files', 'board'].includes(cmd) && (!eId || !sinifId || !odevId))) {
   console.error('usage: ninova.mjs info|submitted|upload --eid E --sinif S --odev O [...]'); process.exit(1);
 }
 
@@ -75,6 +76,27 @@ function login() {
 
 const pageUrl = `${BASE}/Sinif/${eId}.${sinifId}/Odev/${odevId}`;
 login();
+
+if (cmd === 'board') {
+  // Read-only: lists each course's /MesajPanosu threads and saves raw pages for parser work (never posts).
+  const out = process.env.OUT_DIR || dir;
+  const k = http(`${BASE}/Kampus1`);
+  const courses = [...new Set([...k.body.matchAll(/href="\/Sinif\/(\d+\.\d+)"/g)].map((m) => m[1]))];
+  let saved = 0;
+  for (const c of courses) {
+    const b = http(`${BASE}/Sinif/${c}/MesajPanosu`);
+    const threads = [...new Set([...b.body.matchAll(/href="([^"]*MesajPanosu\/\d+[^"]*)"/g)].map((m) => m[1]))];
+    console.log(`  ${c}: HTTP ${b.code}, ${threads.length} thread links, ${b.body.length} B`);
+    if (threads.length && saved < 2) {
+      writeFileSync(join(out, `board-${c}.html`), b.body, 'latin1');
+      const t = http(new URL(threads[0].replace(/&amp;/g, '&'), `${BASE}/Sinif/${c}/MesajPanosu`).href);
+      writeFileSync(join(out, `thread-${c}.html`), t.body, 'latin1');
+      console.log(`    saved board + first thread (${threads[0]}) to ${out}`);
+      saved++;
+    }
+  }
+  process.exit(0);
+}
 
 if (cmd === 'files') {
   const k = http(`${BASE}/Kampus1`);

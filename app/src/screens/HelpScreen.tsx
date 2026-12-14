@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { List, Searchbar, Text } from 'react-native-paper';
 import { ituLive } from '../api/client';
 import Header from '../components/Header';
+import LinkText from '../components/LinkText';
 import { LoadScroll, useLoad } from '../components/useLoad';
 import { cleanText } from '../util';
 
@@ -22,7 +23,7 @@ export default function HelpScreen() {
       <LoadScroll state={state} empty={!hits.length && 'Sonuç yok.'}>
         {hits.map((f) => (
           <List.Accordion key={f.ObjectId} title={f.DraftTitle} titleNumberOfLines={2} description={f.BirimAdi}>
-            <Text selectable style={styles.body}>{cleanText(f.DraftText.replace(/<[^>]+>/g, ''))}</Text>
+            <LinkText style={styles.body}>{cleanText(f.DraftText.replace(/<[^>]+>/g, ''))}</LinkText>
           </List.Accordion>
         ))}
       </LoadScroll>

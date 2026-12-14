@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Appbar, Banner, Chip, List, Text } from 'react-native-paper';
 import Header from '../components/Header';
+import LinkText from '../components/LinkText';
 import { ituLive, type Notification } from '../api/client';
 import { cleanText, fmtDate } from '../util';
 import { take } from '../prefetch';
@@ -64,7 +65,7 @@ export default function NotificationsScreen({ onUnread }: { onUnread: (n: number
               {!!n.ApplicationName && (
                 <Chip compact style={[styles.chip, { backgroundColor: n.ApplicationTagColor }]} textStyle={styles.chipText}>{n.ApplicationName}</Chip>
               )}
-              <Text selectable>{cleanText(n.ContentText)}</Text>
+              <LinkText>{cleanText(n.ContentText)}</LinkText>
             </View>
           </List.Accordion>
         ))}
