@@ -10,7 +10,7 @@ import { useSettings } from '../settings';
 import { prefetch } from '../prefetch';
 import { fetchKepler } from './GradesScreen';
 import { setNotifications } from '../notify';
-import { checkUpdate, type Release } from '../update';
+import { checkUpdate, cleanupApks, type Release } from '../update';
 import UpdateDialog from '../components/UpdateDialog';
 
 // Shell: swipe-in side drawer with every module + user-chosen bottom bar.
@@ -31,7 +31,7 @@ export default function MainTabs({ session, onSignOut }: { session: LoginSession
   // Register the background check once per start (also records what's already there, so nothing old fires).
   useEffect(() => { setNotifications(settings.notify).catch(() => {}); }, []);
   const [update, setUpdate] = useState<Release | null>(null);
-  useEffect(() => { checkUpdate().then(setUpdate, () => {}); }, []);
+  useEffect(() => { cleanupApks(); checkUpdate().then(setUpdate, () => {}); }, []);
 
   const tabs = settings.tabs.filter((k) => byKey[k]);
   const ctx: Ctx = { session, setUnread, onSignOut };
