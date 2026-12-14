@@ -26,11 +26,11 @@ import CalendarScreen from './screens/CalendarScreen';
 import RoomsScreen from './screens/RoomsScreen';
 import PrereqScreen from './screens/PrereqScreen';
 
-export type Ctx = { session: LoginSession; setUnread: (n: number) => void; onSignOut: () => void };
+export type Ctx = { session: LoginSession; setUnread: (n: number) => void; onSignOut: () => void; go: (k: string) => void; gno: number | null; unread: number };
 export type Module = { key: string; title: string; icon: string; iconActive?: string; render: (c: Ctx) => ReactNode };
 
 export const MODULES: Module[] = [
-  { key: 'home', title: 'Ana Sayfa', icon: 'home-outline', iconActive: 'home', render: (c) => <HomeScreen session={c.session} /> },
+  { key: 'home', title: 'Ana Sayfa', icon: 'home-outline', iconActive: 'home', render: (c) => <HomeScreen session={c.session} go={c.go} gno={c.gno} unread={c.unread} /> },
   { key: 'ninova', title: 'Ninova', icon: 'book-open-outline', iconActive: 'book-open-variant', render: () => <NinovaScreen /> },
   { key: 'kepler', title: 'Kepler', icon: 'school-outline', iconActive: 'school', render: () => <GradesScreen /> },
   { key: 'attendance', title: 'Devamsızlık', icon: 'account-check-outline', iconActive: 'account-check', render: () => <AttendanceScreen /> },

@@ -32,7 +32,7 @@ export default function App() {
           ? (dark ? { ...MD3DarkTheme, colors: { ...MD3DarkTheme.colors, ...m3.dark } } : { ...MD3LightTheme, colors: { ...MD3LightTheme.colors, ...m3.light } })
           : (dark ? darkTheme : lightTheme);
         return (
-      <PaperProvider theme={theme}>
+      <PaperProvider theme={{ ...theme, roundness: 6 }}>
         <StatusBar style={dark ? 'light' : 'dark'} />
         {session === undefined ? (
           <View style={{ flex: 1, justifyContent: 'center' }}><ActivityIndicator /></View>

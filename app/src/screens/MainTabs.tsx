@@ -23,11 +23,12 @@ export default function MainTabs({ session, onSignOut }: { session: LoginSession
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState(settings.tabs[0] ?? 'home');
   const [unread, setUnread] = useState(0);
+  const [gno, setGno] = useState<number | null>(null);
   // Start the slow loads now so the tabs open with data; the notification call also feeds the unread dot.
   useEffect(() => {
     prefetch('notif', () => ituLive.getNotifications()).then((r) => setUnread(r.CountUnread ?? 0), () => {});
     prefetch('ninova', () => ituLive.getNinovaFeed()).catch(() => {});
-    prefetch('kepler', fetchKepler).catch(() => {});
+    prefetch('kepler', fetchKepler).then((r) => setGno(r.st?.genelNotOrtalamasi ?? null), () => {});
     pruneCache().catch(() => {});
   }, []);
   // Register the background check once per start (also records what's already there, so nothing old fires).
@@ -36,7 +37,6 @@ export default function MainTabs({ session, onSignOut }: { session: LoginSession
   useEffect(() => { cleanupApks(); checkUpdate().then(setUpdate, () => {}); }, []);
 
   const tabs = settings.tabs.filter((k) => byKey[k]);
-  const ctx: Ctx = { session, setUnread, onSignOut };
   const routes = useMemo(() => tabs.map((k) => ({
     key: k, title: byKey[k].title, focusedIcon: byKey[k].iconActive ?? byKey[k].icon, unfocusedIcon: byKey[k].icon,
     badge: k === 'notif' && unread > 0,
@@ -45,6 +45,7 @@ export default function MainTabs({ session, onSignOut }: { session: LoginSession
   const [lastTab, setLastTab] = useState(tabs[0]);
   const back = useRef(false); // direction of the next screen change, for the AOSP open/close shift
   const go = (k: string) => { back.current = false; if (tabs.includes(current)) setLastTab(current); setCurrent(k); setOpen(false); };
+  const ctx: Ctx = { session, setUnread, onSignOut, go, gno, unread };
   // Android back: close the drawer, or leave a drawer-only module for the last bottom tab.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -78,6 +79,11 @@ export default function MainTabs({ session, onSignOut }: { session: LoginSession
           {tabIndex >= 0 ? (
             <BottomNavigation navigationState={{ index: tabIndex, routes }} onIndexChange={(i) => setCurrent(tabs[i])}
               sceneAnimationEnabled sceneAnimationType="shifting" sceneAnimationEasing={EMPHASIZED_RN}
+              // Expressive floating pill bar: inverse surface, icons only (labels stay as accessibility labels).
+              labeled={false} safeAreaInsets={{ bottom: 0 }}
+              barStyle={[styles.bar, { backgroundColor: theme.colors.inverseSurface, marginBottom: insets.bottom + 12 }]}
+              activeColor={theme.colors.onPrimaryContainer} inactiveColor={theme.colors.inverseOnSurface}
+              activeIndicatorStyle={{ backgroundColor: theme.colors.inversePrimary }}
               renderScene={({ route }) => byKey[route.key].render(ctx)} />
           ) : byKey[current].render(ctx)}
         </Animated.View>
@@ -87,4 +93,4 @@ export default function MainTabs({ session, onSignOut }: { session: LoginSession
   );
 }
 
-const styles = StyleSheet.create({ flex: { flex: 1 }, name: { paddingHorizontal: 28 }, unit: { paddingHorizontal: 28, paddingBottom: 12, opacity: 0.7 } });
+const styles = StyleSheet.create({ flex: { flex: 1 }, bar: { marginHorizontal: 16, borderRadius: 36, overflow: 'hidden' }, name: { paddingHorizontal: 28 }, unit: { paddingHorizontal: 28, paddingBottom: 12, opacity: 0.7 } });

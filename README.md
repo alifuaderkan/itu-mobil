@@ -65,7 +65,7 @@ Resmî uygulama mobil Ninova'da salt-okunur, notlar için tarayıcıya gönderir
 - 🔔 **Bildirimler** — İTÜ bildirimleri (okundu / tümünü okundu), arka planda yeni not-ödev-duyuru kontrolü, teslimden 1 gün önce hatırlatma.
 - 🗺️ **Harita**, 📻 **İTÜ Radyo** (şu an çalan parça ile), 🔎 **Rehber**, 💊 **Nöbetçi eczane**, ❓ **Yardım (SSS)**, 🚨 **Acil durum telefonları**, 🔗 İTÜ bağlantıları.
 - ⬆️ **Uygulama içi güncelleme** — yeni sürüm GitHub Releases'ten indirilip kurulur.
-- 🎨 Material 3, açık/koyu tema, kaydırmalı yan menü, alt menüyü seç ve sırala, çevrimdışıyken son veriler.
+- 🎨 Material 3 Expressive: kutu (bento) düzeninde ana sayfa — en yakın teslim, GNO, bildirimler tek bakışta; yüzen alt menü, açık/koyu tema, kaydırmalı yan menü, alt menüyü seç ve sırala, çevrimdışıyken son veriler.
 
 ## Kurulum
 

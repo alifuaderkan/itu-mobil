@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
-import { Button, Card, Dialog, HelperText, List, Portal, Text, TextInput } from 'react-native-paper';
+import { Button, Card, Dialog, HelperText, List, Portal, Text, TextInput, useTheme } from 'react-native-paper';
 import type { WebViewProps } from 'react-native-webview';
 import { kartHome, KK, topUpRequest } from '../api/kampuskart';
 import { parseTL, type Kart } from '../api/html';
@@ -32,23 +32,27 @@ export default function KartCard() {
     setBusy(false);
   };
   const [main, ...rest] = kart?.rows ?? [];
+  const c = useTheme().colors;
+  const on = { color: c.onPrimary };
 
   return (
-    <Card mode="elevated">
-      <Card.Title title="Kampüs Kart" subtitle={kart?.cardNo ? `Kart ${kart.cardNo}` : undefined} left={(p) => <List.Icon {...p} icon="credit-card-outline" />} />
+    // Expressive hero tile: brand-primary block with one squared-off corner.
+    <Card mode="contained" style={[styles.card, { backgroundColor: c.primary }]}>
+      <Card.Title title="Kampüs Kart" subtitle={kart?.cardNo ? `Kart ${kart.cardNo}` : undefined} titleStyle={on} subtitleStyle={[on, styles.dim]}
+        left={(p) => <List.Icon {...p} color={c.onPrimary} icon="credit-card-outline" />} />
       <Card.Content>
         {kart ? (
           <>
-            <Text variant="displaySmall">{main?.[1] ?? '—'}</Text>
-            <Text variant="bodySmall">{main && label(main[0])}</Text>
-            {rest.map(([k, v]) => <Text key={k} variant="bodySmall">{label(k)}: {v}</Text>)}
+            <Text variant="displaySmall" style={[on, styles.big]}>{main?.[1] ?? '—'}</Text>
+            <Text variant="bodySmall" style={[on, styles.dim]}>{main && label(main[0])}</Text>
+            {rest.map(([k, v]) => <Text key={k} variant="bodySmall" style={[on, styles.dim]}>{label(k)}: {v}</Text>)}
           </>
-        ) : <Text>{error ?? 'Yükleniyor…'}</Text>}
+        ) : <Text style={on}>{error ?? 'Yükleniyor…'}</Text>}
         {!!error && kart && <HelperText type="error">{error}</HelperText>}
       </Card.Content>
       <Card.Actions>
-        {!kart && !!error && <Button onPress={load}>Tekrar dene</Button>}
-        <Button mode="contained" icon="plus" disabled={!kart} onPress={() => setAsking(true)}>Para yükle</Button>
+        {!kart && !!error && <Button textColor={c.onPrimary} onPress={load}>Tekrar dene</Button>}
+        <Button mode="contained" icon="plus" buttonColor={c.primaryContainer} textColor={c.onPrimaryContainer} disabled={!kart} onPress={() => setAsking(true)}>Para yükle</Button>
       </Card.Actions>
 
       <Portal>
@@ -82,4 +86,9 @@ export default function KartCard() {
   );
 }
 
-const styles = StyleSheet.create({ quick: { flexDirection: 'row', gap: 8, marginBottom: 12 } });
+const styles = StyleSheet.create({
+  quick: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  card: { borderRadius: 36, borderBottomLeftRadius: 12 },
+  big: { fontWeight: '800', letterSpacing: -1 },
+  dim: { opacity: 0.8 },
+});
