@@ -6,6 +6,7 @@ import LinkText from '../components/LinkText';
 import { ituLive, type Notification } from '../api/client';
 import { cleanText, fmtDate } from '../util';
 import { take } from '../prefetch';
+import { Accordion } from '../components/Motion';
 
 // Course code ("BLG 223E", "ATA 121") from the notification text, so the list shows which class it's about without
 // opening each one. ITU notification titles are generic ("Sınıfınıza Duyuru Eklendi"); the course is in the body.
@@ -57,7 +58,7 @@ export default function NotificationsScreen({ onUnread }: { onUnread: (n: number
       <ScrollView refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}>
         {error && <Banner visible actions={[{ label: 'Tekrar dene', onPress: load }]}>{error}</Banner>}
         {items.map((n) => (
-          <List.Accordion key={n.NotificationObjectId} title={n.Title.trim()} titleNumberOfLines={2}
+          <Accordion key={n.NotificationObjectId} title={n.Title.trim()} titleNumberOfLines={2}
             titleStyle={!n.IsRead && styles.unread} description={[courseOf(n), fmtDate(n.CreateDate)].filter(Boolean).join(' · ')}
             onPress={() => markRead(n)}
             left={(p) => <List.Icon {...p} icon={n.IsRead ? 'bell-outline' : 'bell-badge'} />}>
@@ -67,7 +68,7 @@ export default function NotificationsScreen({ onUnread }: { onUnread: (n: number
               )}
               <LinkText>{cleanText(n.ContentText)}</LinkText>
             </View>
-          </List.Accordion>
+          </Accordion>
         ))}
         {!items.length && <Text style={styles.pad}>{loading ? 'Yükleniyor…' : 'Bildirim yok.'}</Text>}
       </ScrollView>

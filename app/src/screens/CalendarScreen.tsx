@@ -6,6 +6,7 @@ import { LoadScroll, useLoad } from '../components/useLoad';
 import { Hero, Pill, type Tone } from '../components/Tone';
 import { page } from '../api/web';
 import { parseCalendar, type CalRow } from '../api/html';
+import { Accordion } from '../components/Motion';
 
 const URL = 'https://www.takvim.sis.itu.edu.tr/AkademikTakvim/TR/akademik-takvim/AkademikTakvimTablo.php';
 
@@ -44,7 +45,7 @@ export default function CalendarScreen() {
             const rows = past ? c.rows : c.rows.filter((r) => !r.past);
             return (
               <Card key={i} mode="elevated" style={styles.clip}>
-                <List.Accordion title={shortTitle(c.title)} titleNumberOfLines={2} expanded={open === i} onPress={() => setOpen(open === i ? null : i)}
+                <Accordion title={shortTitle(c.title)} titleNumberOfLines={2} expanded={open === i} onPress={() => setOpen(open === i ? null : i)}
                   description={`${rows.length} tarih`} left={(p) => <List.Icon {...p} icon={i === 0 ? 'school-outline' : 'calendar-month-outline'} />}
                   style={styles.acc} theme={{ colors: { background: 'transparent' } }}>
                   {rows.map((r, j) => {
@@ -59,7 +60,7 @@ export default function CalendarScreen() {
                     );
                   })}
                   {!rows.length && <Text style={styles.pad}>Yaklaşan tarih yok.</Text>}
-                </List.Accordion>
+                </Accordion>
               </Card>
             );
           })}

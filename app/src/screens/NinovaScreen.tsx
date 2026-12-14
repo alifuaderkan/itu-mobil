@@ -11,6 +11,7 @@ import NinovaBoard from '../components/NinovaBoard';
 import { useRun } from '../components/useRun';
 import { cleanText, fmtDate, parseDate } from '../util';
 import { take } from '../prefetch';
+import { Accordion } from '../components/Motion';
 
 type Tab = 'odev' | 'duyuru' | 'mesaj' | 'dosya';
 
@@ -55,10 +56,10 @@ export default function NinovaScreen() {
         {error && <Banner visible actions={[{ label: 'Tekrar dene', onPress: load }]}>{error}</Banner>}
         {tab === 'odev' && (odevler.length ? odevler.map((o) => <OdevItem key={o.OdevId} o={o} run={run} />) : empty('Ödev yok.'))}
         {tab === 'duyuru' && (duyurular.length ? duyurular.map((d) => (
-          <List.Accordion key={d.DuyuruId} title={d.DuyuruBaslik} description={`${d.DersKodu} · ${fmtDate(d.DuyuruTarihi)}`}
+          <Accordion key={d.DuyuruId} title={d.DuyuruBaslik} description={`${d.DersKodu} · ${fmtDate(d.DuyuruTarihi)}`}
             left={(p) => <List.Icon {...p} icon="bullhorn-outline" />}>
             <LinkText style={styles.body}>{`${cleanText(d.DuyuruAciklama)}\n\n— ${d.YetkiliAdSoyad}`}</LinkText>
-          </List.Accordion>
+          </Accordion>
         )) : empty('Duyuru yok.'))}
         {tab === 'dosya' && <NinovaFiles run={run} />}
         {tab === 'mesaj' && <NinovaBoard refreshKey={refreshKey} />}

@@ -4,6 +4,7 @@ import { Banner, Card, Chip, List, SegmentedButtons, Text, useTheme } from 'reac
 import Header from '../components/Header';
 import { ituLive, type Besin, type DailyMenu } from '../api/client';
 import { foodIcon } from '../foodIcons';
+import { Accordion } from '../components/Motion';
 
 const DAYS = 14;
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -87,7 +88,7 @@ export default function FoodScreen() {
         {foods.map((f, i) => {
           const kcal = f.FoodBesinList?.find((b) => /kcal/.test(b.ValueName))?.Amount;
           return (
-            <List.Accordion key={i} title={f.FoodName} description={[typeLabel(f.FoodType ?? ''), kcal && `${kcal} kcal`].filter(Boolean).join(' · ')}
+            <Accordion key={i} title={f.FoodName} description={[typeLabel(f.FoodType ?? ''), kcal && `${kcal} kcal`].filter(Boolean).join(' · ')}
               left={(p) => <List.Icon {...p} icon={foodIcon(f.FoodType ?? '', f.FoodName)} />}
               titleStyle={choices.length > 1 && isChoice(f) && choices[pick] !== f ? styles.unpicked : undefined}>
               <View style={styles.body}>
@@ -98,7 +99,7 @@ export default function FoodScreen() {
                   </View>
                 )}
               </View>
-            </List.Accordion>
+            </Accordion>
           );
         })}
         {!foods.length && !error && <Text style={styles.pad}>{loading ? 'Yükleniyor…' : 'Bu öğün için menü yok.'}</Text>}

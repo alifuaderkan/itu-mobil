@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import Animated from 'react-native-reanimated';
+import { contentIn } from './Motion';
 import { RefreshControl, ScrollView, StyleSheet } from 'react-native';
 import { Banner, Text } from 'react-native-paper';
 
@@ -20,10 +22,12 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
 export function LoadScroll({ state, empty, children }: {
   state: { loading: boolean; error: string | null; reload: () => void }; empty?: string | false; children?: ReactNode;
 }) {
+  const loaded = useRef(false); // fade the content in once, when the first load lands; refreshes don't re-animate
+  if (!state.loading) loaded.current = true;
   return (
     <ScrollView refreshControl={<RefreshControl refreshing={state.loading} onRefresh={state.reload} />}>
       {state.error && <Banner visible actions={[{ label: 'Tekrar dene', onPress: state.reload }]}>{state.error}</Banner>}
-      {children}
+      <Animated.View key={loaded.current ? 'ready' : 'loading'} entering={loaded.current ? contentIn : undefined}>{children}</Animated.View>
       {!!empty && !state.error && <Text style={styles.pad}>{state.loading ? 'Yükleniyor…' : empty}</Text>}
     </ScrollView>
   );

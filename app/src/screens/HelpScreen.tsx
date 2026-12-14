@@ -6,6 +6,7 @@ import Header from '../components/Header';
 import LinkText from '../components/LinkText';
 import { LoadScroll, useLoad } from '../components/useLoad';
 import { cleanText } from '../util';
+import { Accordion } from '../components/Motion';
 
 // İTÜ Yardım FAQ (~640 entries). Ticket submission is left to the web (outward action).
 export default function HelpScreen() {
@@ -22,9 +23,9 @@ export default function HelpScreen() {
       <Searchbar style={styles.search} placeholder="Ara (ör. şifre, eduroam)" value={q} onChangeText={setQ} />
       <LoadScroll state={state} empty={!hits.length && 'Sonuç yok.'}>
         {hits.map((f) => (
-          <List.Accordion key={f.ObjectId} title={f.DraftTitle} titleNumberOfLines={2} description={f.BirimAdi}>
+          <Accordion key={f.ObjectId} title={f.DraftTitle} titleNumberOfLines={2} description={f.BirimAdi}>
             <LinkText style={styles.body}>{cleanText(f.DraftText.replace(/<[^>]+>/g, ''))}</LinkText>
-          </List.Accordion>
+          </Accordion>
         ))}
       </LoadScroll>
     </View>

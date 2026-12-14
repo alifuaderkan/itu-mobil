@@ -5,6 +5,7 @@ import { listCourses, listFiles, openNinovaFile, type Course, type NinovaFile } 
 import { ituLive } from '../api/client';
 import Lazy from './Lazy';
 import type { Run } from './OdevItem';
+import { Accordion } from './Motion';
 
 // Ninova's row icon (ikon-<kind>.png) → file extension + a type-specific icon. The listing name has no extension;
 // we append the type's (the real downloaded file keeps its own name via Content-Disposition).
@@ -65,9 +66,9 @@ export default function NinovaFiles({ run }: { run: Run }) {
       }}
       render={([title, files]) => (
         <View key={title} style={styles.indent}>
-          <List.Accordion title={title} description={`${files.length} öğe`} left={(p) => <List.Icon {...p} icon="folder-outline" />}>
+          <Accordion title={title} description={`${files.length} öğe`} left={(p) => <List.Icon {...p} icon="folder-outline" />}>
             {files.map((f) => <FileRow key={f.href} f={f} run={run} />)}
-          </List.Accordion>
+          </Accordion>
         </View>
       )} />
   );

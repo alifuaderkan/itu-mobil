@@ -3,6 +3,7 @@ import { List } from 'react-native-paper';
 import * as DocumentPicker from 'expo-document-picker';
 import { downloadSubmitted, openResourceFile, uploadSubmission, type Odev } from '../api/ninova';
 import { fmtDate, parseDate } from '../util';
+import { Accordion } from './Motion';
 
 export type Run = (label: string, fn: () => Promise<void>, busy?: string, done?: string) => void;
 
@@ -20,7 +21,7 @@ export default function OdevItem({ o, run }: { o: Odev; run: Run }) {
     ]);
   };
   return (
-    <List.Accordion
+    <Accordion
       title={`${o.DersKodu} · ${o.OdevBaslik}`}
       description={`${past ? 'Bitti' : 'Son teslim'}: ${fmtDate(o.OdevTeslimBitis)}`}
       left={(p) => <List.Icon {...p} icon={past ? 'clipboard-check-outline' : 'clipboard-text-clock-outline'} />}
@@ -33,6 +34,6 @@ export default function OdevItem({ o, run }: { o: Odev; run: Run }) {
         onPress={upload} />}
       <List.Item title="Yüklediğim dosyalar" description="Ninova'ya gönderdiklerin (zip)" left={(p) => <List.Icon {...p} icon="folder-zip-outline" />}
         onPress={() => run('Yüklediğim dosyalar', () => downloadSubmitted(o))} />
-    </List.Accordion>
+    </Accordion>
   );
 }

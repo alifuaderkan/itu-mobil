@@ -5,6 +5,7 @@ import { Banner, Button, Chip, Dialog, HelperText, List, Menu, Portal, Searchbar
 import { getThread, listBoard, listCourses, newThread, replyThread, type BoardThread, type Course, type Post } from '../api/ninova';
 import { courseCounts, organize, pruneSeen, seedSeen, SORTS, type Seen, type SortMode } from '../boardView';
 import LinkText from './LinkText';
+import { Accordion } from './Motion';
 
 const SEEN_KEY = 'board.seen', SORT_KEY = 'board.sort';
 
@@ -108,7 +109,7 @@ function ThreadItem({ t, isNew, onSeen }: { t: BoardThread; isNew: boolean; onSe
       .finally(() => setBusy(false));
   };
   return (
-    <List.Accordion title={t.title} description={`${t.code} · ${t.author} · ${t.date}`}
+    <Accordion title={t.title} description={`${t.code} · ${t.author} · ${t.date}`}
       titleStyle={isNew ? styles.newTitle : undefined}
       left={(p) => <List.Icon {...p} icon={isNew ? 'forum' : 'forum-outline'} />}
       onPress={() => {
@@ -130,7 +131,7 @@ function ThreadItem({ t, isNew, onSeen }: { t: BoardThread; isNew: boolean; onSe
           <Button mode="contained" icon="send" style={styles.send} loading={busy} disabled={busy || !text.trim()} onPress={send}>Gönder</Button>
         </View>
       )}
-    </List.Accordion>
+    </Accordion>
   );
 }
 

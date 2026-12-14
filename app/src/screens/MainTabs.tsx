@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { BackHandler, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { BackHandler, ScrollView, StyleSheet } from 'react-native';
 import { Drawer as DrawerLayout } from 'react-native-drawer-layout';
 import { BottomNavigation, Drawer, Text, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,6 +12,8 @@ import { fetchKepler } from './GradesScreen';
 import { setNotifications } from '../notify';
 import { checkUpdate, cleanupApks, type Release } from '../update';
 import UpdateDialog from '../components/UpdateDialog';
+import Animated from 'react-native-reanimated';
+import { EMPHASIZED_RN, screenEnter } from '../components/Motion';
 
 // Shell: swipe-in side drawer with every module + user-chosen bottom bar.
 export default function MainTabs({ session, onSignOut }: { session: LoginSession; onSignOut: () => void }) {
@@ -41,12 +43,13 @@ export default function MainTabs({ session, onSignOut }: { session: LoginSession
   })), [tabs.join(), unread]);
   const tabIndex = tabs.indexOf(current);
   const [lastTab, setLastTab] = useState(tabs[0]);
-  const go = (k: string) => { if (tabs.includes(current)) setLastTab(current); setCurrent(k); setOpen(false); };
+  const back = useRef(false); // direction of the next screen change, for the AOSP open/close shift
+  const go = (k: string) => { back.current = false; if (tabs.includes(current)) setLastTab(current); setCurrent(k); setOpen(false); };
   // Android back: close the drawer, or leave a drawer-only module for the last bottom tab.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (open) { setOpen(false); return true; }
-      if (tabIndex < 0) { setCurrent(tabs.includes(lastTab) ? lastTab : tabs[0]); return true; }
+      if (tabIndex < 0) { back.current = true; setCurrent(tabs.includes(lastTab) ? lastTab : tabs[0]); return true; }
       return false;
     });
     return () => sub.remove();
@@ -69,12 +72,15 @@ export default function MainTabs({ session, onSignOut }: { session: LoginSession
             </Drawer.Section>
           </ScrollView>
         )}>
-        {tabIndex >= 0 ? (
-          <BottomNavigation navigationState={{ index: tabIndex, routes }} onIndexChange={(i) => setCurrent(tabs[i])}
-            renderScene={({ route }) => byKey[route.key].render(ctx)} />
-        ) : (
-          <View style={[styles.flex, { backgroundColor: theme.colors.background }]}>{byKey[current].render(ctx)}</View>
-        )}
+        {/* Bottom-bar switches animate inside BottomNavigation; leaving or entering the bar (drawer modules) re-keys this view. */}
+        <Animated.View key={tabIndex >= 0 ? 'tabs' : current} entering={screenEnter(back.current)}
+          style={[styles.flex, { backgroundColor: theme.colors.background }]}>
+          {tabIndex >= 0 ? (
+            <BottomNavigation navigationState={{ index: tabIndex, routes }} onIndexChange={(i) => setCurrent(tabs[i])}
+              sceneAnimationEnabled sceneAnimationType="shifting" sceneAnimationEasing={EMPHASIZED_RN}
+              renderScene={({ route }) => byKey[route.key].render(ctx)} />
+          ) : byKey[current].render(ctx)}
+        </Animated.View>
       </DrawerLayout>
       <UpdateDialog release={update} onClose={() => setUpdate(null)} />
     </DrawerCtx.Provider>

@@ -11,6 +11,8 @@ import { restore, signOut } from './src/api/auth';
 import type { LoginSession } from './src/api/client';
 import MainTabs from './src/screens/MainTabs';
 import LoginScreen from './src/screens/LoginScreen';
+import Animated from 'react-native-reanimated';
+import { screenEnter } from './src/components/Motion';
 
 export default function App() {
   const system = useColorScheme();
@@ -34,10 +36,11 @@ export default function App() {
         <StatusBar style={dark ? 'light' : 'dark'} />
         {session === undefined ? (
           <View style={{ flex: 1, justifyContent: 'center' }}><ActivityIndicator /></View>
-        ) : session ? (
-          <MainTabs session={session} onSignOut={() => signOut().then(() => setSession(null))} />
         ) : (
-          <LoginScreen onDone={setSession} />
+          <Animated.View key={session ? 'main' : 'login'} entering={screenEnter(!session)} style={{ flex: 1 }}>
+            {session ? <MainTabs session={session} onSignOut={() => signOut().then(() => setSession(null))} />
+              : <LoginScreen onDone={setSession} />}
+          </Animated.View>
         )}
       </PaperProvider>
         );
