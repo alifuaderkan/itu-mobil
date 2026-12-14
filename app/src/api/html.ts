@@ -60,14 +60,57 @@ export function trDate(s: string): number {
   return m && mon >= 0 ? new Date(+m[3], mon, +m[1], +(m[4] ?? 0), +(m[5] ?? 0)).getTime() : 0;
 }
 
-// HTML fragment → plain text keeping paragraph/line breaks.
-// Anchors become [label](url) so LinkText keeps links whose label isn't the URL (Ninova wraps long hrefs with spaces).
-const anchor = (_: string, href: string, label: string) => {
-  const url = href.replace(/\s+/g, ''), text = label.replace(/<[^>]+>/g, '').trim();
-  return !text || text === url ? url : /^https?:/i.test(url) ? `[${text}](${url})` : text;
+// Links inside parsed text are wrapped as \u0001label\u0002url\u0003. Those control characters are stripped from the
+// HTML first, so any label or URL (brackets, parentheses, spaces…) survives intact; splitLinks turns them back into links.
+const [LO, LM, LC] = ['\u0001', '\u0002', '\u0003'];
+const stripMarks = (s: string) => s.replace(/[\u0001-\u0003]/g, '');
+const SAFE_URL = /^(https?:\/\/|mailto:)\S+$/i;
+
+// HTML fragment → plain text keeping paragraph/line breaks. links: keep <a href> targets (thread bodies).
+const textOf = (h: string, links = false) => {
+  const found: string[] = [];
+  const out = unescapeHtml(stripMarks(h).replace(/<a\b[^>]*?\shref\s*=\s*(["'])([\s\S]*?)\1[^>]*>([\s\S]*?)<\/a>/gi, (_, _q, href: string, label: string) => {
+    const url = stripMarks(unescapeHtml(href.replace(/\s+/g, ''))); // Ninova wraps long hrefs with spaces
+    const text = stripMarks(unescapeHtml(label.replace(/<[^>]+>/g, ''))).replace(/\s+/g, ' ').trim();
+    if (!links || !SAFE_URL.test(url)) return label;
+    found.push(LO + (!text || text.replace(/\s/g, '') === url ? url : text) + LM + url + LC); // wrapped URL label → show it whole
+    return `${LO}${found.length - 1}${LC}`; // placeholder: keeps the link out of the unescape/whitespace passes below
+  }).replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>\s*/gi, '\n').replace(/<[^>]+>/g, ''))
+    .replace(/[ \t\r ]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  return out.replace(/\u0001(\d+)\u0003/g, (_, i) => found[+i]);
 };
-const textOf = (h: string) => unescapeHtml(h.replace(/<a\b[^>]*?href=["']([^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi, anchor).replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>\s*/gi, '\n').replace(/<[^>]+>/g, ''))
-  .replace(/[ \t\r\u00a0]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+
+// Text → runs, tappable where there's a link: wrapped anchors first, then bare URLs, www. hosts and e-mails.
+const BARE = /(https?:\/\/[^\s<>"']+|www\.[^\s<>"']+|[\w.+-]+@[\w-]+\.[\w.-]+)/gi;
+const TRAIL = /[.,;:!?)\]}'"»]+$/; // sentence punctuation after a bare URL
+export type Run = { text: string; href?: string };
+function bareLinks(text: string): Run[] {
+  const out: Run[] = [];
+  let last = 0;
+  for (const m of text.matchAll(BARE)) {
+    let raw = m[0];
+    // keep a closing ) that pairs with an ( inside the URL, e.g. wiki/Foo_(bar)
+    const trail = TRAIL.exec(raw)?.[0] ?? '';
+    let cut = trail.length;
+    if (cut && trail.startsWith(')') && (raw.match(/\(/g)?.length ?? 0) >= (raw.match(/\)/g)?.length ?? 0)) cut = trail.length - 1;
+    raw = raw.slice(0, raw.length - cut);
+    if (m.index! > last) out.push({ text: text.slice(last, m.index) });
+    out.push({ text: raw, href: raw.includes('@') && !raw.includes('/') ? `mailto:${raw}` : /^https?:/i.test(raw) ? raw : `https://${raw}` });
+    last = m.index! + raw.length;
+  }
+  if (last < text.length) out.push({ text: text.slice(last) });
+  return out;
+}
+export function splitLinks(text: string): Run[] {
+  const out: Run[] = [];
+  let last = 0;
+  for (const m of text.matchAll(/\u0001([^\u0002\u0003]*)\u0002([^\u0003]*)\u0003/g)) {
+    out.push(...bareLinks(stripMarks(text.slice(last, m.index))), { text: m[1], href: m[2] });
+    last = m.index! + m[0].length;
+  }
+  out.push(...bareLinks(stripMarks(text.slice(last))));
+  return out;
+}
 
 // /Sinif/{c}/MesajPanosu: table gvMesajPanosuBasliklari, one row per thread (title link + preview | last author + date).
 export type Thread = { href: string; title: string; preview: string; author: string; date: string };
@@ -88,6 +131,6 @@ export function parseThread(html: string): Post[] {
   return [...table.matchAll(/<tr>\s*<td[^>]*>([\s\S]*?)<\/td>\s*<td[^>]*>([\s\S]*?)<\/td>\s*<\/tr>/g)].flatMap(([, a, b]) => {
     if (/txtMesaj/.test(b)) return [];
     const [author = '', date = ''] = textOf(a).split('\n').filter(Boolean);
-    return [{ author, date, text: textOf(b) }];
+    return [{ author, date, text: textOf(b, true) }];
   });
 }

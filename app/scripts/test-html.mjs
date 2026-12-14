@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 const src = ts.transpileModule(readFileSync(new URL('../src/api/html.ts', import.meta.url), 'utf8'),
   { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-const { parseCourses, parseFiles, hiddenFields, parseKart, parseBoard, parseThread, trDate } = await import(`data:text/javascript,${encodeURIComponent(src)}`);
+const { parseCourses, parseFiles, hiddenFields, parseKart, parseBoard, parseThread, trDate, splitLinks } = await import(`data:text/javascript,${encodeURIComponent(src)}`);
 const k = `<li><strong>BLG 223E</strong><ul><li><a id="x" href="/Sinif/19940.120016"><span id="e">CRN: 12472</span></a><script>var t='CRN'</script></li><li><a href="/Sinif/19940.120017">CRN: 12473</a></li></ul></li><li><strong>TUR 101</strong><ul><li><a href="/Sinif/31184.121329">CRN: 10129</a></li></ul></li><a href="/Sinif/31184.121329">dup</a>`;
 assert.deepStrictEqual(parseCourses(k), [
   { path: '/Sinif/19940.120016', code: 'BLG 223E', label: 'CRN: 12472' },
@@ -36,7 +36,15 @@ const thread = `<table class="data" style="width: 760px;"><tbody><tr><th>Gönder
 <tr><td style="width: 135px;"> Ayşe Yılmaz <br /> 30 Eylül 2026 19:16 </td><td> <p>Merhaba arkadaşlar,</p> <p>Dersimiz 203&#39;te.</p> </td></tr>
 <tr><td valign="top"> <br /> <strong>Mesaj &nbsp;</strong> </td><td> <textarea name="ctl00$ContentPlaceHolder1$txtMesaj"></textarea> </td></tr></tbody></table>`;
 assert.deepStrictEqual(parseThread(thread), [{ author: 'Ayşe Yılmaz', date: '30 Eylül 2026 19:16', text: "Merhaba arkadaşlar,\nDersimiz 203'te." }]);
-assert.strictEqual(parseThread(thread.replace('<p>Dersimiz 203&#39;te.</p>', `<p><a href="https://x.sharepoint.com/:v:/a?b=c d&amp;e=1">Kayıt.mp4</a> ve <a href="https://y.com/z">https://y.com/z</a></p>`))[0].text,
-  'Merhaba arkadaşlar,\n[Kayıt.mp4](https://x.sharepoint.com/:v:/a?b=cd&e=1) ve https://y.com/z');
+// Embedded links survive any label/URL; unsafe schemes and stray control chars don't become links.
+const body = (html) => splitLinks(parseThread(thread.replace('<p>Dersimiz 203&#39;te.</p>', html))[0].text);
+assert.deepStrictEqual(body(`<p><a href="https://x.sharepoint.com/:v:/a?b=c d&amp;e=1">Kayıt [26-30] (final).mp4</a> ve <a href='https://en.wikipedia.org/wiki/Foo_(bar)'>wiki]</a>.</p>`), [
+  { text: 'Merhaba arkadaşlar,\n' }, { text: 'Kayıt [26-30] (final).mp4', href: 'https://x.sharepoint.com/:v:/a?b=cd&e=1' },
+  { text: ' ve ' }, { text: 'wiki]', href: 'https://en.wikipedia.org/wiki/Foo_(bar)' }, { text: '.' }]);
+assert.deepStrictEqual(body(`<p><a href="javascript:alert(1)">tıkla</a> <a href="https://a.com/x"></a> \u0001x\u0002y\u0003</p>`), [
+  { text: 'Merhaba arkadaşlar,\ntıkla ' }, { text: 'https://a.com/x', href: 'https://a.com/x' }, { text: ' xy' }]);
+assert.deepStrictEqual(splitLinks('bkz. https://en.wikipedia.org/wiki/Foo_(bar). ve (https://a.com/b) mail: a.b@itu.edu.tr'), [
+  { text: 'bkz. ' }, { text: 'https://en.wikipedia.org/wiki/Foo_(bar)', href: 'https://en.wikipedia.org/wiki/Foo_(bar)' }, { text: '. ve (' },
+  { text: 'https://a.com/b', href: 'https://a.com/b' }, { text: ') mail: ' }, { text: 'a.b@itu.edu.tr', href: 'mailto:a.b@itu.edu.tr' }]);
 assert.strictEqual(trDate('30 Eylül 2026 19:16'), new Date(2026, 8, 30, 19, 16).getTime());
 console.log('html parsers ok');
