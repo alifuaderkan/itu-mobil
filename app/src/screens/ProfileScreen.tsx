@@ -1,7 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 import { Avatar, Card, List, Text } from 'react-native-paper';
 import { ituLive, type LoginSession } from '../api/client';
-import Header from '../components/Header';
+import Header, { ListGroup } from '../components/Header';
 import { LoadScroll, useLoad } from '../components/useLoad';
 import { fmtDate } from '../util';
 
@@ -21,15 +21,19 @@ export default function ProfileScreen({ session }: { session: LoginSession }) {
             </View>
           </Card.Content>
         </Card>
-        <List.Item title="Öğrenci numarası" description={session.ITUNumber} left={(p) => <List.Icon {...p} icon="card-account-details-outline" />} />
-        <List.Item title="E-posta" description={`${session.UserName}@itu.edu.tr`} left={(p) => <List.Icon {...p} icon="email-outline" />} />
-        <List.Item title="Oturum geçerlilik" description={fmtDate(session.ValidUntil)} left={(p) => <List.Icon {...p} icon="shield-check-outline" />} />
+        <ListGroup title="Hesap">
+        <List.Item key="no" title="Öğrenci numarası" description={session.ITUNumber} left={(p) => <List.Icon {...p} icon="card-account-details-outline" />} />
+        <List.Item key="mail" title="E-posta" description={`${session.UserName}@itu.edu.tr`} left={(p) => <List.Icon {...p} icon="email-outline" />} />
+        <List.Item key="until" title="Oturum geçerlilik" description={fmtDate(session.ValidUntil)} left={(p) => <List.Icon {...p} icon="shield-check-outline" />} />
+        </ListGroup>
+        {!!cards.data?.CardList?.length && <ListGroup title="Kartlar">
         {(cards.data?.CardList ?? []).map((c: any, i: number) => (
           <List.Item key={i} title={`${c.KartTipi} kart`} description={`${c.Bakiye} ₺`} left={(p) => <List.Icon {...p} icon="credit-card-outline" />} />
         ))}
+        </ListGroup>}
       </LoadScroll>
     </View>
   );
 }
 
-const styles = StyleSheet.create({ flex: { flex: 1 }, card: { margin: 12 }, me: { flexDirection: 'row', alignItems: 'center', gap: 16 } });
+const styles = StyleSheet.create({ flex: { flex: 1 }, card: { margin: 16, borderRadius: 28 }, me: { flexDirection: 'row', alignItems: 'center', gap: 16 } });

@@ -1,8 +1,8 @@
 // Publish an `expo export --platform android` build as an OTA update to the Cloudflare Worker's KV (ota/worker.js).
 // Run from app/: node scripts/ota-publish.mjs <distDir> <expoConfig.json> <runtimeVersion>
-// Env: CF_API_TOKEN, CF_ACCOUNT_ID, CF_KV_NAMESPACE, OTA_BASE (e.g. https://itu-ota.x.workers.dev). Without the CF
-// variables it is a dry run: builds and prints the manifest, uploads nothing.
-import { createHash, randomUUID } from 'node:crypto';
+// Env: CF_API_TOKEN, CF_ACCOUNT_ID, CF_KV_NAMESPACE, OTA_BASE (e.g. https://itu-ota.x.workers.dev), OTA_SIGNING_KEY
+// (PEM; required for upload). Without the CF variables it is a dry run: builds and prints the manifest, uploads nothing.
+import { createHash, createSign, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -11,6 +11,10 @@ if (!dist || !configPath || !runtime) throw new Error('usage: ota-publish.mjs <d
 const { CF_API_TOKEN: token, CF_ACCOUNT_ID: account, CF_KV_NAMESPACE: ns } = process.env;
 const base = (process.env.OTA_BASE ?? 'https://itu-ota.example.workers.dev').replace(/\/$/, '');
 const dry = !(token && account && ns);
+const key = process.env.OTA_SIGNING_KEY;
+if (!dry && !key) throw new Error('OTA_SIGNING_KEY missing: signed apps would reject the update');
+// expo-signature header value for a part body (RSA-SHA256, PKCS#1 v1.5), verified by the app against certs/certificate.pem.
+const sign = (body) => `sig="${createSign('RSA-SHA256').update(body).sign(key, 'base64')}", keyid="main", alg="rsa-v1_5-sha256"`;
 
 const TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', ttf: 'font/ttf', otf: 'font/otf', json: 'application/json' };
 const b64url = (buf) => buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -65,6 +69,10 @@ for (let cursor = ''; ;) {
 }
 const missing = [...new Map(all.map((a) => [a.entry.key, a])).values()].filter((a) => !have.has(`a:${a.entry.key}`));
 for (const a of missing) await put(`a:${a.entry.key}`, a.bytes, { contentType: a.entry.contentType });
-// Manifest last, so no client ever sees an update whose files aren't there yet.
-await put(`m:${runtime}`, Buffer.from(JSON.stringify(manifest)));
+// Manifest last, so no client ever sees an update whose files aren't there yet. The worker serves these exact bytes.
+const body = JSON.stringify(manifest);
+await put(`m:${runtime}`, Buffer.from(body), { sig: sign(body) });
+// Signed apps also demand a signed "no update" answer; same bytes every time, so store it once per publish.
+const none = JSON.stringify({ type: 'noUpdateAvailable' });
+await put('d:none', Buffer.from(none), { sig: sign(none) });
 console.log(`uploaded ${missing.length} new files + manifest`);

@@ -64,7 +64,7 @@ Resmî uygulama mobil Ninova'da salt-okunur, notlar için tarayıcıya gönderir
 - 🚌 **Ring** — sıradaki sefer, tam sefer çizelgesi ve araçların canlı konumu.
 - 🔔 **Bildirimler** — İTÜ bildirimleri (okundu / tümünü okundu), arka planda yeni not-ödev-duyuru kontrolü, teslimden 1 gün önce hatırlatma.
 - 🗺️ **Harita**, 📻 **İTÜ Radyo** (şu an çalan parça ile), 🔎 **Rehber**, 💊 **Nöbetçi eczane**, ❓ **Yardım (SSS)**, 🚨 **Acil durum telefonları**, 🔗 İTÜ bağlantıları.
-- ⬆️ **Uygulama içi güncelleme** — yeni sürüm GitHub Releases'ten indirilip kurulur.
+- ⬆️ **Uygulama içi güncelleme** — küçük değişiklikler ~2 MB'lık imzalı güncelleme olarak açılışta kendiliğinden gelir; büyük sürümler GitHub Releases'ten indirilip kurulur.
 - 🎨 Material 3 Expressive: kutu (bento) düzeninde ana sayfa — en yakın teslim, GNO, bildirimler tek bakışta; yüzen alt menü, açık/koyu tema, kaydırmalı yan menü, alt menüyü seç ve sırala, çevrimdışıyken son veriler.
 
 ## Kurulum
@@ -72,7 +72,7 @@ Resmî uygulama mobil Ninova'da salt-okunur, notlar için tarayıcıya gönderir
 1. [Son APK'yı indir](https://github.com/alifuaderkan/itu-mobil/releases/latest/download/itu-material.apk) ve kur (Android "bilinmeyen kaynak" izni ister).
 2. İTÜ kullanıcı adın ve şifrenle bir kez giriş yap. Bilgiler yalnızca cihazında, Android Keystore ile şifreli saklanır; İTÜ dışında hiçbir sunucuya gitmez.
 
-Uygulama açılışta yeni sürüm olup olmadığına bakar; varsa yenilikleri gösterip tek dokunuşla indirir ve kurar (Ayarlar → Güncellemeleri denetle). Güncellemeler eski sürümün üzerine kurulur, oturum gitmez.
+Çoğu güncelleme kendiliğinden gelir: uygulama arka planda ~2 MB indirir, bir sonraki açılışta yeni sürüm açılır. Yeni bir APK gerektiğinde uygulama açılışta haber verir; yenilikleri gösterip tek dokunuşla indirir ve kurar (Ayarlar → Güncellemeleri denetle). Güncellemeler eski sürümün üzerine kurulur, oturum gitmez.
 
 ## Geliştirme
 
@@ -85,7 +85,7 @@ node scripts/test-html.mjs && node scripts/test-board.mjs && node scripts/test-n
   && node scripts/test-gpa.mjs && node scripts/test-ituhelper.mjs && node scripts/test-attendance.mjs   # ayrıştırıcı, ikon, GPA, boş sınıf ve devamsızlık testleri
 ```
 
-`main`'e her push'ta [GitHub Actions](.github/workflows/apk.yml) imzalı bir release APK derler ve Releases'e yayınlar.
+`main`'e her push'ta [GitHub Actions](.github/workflows/apk.yml) yerel parmak izine bakar: yalnız JS değiştiyse [expo-updates](https://docs.expo.dev/versions/latest/sdk/updates/) güncellemesini imzalayıp Cloudflare Worker'a ([ota/](ota/)) yükler; yerel kod değiştiyse imzalı bir release APK derleyip Releases'e yayınlar. Güncellemeleri imzalayan özel anahtar yalnız CI secret'ında durur; uygulama `app/certs/certificate.pem` ile doğrular.
 
 ### Yapı
 

@@ -13,6 +13,11 @@ module.exports = ({ config }) => {
     // CI passes the fingerprint it already computed: with the policy object, gradle re-fingerprints mid-build while
     // android/ fills with build output, which stalled the build for 30+ min.
     runtimeVersion: process.env.OTA_RUNTIME || { policy: 'fingerprint' },
-    updates: { url: OTA_URL, checkAutomatically: 'ON_LOAD', fallbackToCacheTimeout: 0 },
+    // Signed updates: the app rejects any manifest not signed by the key in CI secret OTA_SIGNING_KEY.
+    updates: {
+      url: OTA_URL, checkAutomatically: 'ON_LOAD', fallbackToCacheTimeout: 0,
+      codeSigningCertificate: './certs/certificate.pem',
+      codeSigningMetadata: { keyid: 'main', alg: 'rsa-v1_5-sha256' },
+    },
   };
 };

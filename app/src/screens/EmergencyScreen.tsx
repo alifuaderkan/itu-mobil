@@ -1,7 +1,7 @@
 import { Linking, StyleSheet, View } from 'react-native';
 import { Card, List, Text } from 'react-native-paper';
 import { ituLive } from '../api/client';
-import Header from '../components/Header';
+import Header, { ListGroup } from '../components/Header';
 import { LoadScroll, useLoad } from '../components/useLoad';
 
 const GROUPS = ['Security', 'Medical', 'ISG'];
@@ -19,18 +19,18 @@ export default function EmergencyScreen() {
           <Card style={styles.card} mode="contained"><Card.Content><Text variant="titleMedium">{d.AlertSituation}</Text></Card.Content></Card>
         )}
         {d && GROUPS.map((g) => (
-          <List.Section key={g} title={d[`${g}AlertPhoneNumberHeader`]}>
+          <ListGroup key={g} title={d[`${g}AlertPhoneNumberHeader`]}>
             {(d[`${g}AlertPhoneNumberList`] ?? []).map((p: { PhoneNumber: string }) => (
               <List.Item key={p.PhoneNumber} title={p.PhoneNumber} left={(x) => <List.Icon {...x} icon="phone" />} onPress={() => tel(p.PhoneNumber)} />
             ))}
-          </List.Section>
+          </ListGroup>
         ))}
-        <List.Section title="Genel">
-          <List.Item title="112 Acil Çağrı" left={(x) => <List.Icon {...x} icon="ambulance" />} onPress={() => tel('112')} />
-        </List.Section>
+        <ListGroup title="Genel">
+          <List.Item key="112" title="112 Acil Çağrı" left={(x) => <List.Icon {...x} icon="ambulance" />} onPress={() => tel('112')} />
+        </ListGroup>
       </LoadScroll>
     </View>
   );
 }
 
-const styles = StyleSheet.create({ flex: { flex: 1 }, card: { margin: 12 } });
+const styles = StyleSheet.create({ flex: { flex: 1 }, card: { margin: 16, borderRadius: 28 } });
