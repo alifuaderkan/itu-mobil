@@ -75,7 +75,11 @@ jobs:
       # Native C++ (RN, Hermes, Reanimated…) is ~all of the build time; every phone in use is arm64, so skip the
       # other three ABIs (armv7/x86/x86_64) — roughly 3-4x less native compile.
       - if: steps.rt.outputs.ota != 'true'
-        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
+        # Expo's template caps Gradle at 2 GB heap / 512 MB metaspace; since expo-updates, R8 runs out and crawls
+        # (30+ min, no output). Runners have 16 GB. Later keys win in .properties.
+        run: |
+          echo 'org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -XX:+HeapDumpOnOutOfMemoryError' >> gradle.properties
+          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
         working-directory: app/android
       - if: steps.rt.outputs.ota != 'true'
         run: mv android/app/build/outputs/apk/release/app-release.apk itu-material.apk
