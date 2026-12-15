@@ -1,4 +1,4 @@
-import { ActivityIndicator, BottomNavigation, Button, Drawer, HelperText, MD3DarkTheme, MD3LightTheme, PaperProvider, Snackbar, Text, TextInput, useTheme } from 'react-native-paper';
+import { ActivityIndicator, BottomNavigation, Button, Drawer, HelperText, Icon, MD3DarkTheme, MD3LightTheme, PaperProvider, Snackbar, Text, TextInput, useTheme } from 'react-native-paper';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, useColorScheme, View } from 'react-native';
 import { ituLive, type LoginSession, pruneCache, restore, signIn, signOut } from './api';
@@ -12,10 +12,10 @@ import { checkUpdate, cleanupApks, type Release, SettingsProvider, SettingsScree
 import Animated from 'react-native-reanimated';
 import { Drawer as DrawerLayout } from 'react-native-drawer-layout';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BarInset, DrawerCtx, EMPHASIZED_RN, ModuleIcon, screenEnter } from './ui';
+import { BarInset, DrawerCtx, EMPHASIZED_RN, type Hue, hueOf, ModuleIcon, screenEnter } from './ui';
 import { prefetch } from './logic';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { useMaterial3Theme } from '@pchmn/expo-material3-theme';
+import { createMaterial3Theme, type Material3Scheme, useMaterial3Theme } from '@pchmn/expo-material3-theme';
 import { StatusBar } from 'expo-status-bar';
 
 // ─── theme ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -23,14 +23,18 @@ import { StatusBar } from 'expo-status-bar';
 export const ITU_SEED = '#004B93';
 const ITU = ITU_SEED;
 
+// Fixed theme = full tonal palette from ITU blue, with a warm orange tertiary so tiles/accents aren't all blue.
+const itu = createMaterial3Theme(ITU), warm = createMaterial3Theme('#F4511E', { colorFidelity: true });
+const withWarm = (s: Material3Scheme, w: Material3Scheme) => ({ ...s, tertiary: w.primary, onTertiary: w.onPrimary, tertiaryContainer: w.primaryContainer, onTertiaryContainer: w.onPrimaryContainer });
+
 export const lightTheme = {
   ...MD3LightTheme,
-  colors: { ...MD3LightTheme.colors, primary: ITU, secondary: '#5B6B7B' },
+  colors: { ...MD3LightTheme.colors, ...withWarm(itu.light, warm.light), primary: ITU },
 };
 
 export const darkTheme = {
   ...MD3DarkTheme,
-  colors: { ...MD3DarkTheme.colors, primary: '#9FCBFF', secondary: '#B9C6D3' },
+  colors: { ...MD3DarkTheme.colors, ...withWarm(itu.dark, warm.dark) },
 };
 
 // ─── LoginScreen ─────────────────────────────────────────────────────────────────────────────────────────
@@ -76,33 +80,33 @@ const styles = StyleSheet.create({
 // Every module of the app. The side drawer lists all; the user picks up to MAX_TABS for the bottom bar.
 
 export type Ctx = { session: LoginSession; setUnread: (n: number) => void; onSignOut: () => void; go: (k: string) => void; gno: number | null; unread: number };
-export type Module = { key: string; title: string; icon: string; iconActive?: string; render: (c: Ctx) => ReactNode };
+export type Module = { key: string; hue: Hue; title: string; icon: string; iconActive?: string; render: (c: Ctx) => ReactNode };
 
 export const MODULES: Module[] = [
-  { key: 'home', title: 'Ana Sayfa', icon: 'home-outline', iconActive: 'home', render: (c) => <HomeScreen session={c.session} go={c.go} gno={c.gno} unread={c.unread} /> },
-  { key: 'ninova', title: 'Ninova', icon: 'book-open-outline', iconActive: 'book-open-variant', render: () => <NinovaScreen /> },
-  { key: 'kepler', title: 'Kepler', icon: 'school-outline', iconActive: 'school', render: () => <GradesScreen /> },
-  { key: 'attendance', title: 'Devamsızlık', icon: 'account-check-outline', iconActive: 'account-check', render: () => <AttendanceScreen /> },
-  { key: 'finals', title: 'Final Takvimi', icon: 'calendar-clock-outline', iconActive: 'calendar-clock', render: () => <FinalsScreen /> },
-  { key: 'gpa', title: 'GPA Simülatörü', icon: 'calculator-variant-outline', iconActive: 'calculator-variant', render: () => <GpaScreen /> },
-  { key: 'graduation', title: 'Mezuniyet', icon: 'certificate-outline', iconActive: 'certificate', render: () => <GraduationScreen /> },
-  { key: 'calendar', title: 'Akademik Takvim', icon: 'calendar-month-outline', iconActive: 'calendar-month', render: () => <CalendarScreen /> },
-  { key: 'rooms', title: 'Boş Sınıflar', icon: 'door-open', render: () => <RoomsScreen /> },
-  { key: 'prereq', title: 'Önşartlar', icon: 'sitemap-outline', iconActive: 'sitemap', render: () => <PrereqScreen /> },
-  { key: 'food', title: 'Yemek', icon: 'silverware', iconActive: 'silverware-fork-knife', render: () => <FoodScreen /> },
-  { key: 'notif', title: 'Bildirimler', icon: 'bell-outline', iconActive: 'bell', render: (c) => <NotificationsScreen onUnread={c.setUnread} /> },
-  { key: 'kart', title: 'Kampüs Kart', icon: 'credit-card-outline', iconActive: 'credit-card', render: () => <KampusKartScreen /> },
-  { key: 'yurt', title: 'Yurt', icon: 'bed-outline', iconActive: 'bed', render: () => <YurtScreen /> },
-  { key: 'ring', title: 'Ring', icon: 'bus', iconActive: 'bus-side', render: () => <ShuttleScreen /> },
-  { key: 'map', title: 'Harita', icon: 'map-outline', iconActive: 'map', render: () => <MapScreen /> },
-  { key: 'directory', title: 'Rehber', icon: 'account-search-outline', iconActive: 'account-search', render: () => <DirectoryScreen /> },
-  { key: 'pharmacy', title: 'Eczane', icon: 'medical-bag', render: () => <PharmacyScreen /> },
-  { key: 'radio', title: 'Radyo', icon: 'radio', render: () => <RadioScreen /> },
-  { key: 'help', title: 'Yardım', icon: 'help-circle-outline', iconActive: 'help-circle', render: () => <HelpScreen /> },
-  { key: 'emergency', title: 'Acil Durum', icon: 'alarm-light-outline', iconActive: 'alarm-light', render: () => <EmergencyScreen /> },
-  { key: 'links', title: 'Bağlantılar', icon: 'link-variant', render: () => <LinksScreen /> },
-  { key: 'profile', title: 'Profil', icon: 'account-circle-outline', iconActive: 'account-circle', render: (c) => <ProfileScreen session={c.session} /> },
-  { key: 'settings', title: 'Ayarlar', icon: 'cog-outline', iconActive: 'cog', render: (c) => <SettingsScreen onSignOut={c.onSignOut} /> },
+  { key: 'home', hue: 'blue', title: 'Ana Sayfa', icon: 'home-outline', iconActive: 'home', render: (c) => <HomeScreen session={c.session} go={c.go} gno={c.gno} unread={c.unread} /> },
+  { key: 'ninova', hue: 'orange', title: 'Ninova', icon: 'book-open-outline', iconActive: 'book-open-variant', render: () => <NinovaScreen /> },
+  { key: 'kepler', hue: 'indigo', title: 'Kepler', icon: 'school-outline', iconActive: 'school', render: () => <GradesScreen /> },
+  { key: 'attendance', hue: 'green', title: 'Devamsızlık', icon: 'account-check-outline', iconActive: 'account-check', render: () => <AttendanceScreen /> },
+  { key: 'finals', hue: 'red', title: 'Final Takvimi', icon: 'calendar-clock-outline', iconActive: 'calendar-clock', render: () => <FinalsScreen /> },
+  { key: 'gpa', hue: 'purple', title: 'GPA Simülatörü', icon: 'calculator-variant-outline', iconActive: 'calculator-variant', render: () => <GpaScreen /> },
+  { key: 'graduation', hue: 'amber', title: 'Mezuniyet', icon: 'certificate-outline', iconActive: 'certificate', render: () => <GraduationScreen /> },
+  { key: 'calendar', hue: 'teal', title: 'Akademik Takvim', icon: 'calendar-month-outline', iconActive: 'calendar-month', render: () => <CalendarScreen /> },
+  { key: 'rooms', hue: 'green', title: 'Boş Sınıflar', icon: 'door-open', render: () => <RoomsScreen /> },
+  { key: 'prereq', hue: 'indigo', title: 'Önşartlar', icon: 'sitemap-outline', iconActive: 'sitemap', render: () => <PrereqScreen /> },
+  { key: 'food', hue: 'amber', title: 'Yemek', icon: 'silverware', iconActive: 'silverware-fork-knife', render: () => <FoodScreen /> },
+  { key: 'notif', hue: 'pink', title: 'Bildirimler', icon: 'bell-outline', iconActive: 'bell', render: (c) => <NotificationsScreen onUnread={c.setUnread} /> },
+  { key: 'kart', hue: 'teal', title: 'Kampüs Kart', icon: 'credit-card-outline', iconActive: 'credit-card', render: () => <KampusKartScreen /> },
+  { key: 'yurt', hue: 'purple', title: 'Yurt', icon: 'bed-outline', iconActive: 'bed', render: () => <YurtScreen /> },
+  { key: 'ring', hue: 'amber', title: 'Ring', icon: 'bus', iconActive: 'bus-side', render: () => <ShuttleScreen /> },
+  { key: 'map', hue: 'green', title: 'Harita', icon: 'map-outline', iconActive: 'map', render: () => <MapScreen /> },
+  { key: 'directory', hue: 'blue', title: 'Rehber', icon: 'account-search-outline', iconActive: 'account-search', render: () => <DirectoryScreen /> },
+  { key: 'pharmacy', hue: 'red', title: 'Eczane', icon: 'medical-bag', render: () => <PharmacyScreen /> },
+  { key: 'radio', hue: 'pink', title: 'Radyo', icon: 'radio', render: () => <RadioScreen /> },
+  { key: 'help', hue: 'blue', title: 'Yardım', icon: 'help-circle-outline', iconActive: 'help-circle', render: () => <HelpScreen /> },
+  { key: 'emergency', hue: 'red', title: 'Acil Durum', icon: 'alarm-light-outline', iconActive: 'alarm-light', render: () => <EmergencyScreen /> },
+  { key: 'links', hue: 'teal', title: 'Bağlantılar', icon: 'link-variant', render: () => <LinksScreen /> },
+  { key: 'profile', hue: 'indigo', title: 'Profil', icon: 'account-circle-outline', iconActive: 'account-circle', render: (c) => <ProfileScreen session={c.session} /> },
+  { key: 'settings', hue: 'blue', title: 'Ayarlar', icon: 'cog-outline', iconActive: 'cog', render: (c) => <SettingsScreen onSignOut={c.onSignOut} /> },
 ];
 
 export const byKey = Object.fromEntries(MODULES.map((m) => [m.key, m]));
@@ -165,7 +169,7 @@ export function MainTabs({ session, onSignOut }: { session: LoginSession; onSign
             <Text variant="bodySmall" style={mainTabsStyles.unit}>{session.ITUNumber}</Text>
             <Drawer.Section showDivider={false}>
               {MODULES.map((m) => (
-                <Drawer.Item key={m.key} label={m.title} icon={current === m.key ? m.iconActive ?? m.icon : m.icon}
+                <Drawer.Item key={m.key} label={m.title} icon={(p) => <Icon source={current === m.key ? m.iconActive ?? m.icon : m.icon} size={p.size} color={hueOf(m.hue, theme).primary} />}
                   active={current === m.key} onPress={() => go(m.key)}
                   right={m.key === 'notif' && unread ? () => <Text>{unread}</Text> : undefined} />
               ))}
@@ -185,8 +189,8 @@ export function MainTabs({ session, onSignOut }: { session: LoginSession; onSign
               activeColor={theme.dark ? theme.colors.onSecondaryContainer : theme.colors.onPrimaryContainer}
               inactiveColor={theme.dark ? theme.colors.onSurfaceVariant : theme.colors.inverseOnSurface}
               activeIndicatorStyle={{ backgroundColor: theme.dark ? theme.colors.secondaryContainer : theme.colors.inversePrimary }}
-              renderScene={({ route }) => <BarInset.Provider value={BAR_H + BAR_GAP * 2 + insets.bottom}><ModuleIcon.Provider value={byKey[route.key].iconActive ?? byKey[route.key].icon}>{byKey[route.key].render(ctx)}</ModuleIcon.Provider></BarInset.Provider>} />
-          ) : <ModuleIcon.Provider value={byKey[current].iconActive ?? byKey[current].icon}>{byKey[current].render(ctx)}</ModuleIcon.Provider>}
+              renderScene={({ route }) => <BarInset.Provider value={BAR_H + BAR_GAP * 2 + insets.bottom}><ModuleIcon.Provider value={{ icon: byKey[route.key].iconActive ?? byKey[route.key].icon, hue: byKey[route.key].hue }}>{byKey[route.key].render(ctx)}</ModuleIcon.Provider></BarInset.Provider>} />
+          ) : <ModuleIcon.Provider value={{ icon: byKey[current].iconActive ?? byKey[current].icon, hue: byKey[current].hue }}>{byKey[current].render(ctx)}</ModuleIcon.Provider>}
         </Animated.View>
       </DrawerLayout>
       <UpdateDialog release={update} onClose={() => setUpdate(null)} />

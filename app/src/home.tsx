@@ -4,7 +4,7 @@ import { Avatar, Banner, Button, Card, Dialog, HelperText, Icon, IconButton, Lis
 import type { WebViewProps } from 'react-native-webview';
 import { ituLive, kartHome, KK, type LoginSession, NO_COOKIE_MODAL, type Odev, topUpRequest } from './api';
 import { fmtDate, foodIcon, type Kart, parseDate, parseTL } from './logic';
-import { BarSpace, DrawerCtx, Header, ListGroup, LoadScroll, useLoad, WebModal } from './ui';
+import { BarSpace, DrawerCtx, Header, ListGroup, LoadScroll, useHue, useLoad, WebModal } from './ui';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // ─── KartCard ────────────────────────────────────────────────────────────────────────────────────────────
@@ -155,6 +155,8 @@ export function HomeScreen({ session, go, gno, unread }: Props) {
   const [next, ...later] = upcoming;
   const today = new Date().toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' }).toLocaleUpperCase('tr');
   const c = t.colors;
+  // Each tile in its module's hue (see MODULES), so the home screen isn't one tonal family.
+  const nv = useHue('orange'), kp = useHue('indigo'), nt = useHue('pink'), fd = useHue('amber');
 
   return (
     <View style={[homeStyles.flex, { paddingTop: insets.top }]}>
@@ -171,29 +173,29 @@ export function HomeScreen({ session, go, gno, unread }: Props) {
         <KartCard />
 
         <View style={homeStyles.row}>
-          <Tile bg={c.tertiaryContainer} fg={c.onTertiaryContainer} style={homeStyles.tall} onPress={() => go('ninova')} label="En yakın teslim">
+          <Tile bg={nv.primaryContainer} fg={nv.onPrimaryContainer} style={homeStyles.tall} onPress={() => go('ninova')} label="En yakın teslim">
             {next ? (
               <>
-                <Text style={[homeStyles.num, { color: c.onTertiaryContainer }]}>{left(next.d).big}<Text style={homeStyles.unit}> {left(next.d).unit}</Text></Text>
-                <Text variant="titleSmall" numberOfLines={1} style={{ color: c.onTertiaryContainer }}>{next.o.DersKodu} · {next.o.OdevBaslik}</Text>
+                <Text style={[homeStyles.num, { color: nv.onPrimaryContainer }]}>{left(next.d).big}<Text style={homeStyles.unit}> {left(next.d).unit}</Text></Text>
+                <Text variant="titleSmall" numberOfLines={1} style={{ color: nv.onPrimaryContainer }}>{next.o.DersKodu} · {next.o.OdevBaslik}</Text>
                 {/* The tall tile has room for what's after the first deadline. */}
                 <View style={homeStyles.later}>
                   {later.slice(0, 3).map(({ o, d }) => (
                     <View key={o.OdevId} style={homeStyles.laterRow}>
-                      <Text variant="bodySmall" numberOfLines={1} style={[homeStyles.flex, { color: c.onTertiaryContainer }]}>{o.DersKodu}</Text>
-                      <Text variant="labelMedium" style={{ color: c.onTertiaryContainer }}>{left(d).big} {left(d).unit}</Text>
+                      <Text variant="bodySmall" numberOfLines={1} style={[homeStyles.flex, { color: nv.onPrimaryContainer }]}>{o.DersKodu}</Text>
+                      <Text variant="labelMedium" style={{ color: nv.onPrimaryContainer }}>{left(d).big} {left(d).unit}</Text>
                     </View>
                   ))}
                 </View>
               </>
-            ) : <Text variant="titleMedium" style={{ color: c.onTertiaryContainer, marginTop: 'auto' }}>{loading ? '…' : 'Teslim yok'}</Text>}
+            ) : <Text variant="titleMedium" style={{ color: nv.onPrimaryContainer, marginTop: 'auto' }}>{loading ? '…' : 'Teslim yok'}</Text>}
           </Tile>
           <View style={homeStyles.col}>
-            <Tile bg={c.secondaryContainer} fg={c.onSecondaryContainer} style={homeStyles.blob} onPress={() => go('kepler')} label="GNO">
-              <Text style={[homeStyles.num, { color: c.onSecondaryContainer }]}>{gno == null ? '–' : gno.toFixed(2).replace('.', ',')}</Text>
+            <Tile bg={kp.primaryContainer} fg={kp.onPrimaryContainer} style={homeStyles.blob} onPress={() => go('kepler')} label="GNO">
+              <Text style={[homeStyles.num, { color: kp.onPrimaryContainer }]}>{gno == null ? '–' : gno.toFixed(2).replace('.', ',')}</Text>
             </Tile>
-            <Tile bg={c.primaryContainer} fg={c.onPrimaryContainer} onPress={() => go('notif')} label="Bildirim">
-              <Text style={[homeStyles.num, { color: c.onPrimaryContainer }]}>{unread}</Text>
+            <Tile bg={nt.primaryContainer} fg={nt.onPrimaryContainer} onPress={() => go('notif')} label="Bildirim">
+              <Text style={[homeStyles.num, { color: nt.onPrimaryContainer }]}>{unread}</Text>
             </Tile>
           </View>
         </View>
@@ -203,7 +205,7 @@ export function HomeScreen({ session, go, gno, unread }: Props) {
           <Text variant="titleLarge" style={[homeStyles.bold, { color: c.onSurface }]}>{food?.Baslik ?? 'Günün menüsü'}</Text>
           <View style={homeStyles.chips}>
             {food?.Yemek.length ? food.Yemek.map((y, i) => (
-              <View key={i} style={[homeStyles.chip, { backgroundColor: c.secondaryContainer }]}><Icon source={foodIcon('', y)} size={18} color={c.onSecondaryContainer} /><Text variant="labelLarge" style={{ color: c.onSecondaryContainer }}>{y}</Text></View>
+              <View key={i} style={[homeStyles.chip, { backgroundColor: fd.primaryContainer }]}><Icon source={foodIcon('', y)} size={18} color={fd.onPrimaryContainer} /><Text variant="labelLarge" style={{ color: fd.onPrimaryContainer }}>{y}</Text></View>
             )) : <Text style={{ color: c.onSurfaceVariant }}>{loading ? 'Yükleniyor…' : 'Menü bulunamadı.'}</Text>}
           </View>
         </Pressable>

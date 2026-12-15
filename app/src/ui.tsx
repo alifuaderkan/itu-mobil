@@ -6,6 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { splitLinks } from './logic';
 import { WebView, type WebViewProps } from 'react-native-webview';
 import { UA } from './api';
+import { createMaterial3Theme, type Material3Scheme } from '@pchmn/expo-material3-theme';
+import { argbFromHex, Blend, hexFromArgb } from '@material/material-color-utilities';
 
 // ─── Motion ──────────────────────────────────────────────────────────────────────────────────────────────
 // AOSP motion. Activity transitions follow Android 14's frameworks/base/core/res/res/anim/activity_{open,close}_enter.xml:
@@ -47,21 +49,42 @@ export function Accordion({ children, ...props }: ComponentProps<typeof List.Acc
 
 // ─── Header ──────────────────────────────────────────────────────────────────────────────────────────────
 export const DrawerCtx = createContext<() => void>(() => {});
-// Icon of the module being rendered (set by MainTabs); shown at the header's top-left.
-export const ModuleIcon = createContext<string | undefined>(undefined);
+// Icon + accent hue of the module being rendered (set by MainTabs); shown at the header's top-left.
+export const ModuleIcon = createContext<{ icon: string; hue: Hue } | undefined>(undefined);
+
+// ─── Hues ────────────────────────────────────────────────────────────────────────────────────────────────
+// Expressive accents: one hue per module (like Android 16 Settings icons). Each seed is harmonized toward the current
+// primary (Material You wallpaper color or ITU blue; shifts hue ≤15°, so orange stays orange) and becomes a full M3
+// palette with color fidelity (containers keep the seed's saturation; on-colors stay legible in light and dark).
+const SEEDS = { blue: '#1E88E5', teal: '#00897B', green: '#43A047', amber: '#FFB300', orange: '#F4511E', red: '#E53935', pink: '#D81B60', purple: '#8E24AA', indigo: '#3949AB' };
+export type Hue = keyof typeof SEEDS;
+type Pal = Record<Hue, { light: Material3Scheme; dark: Material3Scheme }>;
+const PALS = new Map<string, Pal>(); // per source color; only a couple ever exist (light/dark primary)
+function palette(source: string) {
+  let p = PALS.get(source);
+  if (!p) {
+    p = Object.fromEntries(Object.entries(SEEDS).map(([k, s]) => [k,
+      createMaterial3Theme(hexFromArgb(Blend.harmonize(argbFromHex(s), argbFromHex(source))), { colorFidelity: true })])) as Pal;
+    PALS.set(source, p);
+  }
+  return p;
+}
+export const hueOf = (h: Hue, t: { dark: boolean; colors: { primary: string } }) => palette(t.colors.primary)[h][t.dark ? 'dark' : 'light'];
+export function useHue(h: Hue) { return hueOf(h, useTheme()); }
 // Height the floating bottom bar covers; scroll views end with <BarSpace /> so their last rows clear it. 0 off the bar.
 export const BarInset = createContext(0);
 export function BarSpace() { return <View style={{ height: useContext(BarInset) }} />; }
 
-// Expressive header: module icon in a tonal squircle, big bold title; extra actions in children, menu last (drawer opens right).
+// Expressive header: module icon in a squircle of the module's hue, big bold title; extra actions in children, menu last (drawer opens right).
 export function Header({ title, subtitle, children }: { title: string; subtitle?: string; children?: ReactNode }) {
   const openDrawer = useContext(DrawerCtx);
-  const icon = useContext(ModuleIcon);
-  const { colors: c } = useTheme();
+  const mod = useContext(ModuleIcon);
+  const t = useTheme(), c = t.colors;
+  const h = mod && hueOf(mod.hue, t);
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.head, { paddingTop: insets.top + 8, backgroundColor: c.background }]}>
-      {icon && <View style={[styles.badge, { backgroundColor: c.primaryContainer }]}><List.Icon icon={icon} color={c.onPrimaryContainer} /></View>}
+      {mod && h && <View style={[styles.badge, { backgroundColor: h.primaryContainer }]}><List.Icon icon={mod.icon} color={h.onPrimaryContainer} /></View>}
       <View style={styles.titles}>
         <Text style={[styles.title, { color: c.onBackground }]} numberOfLines={1} accessibilityRole="header">{title}</Text>
         {!!subtitle && <Text variant="labelLarge" numberOfLines={1} style={{ color: c.onSurfaceVariant }}>{subtitle}</Text>}

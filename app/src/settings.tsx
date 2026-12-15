@@ -7,8 +7,8 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { getContentUriAsync } from 'expo-file-system/legacy';
 import * as Network from 'expo-network';
 import { Alert, Linking, ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Checkbox, Dialog, IconButton, List, Portal, SegmentedButtons, Switch, Text } from 'react-native-paper';
-import { BarSpace, Header, ListGroup } from './ui';
+import { Button, Checkbox, Dialog, IconButton, List, Portal, SegmentedButtons, Switch, Text, useTheme } from 'react-native-paper';
+import { BarSpace, Header, ListGroup, hueOf } from './ui';
 import { byKey, MODULES } from './app';
 import { setNotifications } from './notifications';
 import { isDynamicThemeSupported } from '@pchmn/expo-material3-theme';
@@ -131,6 +131,7 @@ export function UpdateDialog({ release, onClose }: { release: Release | null; on
 
 // ─── SettingsScreen ──────────────────────────────────────────────────────────────────────────────────────
 export function SettingsScreen({ onSignOut }: { onSignOut: () => void }) {
+  const theme = useTheme();
   const { settings, update } = useSettings();
   const { tabs } = settings;
   const [release, setRelease] = useState<Release | null>(null);
@@ -169,7 +170,7 @@ export function SettingsScreen({ onSignOut }: { onSignOut: () => void }) {
         </ListGroup>
         <ListGroup title="Alt menü sırası">
           {tabs.filter((k) => byKey[k]).map((k, i) => (
-            <List.Item key={k} title={`${i + 1}. ${byKey[k].title}`} left={(p) => <List.Icon {...p} icon={byKey[k].icon} />}
+            <List.Item key={k} title={`${i + 1}. ${byKey[k].title}`} left={(p) => <List.Icon {...p} icon={byKey[k].icon} color={hueOf(byKey[k].hue, theme).primary} />}
               right={() => (
                 <View style={styles.arrows}>
                   <IconButton icon="arrow-up" disabled={i === 0} onPress={() => move(i, -1)} accessibilityLabel={`${byKey[k].title} yukarı`} />
