@@ -84,33 +84,34 @@ const styles = StyleSheet.create({
 // Every module of the app. The side drawer lists all; the user picks up to MAX_TABS for the bottom bar.
 
 export type Ctx = { session: LoginSession; setUnread: (n: number) => void; onSignOut: () => void; go: (k: string) => void; gno: number | null; unread: number };
-export type Module = { key: string; hue: Hue; title: string; icon: string; iconActive?: string; render: (c: Ctx) => ReactNode };
+// group: drawer section title (MODULES is ordered by group); '' = top, untitled.
+export type Module = { key: string; group: string; hue: Hue; title: string; icon: string; iconActive?: string; render: (c: Ctx) => ReactNode };
 
 export const MODULES: Module[] = [
-  { key: 'home', hue: 'blue', title: 'Ana Sayfa', icon: 'home-outline', iconActive: 'home', render: (c) => <HomeScreen session={c.session} go={c.go} gno={c.gno} unread={c.unread} /> },
-  { key: 'ninova', hue: 'orange', title: 'Ninova', icon: 'book-open-outline', iconActive: 'book-open-variant', render: () => <NinovaScreen /> },
-  { key: 'kepler', hue: 'indigo', title: 'Kepler', icon: 'school-outline', iconActive: 'school', render: () => <GradesScreen /> },
-  { key: 'attendance', hue: 'green', title: 'Devamsızlık', icon: 'account-check-outline', iconActive: 'account-check', render: () => <AttendanceScreen /> },
-  { key: 'finals', hue: 'red', title: 'Final Takvimi', icon: 'calendar-clock-outline', iconActive: 'calendar-clock', render: () => <FinalsScreen /> },
-  { key: 'gpa', hue: 'purple', title: 'GPA Simülatörü', icon: 'calculator-variant-outline', iconActive: 'calculator-variant', render: () => <GpaScreen /> },
-  { key: 'graduation', hue: 'amber', title: 'Mezuniyet', icon: 'certificate-outline', iconActive: 'certificate', render: () => <GraduationScreen /> },
-  { key: 'calendar', hue: 'teal', title: 'Akademik Takvim', icon: 'calendar-month-outline', iconActive: 'calendar-month', render: () => <CalendarScreen /> },
-  { key: 'rooms', hue: 'green', title: 'Boş Sınıflar', icon: 'door-open', render: () => <RoomsScreen /> },
-  { key: 'prereq', hue: 'indigo', title: 'Önşartlar', icon: 'sitemap-outline', iconActive: 'sitemap', render: () => <PrereqScreen /> },
-  { key: 'food', hue: 'amber', title: 'Yemek', icon: 'silverware', iconActive: 'silverware-fork-knife', render: () => <FoodScreen /> },
-  { key: 'notif', hue: 'pink', title: 'Bildirimler', icon: 'bell-outline', iconActive: 'bell', render: (c) => <NotificationsScreen onUnread={c.setUnread} /> },
-  { key: 'kart', hue: 'teal', title: 'Kampüs Kart', icon: 'credit-card-outline', iconActive: 'credit-card', render: () => <KampusKartScreen /> },
-  { key: 'yurt', hue: 'purple', title: 'Yurt', icon: 'bed-outline', iconActive: 'bed', render: () => <YurtScreen /> },
-  { key: 'ring', hue: 'amber', title: 'Ring', icon: 'bus', iconActive: 'bus-side', render: () => <ShuttleScreen /> },
-  { key: 'map', hue: 'green', title: 'Harita', icon: 'map-outline', iconActive: 'map', render: () => <MapScreen /> },
-  { key: 'directory', hue: 'blue', title: 'Rehber', icon: 'account-search-outline', iconActive: 'account-search', render: () => <DirectoryScreen /> },
-  { key: 'pharmacy', hue: 'red', title: 'Eczane', icon: 'medical-bag', render: () => <PharmacyScreen /> },
-  { key: 'radio', hue: 'pink', title: 'Radyo', icon: 'radio', render: () => <RadioScreen /> },
-  { key: 'help', hue: 'blue', title: 'Yardım', icon: 'help-circle-outline', iconActive: 'help-circle', render: () => <HelpScreen /> },
-  { key: 'emergency', hue: 'red', title: 'Acil Durum', icon: 'alarm-light-outline', iconActive: 'alarm-light', render: () => <EmergencyScreen /> },
-  { key: 'links', hue: 'teal', title: 'Bağlantılar', icon: 'link-variant', render: () => <LinksScreen /> },
-  { key: 'profile', hue: 'indigo', title: 'Profil', icon: 'account-circle-outline', iconActive: 'account-circle', render: (c) => <ProfileScreen session={c.session} /> },
-  { key: 'settings', hue: 'blue', title: 'Ayarlar', icon: 'cog-outline', iconActive: 'cog', render: (c) => <SettingsScreen onSignOut={c.onSignOut} /> },
+  { key: 'home', group: '', hue: 'blue', title: 'Ana Sayfa', icon: 'home-outline', iconActive: 'home', render: (c) => <HomeScreen session={c.session} go={c.go} gno={c.gno} unread={c.unread} /> },
+  { key: 'notif', group: '', hue: 'pink', title: 'Bildirimler', icon: 'bell-outline', iconActive: 'bell', render: (c) => <NotificationsScreen onUnread={c.setUnread} /> },
+  { key: 'ninova', group: 'Dersler', hue: 'orange', title: 'Ninova', icon: 'book-open-outline', iconActive: 'book-open-variant', render: () => <NinovaScreen /> },
+  { key: 'kepler', group: 'Dersler', hue: 'indigo', title: 'Kepler', icon: 'school-outline', iconActive: 'school', render: () => <GradesScreen /> },
+  { key: 'attendance', group: 'Dersler', hue: 'green', title: 'Devamsızlık', icon: 'account-check-outline', iconActive: 'account-check', render: () => <AttendanceScreen /> },
+  { key: 'finals', group: 'Dersler', hue: 'red', title: 'Final Takvimi', icon: 'calendar-clock-outline', iconActive: 'calendar-clock', render: () => <FinalsScreen /> },
+  { key: 'calendar', group: 'Dersler', hue: 'teal', title: 'Akademik Takvim', icon: 'calendar-month-outline', iconActive: 'calendar-month', render: () => <CalendarScreen /> },
+  { key: 'gpa', group: 'Planlama', hue: 'purple', title: 'GPA Simülatörü', icon: 'calculator-variant-outline', iconActive: 'calculator-variant', render: () => <GpaScreen /> },
+  { key: 'prereq', group: 'Planlama', hue: 'indigo', title: 'Önşartlar', icon: 'sitemap-outline', iconActive: 'sitemap', render: () => <PrereqScreen /> },
+  { key: 'graduation', group: 'Planlama', hue: 'amber', title: 'Mezuniyet', icon: 'certificate-outline', iconActive: 'certificate', render: () => <GraduationScreen /> },
+  { key: 'food', group: 'Kampüs', hue: 'amber', title: 'Yemek', icon: 'silverware', iconActive: 'silverware-fork-knife', render: () => <FoodScreen /> },
+  { key: 'kart', group: 'Kampüs', hue: 'teal', title: 'Kampüs Kart', icon: 'credit-card-outline', iconActive: 'credit-card', render: () => <KampusKartScreen /> },
+  { key: 'ring', group: 'Kampüs', hue: 'amber', title: 'Ring', icon: 'bus', iconActive: 'bus-side', render: () => <ShuttleScreen /> },
+  { key: 'map', group: 'Kampüs', hue: 'green', title: 'Harita', icon: 'map-outline', iconActive: 'map', render: () => <MapScreen /> },
+  { key: 'rooms', group: 'Kampüs', hue: 'green', title: 'Boş Sınıflar', icon: 'door-open', render: () => <RoomsScreen /> },
+  { key: 'yurt', group: 'Kampüs', hue: 'purple', title: 'Yurt', icon: 'bed-outline', iconActive: 'bed', render: () => <YurtScreen /> },
+  { key: 'directory', group: 'Rehber ve yardım', hue: 'blue', title: 'Rehber', icon: 'account-search-outline', iconActive: 'account-search', render: () => <DirectoryScreen /> },
+  { key: 'links', group: 'Rehber ve yardım', hue: 'teal', title: 'Bağlantılar', icon: 'link-variant', render: () => <LinksScreen /> },
+  { key: 'radio', group: 'Rehber ve yardım', hue: 'pink', title: 'Radyo', icon: 'radio', render: () => <RadioScreen /> },
+  { key: 'pharmacy', group: 'Rehber ve yardım', hue: 'red', title: 'Eczane', icon: 'medical-bag', render: () => <PharmacyScreen /> },
+  { key: 'emergency', group: 'Rehber ve yardım', hue: 'red', title: 'Acil Durum', icon: 'alarm-light-outline', iconActive: 'alarm-light', render: () => <EmergencyScreen /> },
+  { key: 'help', group: 'Rehber ve yardım', hue: 'blue', title: 'Yardım', icon: 'help-circle-outline', iconActive: 'help-circle', render: () => <HelpScreen /> },
+  { key: 'profile', group: 'Hesap', hue: 'indigo', title: 'Profil', icon: 'account-circle-outline', iconActive: 'account-circle', render: (c) => <ProfileScreen session={c.session} /> },
+  { key: 'settings', group: 'Hesap', hue: 'blue', title: 'Ayarlar', icon: 'cog-outline', iconActive: 'cog', render: (c) => <SettingsScreen onSignOut={c.onSignOut} /> },
 ];
 
 export const byKey = Object.fromEntries(MODULES.map((m) => [m.key, m]));
@@ -173,13 +174,15 @@ export function MainTabs({ session, onSignOut }: { session: LoginSession; onSign
             {kitty && <View style={mainTabsStyles.name}><Icon source="cat" size={40} color={theme.colors.primary} /></View>}
             <Text variant="titleMedium" style={mainTabsStyles.name}>{session.FirstName} {session.LastName}</Text>
             <Text variant="bodySmall" style={mainTabsStyles.unit}>{session.ITUNumber}</Text>
-            <Drawer.Section showDivider={false}>
-              {MODULES.map((m) => (
+            {[...new Set(MODULES.map((m) => m.group))].map((g) => (
+            <Drawer.Section key={g} title={g || undefined} showDivider={false}>
+              {MODULES.filter((m) => m.group === g).map((m) => (
                 <Drawer.Item key={m.key} label={m.title} icon={(p) => <Icon source={current === m.key ? m.iconActive ?? m.icon : m.icon} size={p.size} color={hueOf(m.hue, theme).primary} />}
                   active={current === m.key} onPress={() => go(m.key)}
                   right={m.key === 'notif' && unread ? () => <Text>{unread}</Text> : undefined} />
               ))}
             </Drawer.Section>
+            ))}
           </ScrollView>
         )}>
         {/* Bottom-bar switches animate inside BottomNavigation; leaving or entering the bar (drawer modules) re-keys this view. */}
