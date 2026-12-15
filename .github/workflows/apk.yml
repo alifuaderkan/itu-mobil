@@ -78,7 +78,8 @@ jobs:
         # Expo's template caps Gradle at 2 GB heap / 512 MB metaspace; since expo-updates, R8 runs out and crawls
         # (30+ min, no output). Runners have 16 GB. Later keys win in .properties.
         run: |
-          echo 'org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -XX:+HeapDumpOnOutOfMemoryError' >> gradle.properties
+          # The template's gradle.properties has no trailing newline: start with one, or this glues onto its last line.
+          printf '\norg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -XX:+HeapDumpOnOutOfMemoryError\n' >> gradle.properties
           ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
         working-directory: app/android
       - if: steps.rt.outputs.ota != 'true'
