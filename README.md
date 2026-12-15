@@ -110,7 +110,7 @@ app/
 - [AtaTrkgl/itu-sdk](https://github.com/AtaTrkgl/itu-sdk) — girisv3 ve Kepler API notları.
 - **Mustafa Polat** — [İTÜ SuperApp](https://github.com/pltmustafa/ITU-SuperApp). Devamsızlık, final takvimi, mezuniyet / transkript, GPA simülatörü, akademik takvim, boş sınıflar ve önşartlar fikirleri ile ilgili OBS uç noktaları onun uygulamasından öğrenildi (kod kopyalanmadı, kendimiz yazdık).
 - [itu-helper/data](https://github.com/itu-helper/data) — boş sınıflar ve önşartlar için ders programı ve katalog verisi.
-- [Expo](https://expo.dev), [React Native Paper](https://reactnativepaper.com), [Leaflet](https://leafletjs.com) ve [OpenStreetMap](https://www.openstreetmap.org) katkıcıları.
+- [Expo](https://expo.dev), [React Native Paper](https://reactnativepaper.com), [Leaflet](https://leafletjs.com) ve [OpenStreetMap](https://www.openstreetmap.org) katkıcıları. Ring rota çizgisi (`app/src/ringRoute.json`) © OpenStreetMap katkıcıları, [ODbL](https://opendatacommons.org/licenses/odbl/) altında; sadeleştirilmiş türev veridir.
 
 ## Lisans
 

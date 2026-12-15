@@ -22,6 +22,7 @@ Unofficial Material 3 client for İTÜ services. User-facing overview: README.md
 - `npx tsc --noEmit`
 - `node scripts/test-gpa.mjs` — GPA simulator math; `node scripts/test-ituhelper.mjs [--live]` — empty rooms + prerequisite parsing (itu-helper data); `node scripts/test-attendance.mjs` — remaining absence hours from OBS attendance strings.
 - `node scripts/test-html.mjs` — HTML parser fixtures; `node scripts/test-board.mjs` — message board search/sort/unread; `node scripts/test-notify.mjs` — what the background check announces (per-source baselines).
+- `node scripts/test-ring.mjs` — ring map-matching (snap, no backward jump, 40 m raw fallback), glide between fixes, stop ETA (`src/ringMatch.ts`; route data `src/ringRoute.json`, OSM/ODbL).
 - `node scripts/test-food-icons.mjs [--print]` — every dish in `scripts/fixtures/foods.json` must hit a keyword rule in `src/foodIcons.ts`; refresh the fixture when new dishes appear.
 - Live CLIs (need `ITU_USER`/`ITU_PASS`, optional `ITU_PROXY=socks5h://…`): `scripts/check-api.mjs`, `probe.mjs`, `kepler.mjs`, `ninova.mjs` (upload is dry-run unless `--submit`; a re-upload REPLACES the previous submission).
 - Phone testing from a remote box: `scripts/dev-tunnel.sh` (Cloudflare quick tunnel + Metro; prints the `exps://` URL for Expo Go).
