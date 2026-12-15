@@ -236,6 +236,8 @@ assert.strictEqual(r.next.seen.length, 2000); assert.strictEqual(r.next.seen.at(
 console.log('notify diff ok');
 }
 
+strict.equal(logic.gradedCredits([{ kredisiDec: 3, harfNotu: 'AA' }, { kredisiDec: 4, harfNotu: 'FF' }, { kredisiDec: 3, harfNotu: null }, { kredisiDec: 2, harfNotu: 'BL' }]), 7);
+strict.equal(logic.simulate(0, 0, [{ credit: 3, grade: 'AA' }, { credit: 3, grade: 'CC' }]), 3);
 strict.equal(logic.hash32(''), 0x811c9dc5); strict.equal(logic.hash32('a'), 0xe40c292c);
 
 console.log('all logic tests passed');

@@ -176,13 +176,14 @@ export function Meter({ value, tone = 'info', marker }: { value: number; tone?: 
 }
 
 // Big-number summary card in the secondary container color (same look as Kepler's GNO card).
-export function Hero({ icon, title, value, suffix, side, children }: {
-  icon: string; title: string; value: ReactNode; suffix?: string; side?: { label: string; value: ReactNode }; children?: ReactNode;
+export function Hero({ icon, title, value, suffix, side, onPress, hint, children }: {
+  icon: string; title: string; value: ReactNode; suffix?: string; side?: { label: string; value: ReactNode };
+  onPress?: () => void; hint?: string; children?: ReactNode;
 }) {
   const t = useTheme();
   const fg = t.colors.onSecondaryContainer;
   return (
-    <Card mode="contained" style={{ backgroundColor: t.colors.secondaryContainer }}>
+    <Card mode="contained" style={{ backgroundColor: t.colors.secondaryContainer }} onPress={onPress} accessibilityHint={hint}>
       <Card.Content style={toneStyles.hero}>
         <View style={toneStyles.heroHead}><Icon source={icon} size={22} color={fg} /><Text variant="titleMedium" style={{ color: fg }}>{title}</Text></View>
         <View style={toneStyles.heroRow}>

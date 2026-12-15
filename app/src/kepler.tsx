@@ -3,7 +3,7 @@ import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { ActivityIndicator, Banner, Button, Card, Chip, Icon, IconButton, List, Searchbar, Text, TextInput, useTheme } from 'react-native-paper';
 import { BarSpace, Header, Hero, Lazy, LoadScroll, Meter, Pill, type Tone, useLoad, useTone } from './ui';
 import { type AkademikDurum, type CatalogCourse as Course, type Donem, type DonemIciNot, type Final, type HarfNotu, type KayitliSinif, kepler, type MezunDers, saveAndShare, searchCourses, unlocks } from './api';
-import { type Att, attendance, GRADE_POINTS, GRADES, MIN_RATE, type Planned, prereqGroups, simulate, take } from './logic';
+import { type Att, attendance, GRADE_POINTS, GRADES, gradedCredits, MIN_RATE, type Planned, prereqGroups, simulate, take } from './logic';
 
 // ─── GradesScreen ────────────────────────────────────────────────────────────────────────────────────────
 // "Çarşamba 11:30-13:29 / Ayazağa, … Z-19 - Perşembe 11:30-13:29 / …" → [{ time, place }]. Sessions are split by " - "
@@ -377,28 +377,49 @@ const fmt = (x: number) => x.toFixed(2).replace('.', ',');
 
 // Starts from the current GNO/credits (Kepler) and adds planned courses. Edits stay on screen only.
 export function GpaScreen() {
-  const state = useLoad(fetchKepler);
+  // Cumulative credits come from the graduation check list (see gradedCredits); missing → only the term view works.
+  const state = useLoad(async () => {
+    const [k, m] = await Promise.all([fetchKepler(),
+      kepler.programlar().then(([p]) => (p ? kepler.mezuniyet(p.ogrenciProgramId) : null)).catch(() => null)]);
+    return { ...k, total: m ? gradedCredits(m.checkMetMezuniyetList ?? []) : 0 };
+  });
   const t = useTheme();
   const tone = useTone();
   const [rows, setRows] = useState<Row[]>([blank(1)]);
+  const [termPick, setTerm] = useState(false);
   const st = state.data?.st;
-  const gno = st?.genelNotOrtalamasi ?? 0, cr = st?.alinanKredi ?? 0;
-  const next = simulate(gno, cr, rows);
-  const delta = next - gno;
+  const gno = st?.genelNotOrtalamasi ?? 0, dno = st?.donemlikNotOrtalamasi ?? 0, cr = state.data?.total ?? 0;
+  const canAll = cr > 0 || gno === 0; // first-term students have no history, so "all terms" = this term
+  const term = termPick || !canAll;
+  const next = term ? simulate(0, 0, rows) : simulate(gno, cr, rows);
+  const base = term ? dno : gno;
+  const delta = next - base;
   const added = rows.reduce((n, r) => n + (r.credit > 0 && r.grade in GRADE_POINTS ? r.credit : 0), 0);
   const set = (i: number, p: Partial<Row>) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  const on = t.colors.onSecondaryContainer;
 
   return (
     <View style={gpaStyles.flex}>
       <Header title="GPA Simülatörü" />
       <LoadScroll state={state}>
         <View style={gpaStyles.body}>
-          <Hero icon="calculator-variant-outline" title="Tahmini GNO" value={fmt(next)} suffix="/ 4,00"
-            side={{ label: 'Şu an', value: fmt(gno) }}>
-            <Text variant="titleSmall" style={{ color: Math.abs(delta) < 0.005 ? t.colors.onSecondaryContainer : tone(delta > 0 ? 'ok' : 'bad') }}>
+          <Hero icon="calculator-variant-outline" title={term ? 'Tahmini dönem ortalaması' : 'Tahmini GNO · tüm dönemler'}
+            value={fmt(next)} suffix="/ 4,00" side={{ label: term ? 'Geçen dönem' : 'Şu anki GNO', value: fmt(base) }}
+            onPress={canAll ? () => setTerm(!termPick) : undefined}
+            hint={canAll ? (term ? 'Tüm dönemleri kapsayan GNO\'ya geçer' : 'Yalnızca bu dönemin ortalamasına geçer') : undefined}>
+            <Text variant="titleSmall" style={{ color: Math.abs(delta) < 0.005 ? on : tone(delta > 0 ? 'ok' : 'bad') }}>
               {Math.abs(delta) < 0.005 ? 'Değişmiyor' : `${delta > 0 ? '▲ +' : '▼ '}${fmt(delta)}`}
-              <Text variant="bodyMedium" style={{ color: t.colors.onSecondaryContainer, opacity: 0.8 }}>  ·  {cr} + {added} kredi</Text>
+              <Text variant="bodyMedium" style={{ color: on, opacity: 0.8 }}>  ·  {term ? `bu dönem ${added} kredi` : `${cr} + ${added} kredi`}</Text>
             </Text>
+            {/* Say what the number is, and that tapping switches it. */}
+            <View style={gpaStyles.mode}>
+              <Icon source={canAll ? 'swap-horizontal' : 'information-outline'} size={16} color={on} />
+              <Text variant="bodySmall" style={[gpaStyles.flex, { color: on, opacity: 0.85 }]}>
+                {!canAll ? 'Toplam kredin alınamadı; yalnızca eklediğin derslerin ortalaması gösteriliyor.'
+                  : term ? 'Yalnızca eklediğin dersler, geçen dönemle kıyaslanır. Tüm dönemler için dokun.'
+                  : `Geçmiş ${cr} kredinin hepsi dahil. Sadece bu dönemin ortalaması için dokun.`}
+              </Text>
+            </View>
           </Hero>
           {rows.map((r, i) => (
             <Card key={i} mode="elevated">
@@ -435,6 +456,7 @@ const gpaStyles = StyleSheet.create({
   chips: { gap: 6, paddingVertical: 2 },
   add: { alignSelf: 'flex-start' },
   note: { opacity: 0.6, paddingHorizontal: 4 },
+  mode: { flexDirection: 'row', alignItems: 'center', gap: 6 },
 });
 
 // ─── FinalsScreen ────────────────────────────────────────────────────────────────────────────────────────

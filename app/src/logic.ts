@@ -297,6 +297,12 @@ export const GRADES = Object.keys(GRADE_POINTS);
 
 export type Planned = { credit: number; grade: string };
 
+// Credits behind the cumulative GNO: every graded course in the graduation check list (its latest grade, FF/VF too).
+// AkademikDurum.alinanKredi is only that term's credits, so it can't weight the GNO.
+export function gradedCredits(list: { kredisiDec: number; harfNotu: string | null }[]) {
+  return list.reduce((n, c) => n + (c.harfNotu && c.harfNotu in GRADE_POINTS && c.kredisiDec > 0 ? c.kredisiDec : 0), 0);
+}
+
 // New GNO after adding planned courses on top of the current GNO/credits.
 // shortcut: treats every planned course as new credits; a retake (which replaces the old grade) is overcounted —
 // upgrade by letting the user mark a row as a retake of an existing course and subtracting its old points/credits.
