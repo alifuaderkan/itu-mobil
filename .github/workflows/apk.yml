@@ -88,10 +88,9 @@ jobs:
       - name: Check embedded runtime
         if: steps.rt.outputs.ota != 'true'
         run: |
-          got=$(unzip -p itu-material.apk assets/app.manifest | grep -o '"runtimeVersion":"[^"]*"' | cut -d'"' -f4 || true)
-          echo "embedded: ${got:-?} · expected: ${{ steps.rt.outputs.v }}"
-          if [ -n "$got" ] && [ "$got" != "${{ steps.rt.outputs.v }}" ]; then echo "::error::runtime mismatch"; exit 1; fi
-          if [ -z "$got" ]; then echo "::warning::could not read the embedded runtime version"; fi
+          # expo-updates keeps it as the expo_runtime_version string resource
+          if unzip -p itu-material.apk resources.arsc | grep -aq "${{ steps.rt.outputs.v }}"; then echo "embedded runtime OK"
+          else echo "::error::APK doesn't embed runtime ${{ steps.rt.outputs.v }}; OTA updates would never apply"; exit 1; fi
       - uses: softprops/action-gh-release@v2
         if: steps.rt.outputs.ota != 'true'
         with:
