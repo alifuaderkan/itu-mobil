@@ -82,7 +82,7 @@ npm install
 npx expo start          # Expo Go ile telefonda aç (Node >= 22.13)
 npx tsc --noEmit        # tip kontrolü
 node scripts/test-html.mjs && node scripts/test-board.mjs && node scripts/test-notify.mjs && node scripts/test-food-icons.mjs \
-  && node scripts/test-gpa.mjs && node scripts/test-ituhelper.mjs && node scripts/test-attendance.mjs   # ayrıştırıcı, ikon, GPA, boş sınıf ve devamsızlık testleri
+  && node scripts/test-gpa.mjs && node scripts/test-ituhelper.mjs && node scripts/test-attendance.mjs && node scripts/test-upload.mjs && node scripts/test-exam-seat.mjs   # ayrıştırıcı, ikon, GPA, boş sınıf ve devamsızlık testleri
 ```
 
 `main`'e her push'ta [GitHub Actions](.github/workflows/apk.yml) yerel parmak izine bakar: yalnız JS değiştiyse [expo-updates](https://docs.expo.dev/versions/latest/sdk/updates/) güncellemesini imzalayıp Cloudflare Worker'a ([ota/](ota/)) yükler; yerel kod değiştiyse imzalı bir release APK derleyip Releases'e yayınlar. Güncellemeleri imzalayan özel anahtar yalnız CI secret'ında durur; uygulama `app/certs/certificate.pem` ile doğrular.

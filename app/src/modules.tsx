@@ -25,6 +25,7 @@ import GpaScreen from './screens/GpaScreen';
 import CalendarScreen from './screens/CalendarScreen';
 import RoomsScreen from './screens/RoomsScreen';
 import PrereqScreen from './screens/PrereqScreen';
+import ExamSeatScreen from './screens/ExamSeatScreen';
 
 export type Ctx = { session: LoginSession; setUnread: (n: number) => void; onSignOut: () => void; go: (k: string) => void; gno: number | null; unread: number };
 export type Module = { key: string; title: string; icon: string; iconActive?: string; render: (c: Ctx) => ReactNode };
@@ -40,6 +41,7 @@ export const MODULES: Module[] = [
   { key: 'calendar', title: 'Akademik Takvim', icon: 'calendar-month-outline', iconActive: 'calendar-month', render: () => <CalendarScreen /> },
   { key: 'rooms', title: 'Boş Sınıflar', icon: 'door-open', render: () => <RoomsScreen /> },
   { key: 'prereq', title: 'Önşartlar', icon: 'sitemap-outline', iconActive: 'sitemap', render: () => <PrereqScreen /> },
+  { key: 'seat', title: 'Sınav Salonu', icon: 'seat-outline', iconActive: 'seat', render: (c) => <ExamSeatScreen studentNo={c.session.ITUNumber} /> },
   { key: 'food', title: 'Yemek', icon: 'silverware', iconActive: 'silverware-fork-knife', render: () => <FoodScreen /> },
   { key: 'notif', title: 'Bildirimler', icon: 'bell-outline', iconActive: 'bell', render: (c) => <NotificationsScreen onUnread={c.setUnread} /> },
   { key: 'kart', title: 'Kampüs Kart', icon: 'credit-card-outline', iconActive: 'credit-card', render: () => <KampusKartScreen /> },

@@ -21,6 +21,7 @@ Unofficial Material 3 client for İTÜ services. User-facing overview: README.md
 ## Checks
 - `npx tsc --noEmit`
 - `node scripts/test-gpa.mjs` — GPA simulator math; `node scripts/test-ituhelper.mjs [--live]` — empty rooms + prerequisite parsing (itu-helper data); `node scripts/test-attendance.mjs` — remaining absence hours from OBS attendance strings.
+- `node scripts/test-upload.mjs` — multi-file Ninova upload planning (file rows, extensions, 50 MB, %PDF-); `node scripts/test-exam-seat.mjs` — hall-list PDF search on a synthetic PDF.
 - `node scripts/test-html.mjs` — HTML parser fixtures; `node scripts/test-board.mjs` — message board search/sort/unread; `node scripts/test-notify.mjs` — what the background check announces (per-source baselines).
 - `node scripts/test-food-icons.mjs [--print]` — every dish in `scripts/fixtures/foods.json` must hit a keyword rule in `src/foodIcons.ts`; refresh the fixture when new dishes appear.
 - Live CLIs (need `ITU_USER`/`ITU_PASS`, optional `ITU_PROXY=socks5h://…`): `scripts/check-api.mjs`, `probe.mjs`, `kepler.mjs`, `ninova.mjs` (upload is dry-run unless `--submit`; a re-upload REPLACES the previous submission).
