@@ -1,5 +1,5 @@
 import { ActivityIndicator, BottomNavigation, Button, Drawer, HelperText, Icon, MD3DarkTheme, MD3LightTheme, PaperProvider, Snackbar, Text, TextInput, useTheme } from 'react-native-paper';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, useColorScheme, View } from 'react-native';
 import { ituLive, type LoginSession, pruneCache, restore, signIn, signOut } from './api';
 import { HomeScreen, KampusKartScreen, ProfileScreen } from './home';
@@ -12,8 +12,8 @@ import { checkUpdate, cleanupApks, type Release, SettingsProvider, SettingsScree
 import Animated from 'react-native-reanimated';
 import { Drawer as DrawerLayout } from 'react-native-drawer-layout';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BarInset, DrawerCtx, EMPHASIZED_RN, type Hue, hueOf, ModuleIcon, screenEnter } from './ui';
-import { prefetch } from './logic';
+import { BarInset, DrawerCtx, EMPHASIZED_RN, type Hue, hueOf, Kitty, ModuleIcon, screenEnter } from './ui';
+import { hash32, prefetch } from './logic';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { createMaterial3Theme, type Material3Scheme, useMaterial3Theme } from '@pchmn/expo-material3-theme';
 import { StatusBar } from 'expo-status-bar';
@@ -31,6 +31,10 @@ export const lightTheme = {
   ...MD3LightTheme,
   colors: { ...MD3LightTheme.colors, ...withWarm(itu.light, warm.light), primary: ITU },
 };
+
+// Alternate skin palette (warm ginger), see Kitty.
+const ginger = createMaterial3Theme('#E8833A');
+const SKIN = 0xfa5a3324;
 
 export const darkTheme = {
   ...MD3DarkTheme,
@@ -119,6 +123,7 @@ const BAR_GAP = 12;
 export function MainTabs({ session, onSignOut }: { session: LoginSession; onSignOut: () => void }) {
   const { settings } = useSettings();
   const theme = useTheme();
+  const kitty = useContext(Kitty);
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState(settings.tabs[0] ?? 'home');
@@ -141,9 +146,9 @@ export function MainTabs({ session, onSignOut }: { session: LoginSession; onSign
 
   const tabs = settings.tabs.filter((k) => byKey[k]);
   const routes = useMemo(() => tabs.map((k) => ({
-    key: k, title: byKey[k].title, focusedIcon: byKey[k].iconActive ?? byKey[k].icon, unfocusedIcon: byKey[k].icon,
+    key: k, title: byKey[k].title, focusedIcon: kitty && k === 'home' ? 'cat' : byKey[k].iconActive ?? byKey[k].icon, unfocusedIcon: kitty && k === 'home' ? 'paw' : byKey[k].icon,
     badge: k === 'notif' && unread > 0,
-  })), [tabs.join(), unread]);
+  })), [tabs.join(), unread, kitty]);
   const tabIndex = tabs.indexOf(current);
   const [lastTab, setLastTab] = useState(tabs[0]);
   const back = useRef(false); // direction of the next screen change, for the AOSP open/close shift
@@ -165,6 +170,7 @@ export function MainTabs({ session, onSignOut }: { session: LoginSession; onSign
         drawerStyle={{ backgroundColor: theme.colors.surface, width: 300 }}
         renderDrawerContent={() => (
           <ScrollView contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom }}>
+            {kitty && <View style={mainTabsStyles.name}><Icon source="cat" size={40} color={theme.colors.primary} /></View>}
             <Text variant="titleMedium" style={mainTabsStyles.name}>{session.FirstName} {session.LastName}</Text>
             <Text variant="bodySmall" style={mainTabsStyles.unit}>{session.ITUNumber}</Text>
             <Drawer.Section showDivider={false}>
@@ -219,10 +225,13 @@ export function App() {
       <SettingsProvider>{(settings) => {
         const dark = settings.theme === 'system' ? system === 'dark' : settings.theme === 'dark';
         // Dynamic color on → device/Material You palette; off → fixed ITU theme. Keep Paper's extra keys (elevation…).
-        const theme = settings.dynamicColor
+        const kitty = !!session && hash32((session.UserName ?? '').toLowerCase().split('@')[0]) === SKIN;
+        const theme = kitty ? (dark ? { ...MD3DarkTheme, colors: { ...MD3DarkTheme.colors, ...ginger.dark } } : { ...MD3LightTheme, colors: { ...MD3LightTheme.colors, ...ginger.light } })
+          : settings.dynamicColor
           ? (dark ? { ...MD3DarkTheme, colors: { ...MD3DarkTheme.colors, ...m3.dark } } : { ...MD3LightTheme, colors: { ...MD3LightTheme.colors, ...m3.light } })
           : (dark ? darkTheme : lightTheme);
         return (
+      <Kitty.Provider value={kitty}>
       <PaperProvider theme={{ ...theme, roundness: 6 }}>
         <StatusBar style={dark ? 'light' : 'dark'} />
         {session === undefined ? (
@@ -234,6 +243,7 @@ export function App() {
           </Animated.View>
         )}
       </PaperProvider>
+      </Kitty.Provider>
         );
       }}</SettingsProvider>
     </SafeAreaProvider>

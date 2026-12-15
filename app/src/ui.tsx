@@ -70,6 +70,9 @@ function palette(source: string) {
   return p;
 }
 export const hueOf = (h: Hue, t: { dark: boolean; colors: { primary: string } }) => palette(t.colors.primary)[h][t.dark ? 'dark' : 'light'];
+// Alternate playful skin (cat), switched on per account in App.
+export const Kitty = createContext(false);
+
 export function useHue(h: Hue) { return hueOf(h, useTheme()); }
 // Height the floating bottom bar covers; scroll views end with <BarSpace /> so their last rows clear it. 0 off the bar.
 export const BarInset = createContext(0);
@@ -81,16 +84,19 @@ export function Header({ title, subtitle, children }: { title: string; subtitle?
   const mod = useContext(ModuleIcon);
   const t = useTheme(), c = t.colors;
   const h = mod && hueOf(mod.hue, t);
+  const kitty = useContext(Kitty);
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.head, { paddingTop: insets.top + 8, backgroundColor: c.background }]}>
-      {mod && h && <View style={[styles.badge, { backgroundColor: h.primaryContainer }]}><List.Icon icon={mod.icon} color={h.onPrimaryContainer} /></View>}
+      {kitty && <View style={styles.mark} pointerEvents="none"><Icon source="paw" size={96} color={c.primary} /></View>}
+      {mod && h && <View style={[styles.badge, { backgroundColor: h.primaryContainer }]}><List.Icon icon={mod.icon} color={h.onPrimaryContainer} />
+        {kitty && <View style={[styles.ear, { backgroundColor: c.background }]}><Icon source="cat" size={16} color={h.primary} /></View>}</View>}
       <View style={styles.titles}>
         <Text style={[styles.title, { color: c.onBackground }]} numberOfLines={1} accessibilityRole="header">{title}</Text>
         {!!subtitle && <Text variant="labelLarge" numberOfLines={1} style={{ color: c.onSurfaceVariant }}>{subtitle}</Text>}
       </View>
       {children}
-      <IconButton icon="menu" mode="contained-tonal" onPress={openDrawer} accessibilityLabel="Menü" style={styles.menu} />
+      <IconButton icon={kitty ? 'cat' : 'menu'} mode="contained-tonal" onPress={openDrawer} accessibilityLabel="Menü" style={styles.menu} />
     </View>
   );
 }
@@ -100,10 +106,11 @@ export function Header({ title, subtitle, children }: { title: string; subtitle?
 const slide = LinearTransition.duration(300).easing(EMPHASIZED);
 export function ListGroup({ title, children }: { title?: string; children: ReactNode }) {
   const { colors: c } = useTheme();
+  const kitty = useContext(Kitty);
   const rows = Children.toArray(children).filter(isValidElement);
   return (
     <View style={styles.group}>
-      {!!title && <Text variant="labelLarge" style={[styles.groupTitle, { color: c.primary }]}>{title}</Text>}
+      {!!title && <Text variant="labelLarge" style={[styles.groupTitle, { color: c.primary }]}>{kitty ? '🐾 ' : ''}{title}</Text>}
       {rows.map((r, i) => (
         <Animated.View key={r.key} layout={slide} style={[styles.row, { backgroundColor: c.elevation.level1 },
           i === 0 && styles.first, i === rows.length - 1 && styles.last]}>{r}</Animated.View>
@@ -119,6 +126,8 @@ const styles = StyleSheet.create({
   titles: { flex: 1 },
   title: { fontSize: 26, lineHeight: 32, fontWeight: '800', letterSpacing: -0.3 },
   menu: { margin: 0, borderRadius: 16 },
+  mark: { position: 'absolute', right: 56, bottom: -18, opacity: 0.07, transform: [{ rotate: '-20deg' }] },
+  ear: { position: 'absolute', right: -6, bottom: -6, borderRadius: 12, padding: 3 },
   group: { marginHorizontal: 16, marginTop: 8, marginBottom: 12, gap: 2 },
   groupTitle: { paddingHorizontal: 8, paddingBottom: 6 },
   row: { borderRadius: SMALL, overflow: 'hidden' },

@@ -7,6 +7,13 @@ export const parseDate = (v: string) => new Date(Number(/\d+/.exec(v ?? '')?.[0]
 export const fmtDate = (v: string) =>
   parseDate(v).toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 
+// FNV-1a 32-bit: match a value without keeping it in the source.
+export function hash32(s: string) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
+  return h;
+}
+
 // Ninova text uses "\n\r\n" paragraph breaks.
 export const cleanText = (s: string) => (s ?? '').replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim();
 

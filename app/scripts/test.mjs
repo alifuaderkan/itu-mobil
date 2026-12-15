@@ -236,4 +236,6 @@ assert.strictEqual(r.next.seen.length, 2000); assert.strictEqual(r.next.seen.at(
 console.log('notify diff ok');
 }
 
+strict.equal(logic.hash32(''), 0x811c9dc5); strict.equal(logic.hash32('a'), 0xe40c292c);
+
 console.log('all logic tests passed');

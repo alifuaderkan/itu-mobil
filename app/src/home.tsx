@@ -4,7 +4,7 @@ import { Avatar, Banner, Button, Card, Dialog, HelperText, Icon, IconButton, Lis
 import type { WebViewProps } from 'react-native-webview';
 import { ituLive, kartHome, KK, type LoginSession, NO_COOKIE_MODAL, type Odev, topUpRequest } from './api';
 import { fmtDate, foodIcon, type Kart, parseDate, parseTL } from './logic';
-import { BarSpace, DrawerCtx, Header, ListGroup, LoadScroll, useHue, useLoad, WebModal } from './ui';
+import { BarSpace, DrawerCtx, Header, Kitty, ListGroup, LoadScroll, useHue, useLoad, WebModal } from './ui';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // ─── KartCard ────────────────────────────────────────────────────────────────────────────────────────────
@@ -156,6 +156,7 @@ export function HomeScreen({ session, go, gno, unread }: Props) {
   const today = new Date().toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' }).toLocaleUpperCase('tr');
   const c = t.colors;
   // Each tile in its module's hue (see MODULES), so the home screen isn't one tonal family.
+  const kitty = useContext(Kitty);
   const nv = useHue('orange'), kp = useHue('indigo'), nt = useHue('pink'), fd = useHue('amber');
 
   return (
@@ -164,9 +165,9 @@ export function HomeScreen({ session, go, gno, unread }: Props) {
         <View style={homeStyles.head}>
           <View style={homeStyles.flex}>
             <Text variant="labelLarge" style={{ color: c.primary, letterSpacing: 0.6 }}>{today}</Text>
-            <Text style={[homeStyles.hello, { color: c.onBackground }]} numberOfLines={2}>Merhaba, {session.FirstName}</Text>
+            <Text style={[homeStyles.hello, { color: c.onBackground }]} numberOfLines={2}>{kitty ? 'Miyav' : 'Merhaba'}, {session.FirstName}{kitty ? ' 🐱' : ''}</Text>
           </View>
-          <IconButton icon="menu" mode="contained-tonal" size={26} style={homeStyles.menu} onPress={openDrawer} accessibilityLabel="Menü" />
+          <IconButton icon={kitty ? 'cat' : 'menu'} mode="contained-tonal" size={26} style={homeStyles.menu} onPress={openDrawer} accessibilityLabel="Menü" />
         </View>
 
         {error && <Banner visible actions={[{ label: 'Tekrar dene', onPress: load }]}>{error}</Banner>}
@@ -219,7 +220,7 @@ function Tile({ bg, fg, label, style, onPress, children }: { bg: string; fg: str
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label}
       android_ripple={{ foreground: true }} style={[homeStyles.tile, { backgroundColor: bg }, style]}>
-      <View style={homeStyles.tileHead}><Text variant="labelLarge" style={{ color: fg }}>{label}</Text><Icon source="arrow-top-right" size={16} color={fg} /></View>
+      <View style={homeStyles.tileHead}><Text variant="labelLarge" style={{ color: fg }}>{label}</Text><Icon source={useContext(Kitty) ? 'paw' : 'arrow-top-right'} size={16} color={fg} /></View>
       {children}
     </Pressable>
   );
