@@ -6,7 +6,8 @@ import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { ituLive, type ApiResult } from './client';
 import { formBody, hiddenFields, page, webLogin } from './web';
-import { parseBoard, parseCourses, parseFiles, parseThread, trDate, type NinovaFile, type Thread } from './html';
+import { parseBoard, parseCourses, parseFiles, parseThread, parseUploadRows, trDate, type NinovaFile, type Thread } from './html';
+import { extOf, pdfHeadError, planUpload, type PickedFile } from '../uploadCheck';
 export type { Course, NinovaFile, Post, Thread } from './html';
 
 const BASE = 'https://ninova.itu.edu.tr';
@@ -56,16 +57,23 @@ export async function downloadSubmitted(o: Odev) {
 }
 
 // 3. Upload a submission (web only; the official app can't). REPLACES the previous submission.
-export async function uploadSubmission(o: Odev, file: { uri: string; name: string; mimeType?: string; size?: number }) {
-  if ((file.size ?? 0) > 50 * 1024 * 1024) throw new Error('Dosya 50 MB sınırını aşıyor');
+// Several files go on the form's file rows in order (one $fuUpload input per row); a single file behaves as before.
+export async function uploadSubmission(o: Odev, input: PickedFile | PickedFile[]) {
+  const files = Array.isArray(input) ? input : [input];
   await ensureWebSession();
   const url = `${BASE}${odevPath(o)}/OdevGonder`;
   const html = await (await page(url)).res.text();
-  const field = /name="([^"]*\$fuUpload)"/.exec(html)?.[1];
-  if (!field) throw new Error('Bu ödeve yükleme kapalı');
+  const plan = planUpload(parseUploadRows(html), files);
+  for (const { file } of plan) { // PDF signature check before anything is sent
+    if (extOf(file.name) !== 'pdf') continue;
+    const err = pdfHeadError(file.name, (await new File(file.uri).bytes()).subarray(0, 5));
+    if (err) throw new Error(err);
+  }
   const fd = new FormData();
   for (const [k, v] of Object.entries({ ...hiddenFields(html), __EVENTTARGET: 'ctl00$ContentPlaceHolder1$lbEkle', __EVENTARGUMENT: '' })) fd.append(k, v);
-  fd.append(field, { uri: file.uri, name: file.name, type: file.mimeType ?? 'application/octet-stream' } as any); // RN file part
+  for (const { row, file } of plan) {
+    fd.append(row.field, { uri: file.uri, name: file.name, type: file.mimeType ?? 'application/octet-stream' } as any); // RN file part
+  }
   const r = await page(url, { method: 'POST', body: fd });
   if (!/uyari-yesil/.test(await r.res.text())) throw new Error('Ninova yüklemeyi onaylamadı (dosya türünü kontrol et)');
 }

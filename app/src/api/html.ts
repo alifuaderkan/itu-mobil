@@ -167,3 +167,18 @@ export function parseThread(html: string): Post[] {
     return [{ author, date, text: textOf(b, true) }];
   });
 }
+
+// Ninova OdevGonder: one file input per accepted file type (gvOdevDosyaTipleri rows). A row's text lists its allowed
+// extensions as "*.pdf". Returns the rows in page order; empty when the form is closed.
+export type UploadRow = { field: string; label: string; exts: string[] };
+export function parseUploadRows(html: string): UploadRow[] {
+  const rows: UploadRow[] = [];
+  for (const [, body] of html.matchAll(/<tr[^>]*>((?:(?!<\/tr>)[\s\S])*?type="file"(?:(?!<\/tr>)[\s\S])*?)<\/tr>/gi)) {
+    const field = /<input[^>]*type="file"[^>]*name="([^"]+)"|<input[^>]*name="([^"]+)"[^>]*type="file"/i.exec(body);
+    if (!field) continue;
+    const text = cellText(body);
+    rows.push({ field: field[1] ?? field[2], label: text.replace(/\s*\*\..*/, '').trim(),
+      exts: [...text.matchAll(/\*\.(\w+)/g)].map((m) => m[1].toLowerCase()) });
+  }
+  return rows;
+}

@@ -11,13 +11,15 @@ export type Run = (label: string, fn: () => Promise<void>, busy?: string, done?:
 export default function OdevItem({ o, run }: { o: Odev; run: Run }) {
   const past = parseDate(o.OdevTeslimBitis) < new Date();
   const upload = async () => {
-    const pick = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true });
+    // Ninova has one file row per accepted type; the picked files fill them in order.
+    const pick = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: true });
     if (pick.canceled) return;
-    const f = pick.assets[0];
+    const files = pick.assets;
+    const names = files.map((f, i) => `${i + 1}. ${f.name}`).join('\n');
     // Ninova keeps one submission per slot: a new upload replaces the old one, so confirm first.
-    Alert.alert('Ödevi yükle', `${f.name}\n\n${o.DersKodu} · ${o.OdevBaslik}\nÖnceki yüklemenin yerine geçer.`, [
+    Alert.alert('Ödevi yükle', `${names}\n\n${o.DersKodu} · ${o.OdevBaslik}\nÖnceki yüklemenin yerine geçer.`, [
       { text: 'Vazgeç', style: 'cancel' },
-      { text: 'Yükle', onPress: () => run(f.name, () => uploadSubmission(o, f), 'yükleniyor…', 'Yüklendi ✓') },
+      { text: 'Yükle', onPress: () => run(files.length > 1 ? `${files.length} dosya` : files[0].name, () => uploadSubmission(o, files), 'yükleniyor…', 'Yüklendi ✓') },
     ]);
   };
   return (
@@ -30,7 +32,7 @@ export default function OdevItem({ o, run }: { o: Odev; run: Run }) {
         <List.Item key={d.Path} title={d.DosyaAdi} left={(p) => <List.Icon {...p} icon="file-download-outline" />}
           onPress={() => run(d.DosyaAdi, () => openResourceFile(o, d))} />
       ))}
-      {!past && <List.Item title="Ödev yükle" description="Dosya seç ve Ninova'ya gönder" left={(p) => <List.Icon {...p} icon="file-upload-outline" />}
+      {!past && <List.Item title="Ödev yükle" description="Bir ya da birkaç dosya seç, Ninova'ya gönder" left={(p) => <List.Icon {...p} icon="file-upload-outline" />}
         onPress={upload} />}
       <List.Item title="Yüklediğim dosyalar" description="Ninova'ya gönderdiklerin (zip)" left={(p) => <List.Icon {...p} icon="folder-zip-outline" />}
         onPress={() => run('Yüklediğim dosyalar', () => downloadSubmitted(o))} />
