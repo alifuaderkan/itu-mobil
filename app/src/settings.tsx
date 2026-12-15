@@ -1,3 +1,4 @@
+import * as Updates from 'expo-updates';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 import * as Application from 'expo-application';
@@ -48,6 +49,8 @@ export const APP_ID = 'dev.itumaterial.app';
 export type Release = { build: number; notes: string; apk: string; page: string; size: number };
 
 export const currentBuild = () => Number(Application.nativeBuildVersion) || 0;
+// The running OTA, if any: short id + publish date, so "did the update arrive?" has an answer.
+const otaLabel = () => (Updates.isEmbeddedLaunch || !Updates.updateId ? '' : ` · güncelleme ${Updates.updateId.slice(0, 8)}${Updates.createdAt ? ` (${Updates.createdAt.toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })})` : ''}`);
 // Expo Go / dev builds report the host app's version; only the real APK can update itself.
 export const canUpdate = () => Application.applicationId === APP_ID;
 
@@ -190,7 +193,7 @@ export function SettingsScreen({ onSignOut }: { onSignOut: () => void }) {
         </ListGroup>
         <Button style={styles.pad} onPress={() => update({ tabs: DEFAULTS.tabs })}>Varsayılana dön</Button>
         <ListGroup title="Uygulama">
-          <List.Item key="upd" title="Güncellemeleri denetle" description={canUpdate() ? `Sürüm: build ${currentBuild()}${upd ? ` · ${upd}` : ''}` : 'Expo Go içinde güncelleme yok'}
+          <List.Item key="upd" title="Güncellemeleri denetle" description={canUpdate() ? `Sürüm: build ${currentBuild()}${otaLabel()}${upd ? ` · ${upd}` : ''}` : 'Expo Go içinde güncelleme yok'}
             left={(p) => <List.Icon {...p} icon="update" />} onPress={canUpdate() ? check : undefined} />
         </ListGroup>
         <UpdateDialog release={release} onClose={() => setRelease(null)} />

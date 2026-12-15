@@ -260,8 +260,18 @@ export const UA = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, li
 export const formBody = (f: Record<string, string>) =>
   Object.entries(f).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
 
+// RN's fetch never times out: a request on a connection that died while the app was in the background hangs forever
+// (endless "bağlanılıyor…" until pull-to-refresh opens a new one). Body-less requests get 15 s for the headers and one
+// retry; uploads (with a body) don't, a big file on mobile data can take longer and a POST must not be sent twice.
 export async function page(url: string, init: RequestInit = {}) {
-  const res = await fetch(url, { ...init, headers: { 'User-Agent': UA, ...(init.headers as object) } });
+  const go = async () => {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000);
+    try { return await fetch(url, { ...init, signal: ctl.signal, headers: { 'User-Agent': UA, ...(init.headers as object) } }); }
+    finally { clearTimeout(t); }
+  };
+  const once = () => (init.body ? fetch(url, { ...init, headers: { 'User-Agent': UA, ...(init.headers as object) } }) : go());
+  const res = await once().catch((e) => { if (init.body) throw e; return go(); })
+    .catch(() => { throw new Error('Bağlantı zaman aşımına uğradı, tekrar dene'); });
   return { res, url: res.url };
 }
 
@@ -370,20 +380,33 @@ export async function uploadDekont(key: string, file: { uri: string; name: strin
 // Endpoints/fields from itu-sdk docs/kepler-api.md.
 
 const OBS = 'https://obs.itu.edu.tr';
-let jwt = '';
-export const resetKepler = () => { jwt = ''; };
+let jwt: Promise<string> | null = null; // one shared login: the screens' parallel calls must not race two SSO walks
+export const resetKepler = () => { jwt = null; };
 
 async function fetchJwt() {
   const body = (await (await page(`${OBS}/ogrenci/auth/jwt`)).res.text()).trim().replace(/^"|"$/g, '');
   return body.split('.').length === 3 ? body : '';
 }
 
+// Cookies → JWT; else girisv3 login; else the web session is stuck (seen after OTA restarts: no error, OBS just never
+// connects, fixed by sign out + in), so do that ourselves: drop the cookies and log in clean. `fresh` skips straight to it.
+async function obsLogin(fresh: boolean) {
+  let t = fresh ? '' : await fetchJwt();
+  if (!t && !fresh) { await webLogin(`${OBS}/ogrenci/`, 'obs.itu.edu.tr'); t = await fetchJwt(); }
+  if (!t) { await clearCookies(); await webLogin(`${OBS}/ogrenci/`, 'obs.itu.edu.tr'); t = await fetchJwt(); }
+  if (!t) throw new Error('OBS oturumu açılamadı');
+  return t;
+}
+const getJwt = (fresh = false) => {
+  if (!jwt || fresh) jwt = obsLogin(fresh).catch((e) => { jwt = null; throw e; });
+  return jwt;
+};
+
 async function api<T>(path: string, retry = true): Promise<T> {
-  if (!jwt) jwt = await fetchJwt();
-  if (!jwt) { await webLogin(`${OBS}/ogrenci/`, 'obs.itu.edu.tr'); jwt = await fetchJwt(); }
-  if (!jwt) throw new Error('OBS oturumu açılamadı');
-  const { res } = await page(`${OBS}/api/ogrenci/${path}`, { headers: { Authorization: `Bearer ${jwt}` } });
-  if (res.status === 401 && retry) { jwt = ''; return api(path, false); } // token expired
+  const p = getJwt(), t = await p;
+  const { res } = await page(`${OBS}/api/ogrenci/${path}`, { headers: { Authorization: `Bearer ${t}` } });
+  // Rejected token: the cookie session would hand the same one back, so log in clean (once, shared by parallel calls).
+  if (res.status === 401 && retry) { if (jwt === p) getJwt(true); return api(path, false); }
   if (!res.ok) throw new Error(`OBS hatası (${res.status})`);
   return res.json();
 }

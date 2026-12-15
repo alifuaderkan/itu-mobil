@@ -32,5 +32,6 @@ out(`${dir}/android-icon-foreground.png`, 1024, bee(), 512);
 out(`${dir}/android-icon-background.png`, 1024, bg(1024), 512);
 out(`${dir}/android-icon-monochrome.png`, 1024, bee(true), 432);
 out(`${dir}/icon.png`, 1024, bg(1024) + scaled(1.3, bee()));
-out(`${dir}/splash-icon.png`, 1024, scaled(1.5, bee()));
+// Splash: the bee's drawn centre is (636,482), not (512,512); centre it and keep it inside Android 12's circle mask (r ≈ 1/3).
+out(`${dir}/splash-icon.png`, 1024, `<g transform="translate(512 512) scale(0.8) translate(-636 -482)">${bee()}</g>`);
 out(`${dir}/favicon.png`, 1024, bg(1024) + scaled(1.5, bee()), 48);

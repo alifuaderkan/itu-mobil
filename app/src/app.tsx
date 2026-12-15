@@ -1,4 +1,4 @@
-import { ActivityIndicator, BottomNavigation, Button, Drawer, HelperText, MD3DarkTheme, MD3LightTheme, PaperProvider, Text, TextInput, useTheme } from 'react-native-paper';
+import { ActivityIndicator, BottomNavigation, Button, Drawer, HelperText, MD3DarkTheme, MD3LightTheme, PaperProvider, Snackbar, Text, TextInput, useTheme } from 'react-native-paper';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, useColorScheme, View } from 'react-native';
 import { ituLive, type LoginSession, pruneCache, restore, signIn, signOut } from './api';
@@ -7,6 +7,7 @@ import { NinovaScreen } from './ninova';
 import { AttendanceScreen, fetchKepler, FinalsScreen, GpaScreen, GradesScreen, GraduationScreen, PrereqScreen } from './kepler';
 import { CalendarScreen, DirectoryScreen, EmergencyScreen, FoodScreen, HelpScreen, LinksScreen, MapScreen, PharmacyScreen, RadioScreen, RoomsScreen, ShuttleScreen, YurtScreen } from './campus';
 import { NotificationsScreen, setNotifications } from './notifications';
+import * as Updates from 'expo-updates';
 import { checkUpdate, cleanupApks, type Release, SettingsProvider, SettingsScreen, UpdateDialog, useSettings } from './settings';
 import Animated from 'react-native-reanimated';
 import { Drawer as DrawerLayout } from 'react-native-drawer-layout';
@@ -130,6 +131,9 @@ export function MainTabs({ session, onSignOut }: { session: LoginSession; onSign
   useEffect(() => { setNotifications(settings.notify).catch(() => {}); }, []);
   const [update, setUpdate] = useState<Release | null>(null);
   useEffect(() => { cleanupApks(); checkUpdate().then(setUpdate, () => {}); }, []);
+  // An OTA downloaded in the background otherwise only applies on the next cold start; offer it now.
+  const { isUpdatePending } = Updates.useUpdates();
+  const [otaLater, setOtaLater] = useState(false);
 
   const tabs = settings.tabs.filter((k) => byKey[k]);
   const routes = useMemo(() => tabs.map((k) => ({
@@ -186,6 +190,9 @@ export function MainTabs({ session, onSignOut }: { session: LoginSession; onSign
         </Animated.View>
       </DrawerLayout>
       <UpdateDialog release={update} onClose={() => setUpdate(null)} />
+      <Snackbar visible={isUpdatePending && !otaLater} onDismiss={() => setOtaLater(true)} duration={Number.MAX_SAFE_INTEGER}
+        wrapperStyle={{ bottom: BAR_H + BAR_GAP + insets.bottom }}
+        action={{ label: 'Yeniden başlat', onPress: () => { Updates.reloadAsync().catch(() => {}); } }}>Yeni sürüm hazır</Snackbar>
     </DrawerCtx.Provider>
   );
 }

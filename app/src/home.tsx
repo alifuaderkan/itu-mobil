@@ -119,6 +119,15 @@ const left = (d: Date) => {
   return { big: `${Math.round(ms / DAY)}`, unit: 'gün' };
 };
 
+// GetFoodMenus is always lunch; take today's menu by meal like the Yemekhane screen (dinner from 14:00).
+async function todayMenu(): Promise<Food> {
+  const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const m = await ituLive.getDailyMenu(day, d.getHours() >= 14 ? 1 : 0);
+  if (m.FoodList?.length) return { Baslik: m.Baslik, Tarih: m.Tarih, Yemek: m.FoodList.map((x) => x.FoodName) };
+  const f = await ituLive.getFoodMenus(); // no menu by date (weekend/holiday): whatever the old endpoint has
+  return { Baslik: f.Baslik, Tarih: f.Tarih, Yemek: f.Yemek ?? [] };
+}
+
 // Bento home: big tonal tiles (Material 3 Expressive shapes) that open their module on tap.
 export function HomeScreen({ session, go, gno, unread }: Props) {
   const t = useTheme();
@@ -132,8 +141,8 @@ export function HomeScreen({ session, go, gno, unread }: Props) {
   const load = useCallback(async () => {
     setLoading(true); setError(null);
     // Independent calls: one failing section shouldn't blank the others.
-    const [f, o] = await Promise.allSettled([ituLive.getFoodMenus(), ituLive.getUpcomingAssignments()]);
-    if (f.status === 'fulfilled') setFood({ Baslik: f.value.Baslik, Tarih: f.value.Tarih, Yemek: f.value.Yemek ?? [] });
+    const [f, o] = await Promise.allSettled([todayMenu(), ituLive.getUpcomingAssignments()]);
+    if (f.status === 'fulfilled') setFood(f.value);
     if (o.status === 'fulfilled') setOdevler(o.value.OdevList ?? []);
     if ([f, o].every((r) => r.status === 'rejected')) setError('Bağlantı hatası');
     setLoading(false);
