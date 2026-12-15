@@ -11,8 +11,9 @@ import { screenEnter } from './Motion';
 // keyboard, which left the bank's card form cut off with a blank area below (12-14).
 // Downloads are disabled natively (patches/react-native-webview+*.patch): Kampüs Kart's hidden privacy-PDF iframe
 // otherwise lands in Downloads on every page load.
-export default function WebModal({ title, source, onClose, onNavigate }: {
+export default function WebModal({ title, source, onClose, onNavigate, inject }: {
   title: string; source: WebViewProps['source'] | null; onClose: () => void; onNavigate?: (url: string) => boolean | void;
+  inject?: string; // JS run on every page before its content loads
 }) {
   const theme = useTheme();
   const [progress, setProgress] = useState(0);
@@ -33,6 +34,7 @@ export default function WebModal({ title, source, onClose, onNavigate }: {
         </Appbar.Header>
         {progress < 1 && <ProgressBar progress={progress} />}
         <WebView source={source} userAgent={UA} sharedCookiesEnabled thirdPartyCookiesEnabled startInLoadingState
+          injectedJavaScriptBeforeContentLoaded={inject} injectedJavaScriptBeforeContentLoadedForMainFrameOnly
           style={{ flex: 1 }} onLoadProgress={(e) => setProgress(e.nativeEvent.progress)}
           onNavigationStateChange={(s) => { if (onNavigate?.(s.url)) onClose(); }} />
       </KeyboardAvoidingView>

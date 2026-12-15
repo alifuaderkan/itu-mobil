@@ -5,6 +5,18 @@ import { formBody, page, webLogin } from './web';
 
 export const KK = 'https://kampuskart.itu.edu.tr';
 
+// Kampüs Kart pages open a red "Çerez Politikası" modal until the ASP.NET consent cookie is set (the notice itself says
+// continuing counts as consent). On its pages only: set that cookie (same string the site's OK button writes) and hide
+// the modal on the page that is already rendered. Bank pages are untouched.
+export const NO_COOKIE_MODAL = `(function () {
+  if (location.hostname !== 'kampuskart.itu.edu.tr') return;
+  document.cookie = '.AspNet.Consent=yes; max-age=31536000; path=/; secure; samesite=none';
+  var s = document.createElement('style');
+  s.textContent = '#DialogEdit:has(#cookieConsent), body:has(#cookieConsent) .modal-backdrop { display: none !important; }' +
+    ' body:has(#cookieConsent) { overflow: auto !important; }';
+  (document.head || document.documentElement).appendChild(s);
+})(); true;`;
+
 export async function kartHome() {
   let p = await page(`${KK}/`);
   if (/\/User\/Log/i.test(p.url)) {

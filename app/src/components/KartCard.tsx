@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import { Button, Card, Dialog, HelperText, List, Portal, Text, TextInput, useTheme } from 'react-native-paper';
 import type { WebViewProps } from 'react-native-webview';
-import { kartHome, KK, topUpRequest } from '../api/kampuskart';
+import { kartHome, KK, NO_COOKIE_MODAL, topUpRequest } from '../api/kampuskart';
 import { parseTL, type Kart } from '../api/html';
 import WebModal from './WebModal';
 
@@ -31,6 +31,10 @@ export default function KartCard() {
     catch (e: any) { setError(e?.message ?? 'Ödeme başlatılamadı'); }
     setBusy(false);
   };
+  // Money leaves the account: always an explicit second yes before the payment page opens.
+  const confirm = () => Alert.alert('Yüklemeyi onayla',
+    `Kampüs Kart'a ${tl.toFixed(2).replace('.', ',')} ₺ yüklenecek. Akbank'ın ödeme sayfasına geçilsin mi?`,
+    [{ text: 'Vazgeç', style: 'cancel' }, { text: 'Onayla', onPress: start }]);
   const [main, ...rest] = kart?.rows ?? [];
   const { colors: c, dark } = useTheme();
   // Light: solid brand block. Dark: the container tone, so it doesn't glare.
@@ -72,11 +76,11 @@ export default function KartCard() {
           </Dialog.Content>
           <Dialog.Actions>
             <Button onPress={() => setAsking(false)}>Vazgeç</Button>
-            <Button mode="contained" loading={busy} disabled={!(tl > 0) || busy} onPress={start}>{tl > 0 ? `${tl.toFixed(2)} ₺ öde` : 'Öde'}</Button>
+            <Button mode="contained" loading={busy} disabled={!(tl > 0) || busy} onPress={confirm}>{tl > 0 ? `${tl.toFixed(2)} ₺ öde` : 'Öde'}</Button>
           </Dialog.Actions>
         </Dialog>
       </Portal>
-      <WebModal title="Para yükleme" source={web} onClose={() => {
+      <WebModal title="Para yükleme" source={web} inject={NO_COOKIE_MODAL} onClose={() => {
           const close = () => { setWeb(null); load(); };
           // An abandoned 3D step leaves a pending provision that blocks new top-ups for a while.
           if (!sawBank) return close();
