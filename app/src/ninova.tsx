@@ -1,0 +1,375 @@
+import * as DocumentPicker from 'expo-document-picker';
+import { Alert, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Banner, Button, Chip, Dialog, HelperText, List, Menu, Portal, Searchbar, SegmentedButtons, Text, TextInput } from 'react-native-paper';
+import { type BoardThread, type Course, downloadSubmitted, type Duyuru, getThread, ituLive, listBoard, listCourses, listFiles, newThread, type NinovaFile, type Odev, openNinovaFile, openResourceFile, type Post, replyThread, uploadSubmission } from './api';
+import { cleanText, courseCounts, fmtDate, organize, parseDate, pruneSeen, seedSeen, type Seen, type SortMode, SORTS, take } from './logic';
+import { Accordion, BarSpace, Header, Lazy, LinkText, useRun } from './ui';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+// ─── OdevItem ────────────────────────────────────────────────────────────────────────────────────────────
+export type Run = (label: string, fn: () => Promise<void>, busy?: string, done?: string) => void;
+
+// One assignment: deadline, instructor files, and the zip of what you submitted.
+export function OdevItem({ o, run }: { o: Odev; run: Run }) {
+  const past = parseDate(o.OdevTeslimBitis) < new Date();
+  const upload = async () => {
+    const pick = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true });
+    if (pick.canceled) return;
+    const f = pick.assets[0];
+    // Ninova keeps one submission per slot: a new upload replaces the old one, so confirm first.
+    Alert.alert('Ödevi yükle', `${f.name}\n\n${o.DersKodu} · ${o.OdevBaslik}\nÖnceki yüklemenin yerine geçer.`, [
+      { text: 'Vazgeç', style: 'cancel' },
+      { text: 'Yükle', onPress: () => run(f.name, () => uploadSubmission(o, f), 'yükleniyor…', 'Yüklendi ✓') },
+    ]);
+  };
+  return (
+    <Accordion
+      title={`${o.DersKodu} · ${o.OdevBaslik}`}
+      description={`${past ? 'Bitti' : 'Son teslim'}: ${fmtDate(o.OdevTeslimBitis)}`}
+      left={(p) => <List.Icon {...p} icon={past ? 'clipboard-check-outline' : 'clipboard-text-clock-outline'} />}
+    >
+      {o.DosyaList?.map((d) => (
+        <List.Item key={d.Path} title={d.DosyaAdi} left={(p) => <List.Icon {...p} icon="file-download-outline" />}
+          onPress={() => run(d.DosyaAdi, () => openResourceFile(o, d))} />
+      ))}
+      {!past && <List.Item title="Ödev yükle" description="Dosya seç ve Ninova'ya gönder" left={(p) => <List.Icon {...p} icon="file-upload-outline" />}
+        onPress={upload} />}
+      <List.Item title="Yüklediğim dosyalar" description="Ninova'ya gönderdiklerin (zip)" left={(p) => <List.Icon {...p} icon="folder-zip-outline" />}
+        onPress={() => run('Yüklediğim dosyalar', () => downloadSubmitted(o))} />
+    </Accordion>
+  );
+}
+
+// ─── NinovaFiles ─────────────────────────────────────────────────────────────────────────────────────────
+// Ninova's row icon (ikon-<kind>.png) → file extension + a type-specific icon. The listing name has no extension;
+// we append the type's (the real downloaded file keeps its own name via Content-Disposition).
+const KIND: Record<string, { ext: string; icon: string }> = {
+  pdf: { ext: 'pdf', icon: 'file-pdf-box' },
+  word: { ext: 'docx', icon: 'file-word-box' },
+  excel: { ext: 'xlsx', icon: 'file-excel-box' },
+  ppt: { ext: 'pptx', icon: 'file-powerpoint-box' },
+  zip: { ext: 'zip', icon: 'folder-zip-outline' },
+  html: { ext: 'html', icon: 'language-html5' },
+  jpg: { ext: 'jpg', icon: 'file-image-outline' },
+  png: { ext: 'png', icon: 'file-image-outline' },
+  txt: { ext: 'txt', icon: 'file-document-outline' },
+  klasor: { ext: '', icon: 'folder-outline' },
+};
+const withExt = (name: string, ext: string) => (ext && !new RegExp(`\\.${ext}$`, 'i').test(name) ? `${name}.${ext}` : name);
+
+// A ?g link: a file opens the share sheet; a folder expands in place.
+function FileRow({ f, run }: { f: NinovaFile; run: Run }) {
+  const [children, setChildren] = useState<NinovaFile[] | null>(null);
+  const k = f.kind ? KIND[f.kind] : undefined;
+  const folder = children !== null || f.kind === 'klasor' || (!f.kind && /klasor|folder/i.test(f.name));
+  return (
+    <View>
+      <List.Item title={folder ? f.name : withExt(f.name, k?.ext ?? '')} titleNumberOfLines={2}
+        description={[f.size, f.date].filter(Boolean).join(' · ')}
+        left={(p) => <List.Icon {...p} icon={folder ? 'folder-outline' : k?.icon ?? 'file-outline'} />}
+        onPress={() => children ? setChildren(null)
+          : run(f.name, async () => { const sub = await openNinovaFile(f); if (sub) setChildren(sub); }, 'açılıyor…')} />
+      {children && <View style={styles.indent}>
+        {children.length ? children.map((c) => <FileRow key={c.href} f={c} run={run} />) : <Text style={styles.pad}>Klasör boş.</Text>}
+      </View>}
+    </View>
+  );
+}
+
+type Group = [string, NinovaFile[]];
+
+export function NinovaFiles({ run }: { run: Run }) {
+  const [courses, setCourses] = useState<Course[] | string | null>(null);
+  const [active, setActive] = useState<Set<string>>(new Set()); // this term's course paths (IsActive)
+  useEffect(() => {
+    listCourses().then(setCourses, (e) => setCourses(e?.message ?? 'Dersler yüklenemedi'));
+    // Mobile class list carries IsActive; failure just means one flat list.
+    ituLive.getClassList().then(
+      (r) => setActive(new Set((r.SinifList ?? []).filter((s) => s.IsActive).map((s) => `/Sinif/${s.DersId}.${s.SinifId}`))),
+      () => {});
+  }, []);
+  if (courses === null) return <Text style={styles.pad}>Ninova'ya bağlanılıyor…</Text>;
+  if (typeof courses === 'string') return <Text style={styles.pad}>{courses}</Text>;
+
+  const card = (c: Course) => (
+    <Lazy<Group> key={c.path} title={c.code || c.label} description={c.code ? c.label : undefined} icon="folder-outline"
+      empty="Dosya yok." load={async () => {
+        const [ders, sinif] = await Promise.all([listFiles(`${c.path}/DersDosyalari`), listFiles(`${c.path}/SinifDosyalari`).catch(() => [])]);
+        // Only non-empty folders; both empty → the course shows "Dosya yok."
+        return ([['Ders Dosyaları', ders], ['Sınıf Dosyaları', sinif]] as Group[]).filter(([, f]) => f.length);
+      }}
+      render={([title, files]) => (
+        <View key={title} style={styles.indent}>
+          <Accordion title={title} description={`${files.length} öğe`} left={(p) => <List.Icon {...p} icon="folder-outline" />}>
+            {files.map((f) => <FileRow key={f.href} f={f} run={run} />)}
+          </Accordion>
+        </View>
+      )} />
+  );
+
+  // Current classes grouped on top, past ones below (like the official app). No IsActive info → one flat list.
+  if (!active.size) return <>{courses.map(card)}</>;
+  const current = courses.filter((c) => active.has(c.path));
+  const past = courses.filter((c) => !active.has(c.path));
+  return (
+    <>
+      {!!current.length && <List.Subheader>Bu Dönem</List.Subheader>}
+      {current.map(card)}
+      {!!past.length && <List.Subheader>Geçmiş Dönemler</List.Subheader>}
+      {past.map(card)}
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  indent: { paddingLeft: 24 },
+  pad: { padding: 16, textAlign: 'center', opacity: 0.7 },
+});
+
+// ─── NinovaBoard ─────────────────────────────────────────────────────────────────────────────────────────
+const SEEN_KEY = 'board.seen', SORT_KEY = 'board.sort';
+
+// Every course's message board in one place: search, filter by course or unread, four sort modes, and a "new" mark for
+// threads with activity since you last opened them. Opening a thread loads its posts and a reply box.
+export function NinovaBoard({ refreshKey }: { refreshKey: number }) {
+  const [threads, setThreads] = useState<BoardThread[] | null>(null);
+  const [seen, setSeen] = useState<Seen>({});
+  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string[]>([]);
+  const [composing, setComposing] = useState(false);
+  const [q, setQ] = useState('');
+  const [course, setCourse] = useState<string | null>(null);
+  const [unread, setUnread] = useState(false);
+  const [sort, setSort] = useState<SortMode>('new');
+  const [sortMenu, setSortMenu] = useState(false);
+
+  useEffect(() => {
+    AsyncStorage.getItem(SORT_KEY).then((v) => { if (SORTS.some((s) => s.key === v)) setSort(v as SortMode); }, () => {});
+  }, []);
+  const load = useCallback(() => {
+    setError(null);
+    listBoard().then(async ({ threads: t, failed: f }) => {
+      const stored: Seen | null = await AsyncStorage.getItem(SEEN_KEY).then((v) => (v ? JSON.parse(v) : null), () => null);
+      const s = pruneSeen(seedSeen(t, stored), t, f);
+      if (!stored || Object.keys(s).length !== Object.keys(stored).length) AsyncStorage.setItem(SEEN_KEY, JSON.stringify(s)).catch(() => {});
+      setSeen(s); setThreads(t); setFailed(f);
+    }, (e) => setError(e?.message ?? 'Mesaj panoları yüklenemedi'));
+  }, []);
+  useEffect(load, [load, refreshKey]);
+
+  const markSeen = useCallback((href: string, ts: number) => setSeen((prev) => {
+    if ((prev[href] ?? 0) >= ts) return prev;
+    const next = { ...prev, [href]: ts };
+    AsyncStorage.setItem(SEEN_KEY, JSON.stringify(next)).catch(() => {});
+    return next;
+  }), []);
+  const pickSort = (k: SortMode) => { setSort(k); setSortMenu(false); AsyncStorage.setItem(SORT_KEY, k).catch(() => {}); };
+
+  const counts = useMemo(() => courseCounts(threads ?? [], seen), [threads, seen]);
+  const active = counts.some((c) => c.code === course) ? course : null; // course vanished after refresh → show all
+  const groups = useMemo(() => organize(threads ?? [], seen, { q, course: active, unread, sort }), [threads, seen, q, active, unread, sort]);
+  const shown = groups.reduce((n, g) => n + g.items.length, 0);
+  const unreadTotal = counts.reduce((n, c) => n + c.unread, 0);
+  const current = SORTS.find((s) => s.key === sort)!;
+  const clear = () => { setQ(''); setCourse(null); setUnread(false); };
+
+  return (
+    <>
+      <Searchbar placeholder="Konu, kişi veya ders ara" value={q} onChangeText={setQ} style={ninovaBoardStyles.search} />
+      <View style={ninovaBoardStyles.bar}>
+        <Menu visible={sortMenu} onDismiss={() => setSortMenu(false)}
+          anchor={<Button icon={current.icon} onPress={() => setSortMenu(true)}>{current.label}</Button>}>
+          {SORTS.map((s) => <Menu.Item key={s.key} leadingIcon={s.key === sort ? 'check' : s.icon} title={s.label} onPress={() => pickSort(s.key)} />)}
+        </Menu>
+        <Button icon="pencil-plus-outline" mode="contained-tonal" onPress={() => setComposing(true)}>Yeni konu</Button>
+      </View>
+      {!!threads?.length && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={ninovaBoardStyles.chips}>
+          <Chip icon="email-mark-as-unread" selected={unread} showSelectedOverlay style={ninovaBoardStyles.chip} onPress={() => setUnread((u) => !u)}>
+            Yeni{unreadTotal ? ` · ${unreadTotal}` : ''}
+          </Chip>
+          <Chip selected={!active} showSelectedOverlay style={ninovaBoardStyles.chip} onPress={() => setCourse(null)}>Tümü · {threads.length}</Chip>
+          {counts.map((c) => (
+            <Chip key={c.code} selected={active === c.code} showSelectedOverlay style={ninovaBoardStyles.chip}
+              onPress={() => setCourse(active === c.code ? null : c.code)}>
+              {c.code} · {c.unread ? `${c.unread}/${c.total}` : c.total}
+            </Chip>
+          ))}
+        </ScrollView>
+      )}
+      {!error && failed.length > 0 && <Banner visible actions={[{ label: 'Tekrar dene', onPress: load }]}>{`Yüklenemeyen pano: ${failed.join(', ')}`}</Banner>}
+      {error ? <Banner visible actions={[{ label: 'Tekrar dene', onPress: load }]}>{error}</Banner>
+        : !threads ? <Text style={ninovaBoardStyles.pad}>Mesaj panoları yükleniyor…</Text>
+        : !threads.length ? <Text style={ninovaBoardStyles.pad}>Mesaj yok.</Text>
+        : !shown ? (
+          <View style={ninovaBoardStyles.empty}>
+            <Text style={ninovaBoardStyles.pad}>Eşleşen konu yok.</Text>
+            <Button onPress={clear}>Filtreleri temizle</Button>
+          </View>
+        ) : groups.map((g) => (
+          <View key={g.title ?? 'all'}>
+            {g.title && <List.Subheader>{g.title}</List.Subheader>}
+            {g.items.map((t) => <ThreadItem key={t.href} t={t} isNew={t.isNew} onSeen={markSeen} />)}
+          </View>
+        ))}
+      {composing && <NewThreadDialog onClose={(sent) => { setComposing(false); if (sent) load(); }} />}
+    </>
+  );
+}
+
+function ThreadItem({ t, isNew, onSeen }: { t: BoardThread; isNew: boolean; onSeen: (href: string, ts: number) => void }) {
+  const [posts, setPosts] = useState<Post[] | string | null>(null);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const send = () => {
+    setBusy(true); setErr(null);
+    replyThread(t.href, text.trim())
+      .then((p) => { setPosts(p); setText(''); onSeen(t.href, Date.now()); }, (e) => setErr(e?.message ?? 'Gönderilemedi'))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <Accordion title={t.title} description={`${t.code} · ${t.author} · ${t.date}`}
+      titleStyle={isNew ? ninovaBoardStyles.newTitle : undefined}
+      left={(p) => <List.Icon {...p} icon={isNew ? 'forum' : 'forum-outline'} />}
+      onPress={() => {
+        onSeen(t.href, t.ts);
+        if (posts === null) getThread(t.href).then(setPosts, (e) => setPosts(e?.message ?? 'Yüklenemedi'));
+      }}>
+      {posts === null ? <Text style={ninovaBoardStyles.pad}>Yükleniyor…</Text>
+        : typeof posts === 'string' ? <Text style={ninovaBoardStyles.pad}>{posts}</Text>
+        : posts.map((p, i) => (
+          <View key={i} style={ninovaBoardStyles.post}>
+            <Text variant="labelMedium">{p.author} · {p.date}</Text>
+            <LinkText>{p.text}</LinkText>
+          </View>
+        ))}
+      {Array.isArray(posts) && (
+        <View style={ninovaBoardStyles.post}>
+          <TextInput mode="outlined" multiline placeholder="Cevap yaz (tüm sınıf görür)" value={text} onChangeText={setText} />
+          {err && <HelperText type="error">{err}</HelperText>}
+          <Button mode="contained" icon="send" style={ninovaBoardStyles.send} loading={busy} disabled={busy || !text.trim()} onPress={send}>Gönder</Button>
+        </View>
+      )}
+    </Accordion>
+  );
+}
+
+function NewThreadDialog({ onClose }: { onClose: (sent: boolean) => void }) {
+  const [courses, setCourses] = useState<Course[] | null>(null);
+  const [course, setCourse] = useState<Course | null>(null);
+  const [title, setTitle] = useState('');
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { listCourses().then(setCourses, (e) => setErr(e?.message ?? 'Dersler yüklenemedi')); }, []);
+  const send = () => {
+    if (!course) return;
+    setBusy(true); setErr(null);
+    newThread(course.path, title.trim(), text.trim())
+      .then(() => onClose(true), (e) => { setErr(e?.message ?? 'Gönderilemedi'); setBusy(false); });
+  };
+  return (
+    <Portal>
+      <Dialog visible onDismiss={() => !busy && onClose(false)}>
+        <Dialog.Title>Yeni konu</Dialog.Title>
+        <Dialog.Content style={ninovaBoardStyles.dialog}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={ninovaBoardStyles.dialogChips}>
+            {courses === null ? <Text>Dersler yükleniyor…</Text> : courses.map((c) => (
+              <Chip key={c.path} selected={course?.path === c.path} showSelectedOverlay style={ninovaBoardStyles.chip}
+                onPress={() => setCourse(c)}>{c.code || c.label}</Chip>
+            ))}
+          </ScrollView>
+          <TextInput mode="outlined" label="Başlık" value={title} onChangeText={setTitle} />
+          <TextInput mode="outlined" label="Mesaj" multiline value={text} onChangeText={setText} style={ninovaBoardStyles.body} />
+          {err && <HelperText type="error">{err}</HelperText>}
+        </Dialog.Content>
+        <Dialog.Actions>
+          <Button disabled={busy} onPress={() => onClose(false)}>Vazgeç</Button>
+          <Button loading={busy} disabled={busy || !course || !title.trim() || !text.trim()} onPress={send}>Gönder</Button>
+        </Dialog.Actions>
+      </Dialog>
+    </Portal>
+  );
+}
+
+const ninovaBoardStyles = StyleSheet.create({
+  post: { paddingHorizontal: 24, paddingBottom: 14, gap: 4 },
+  pad: { padding: 24, textAlign: 'center', opacity: 0.7 },
+  search: { marginHorizontal: 16, marginTop: 12 },
+  bar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 6 },
+  empty: { alignItems: 'center', paddingBottom: 16 },
+  newTitle: { fontWeight: 'bold' },
+  send: { alignSelf: 'flex-end', marginTop: 4 },
+  dialog: { gap: 10 },
+  chips: { gap: 6, paddingHorizontal: 16, paddingBottom: 8 },
+  dialogChips: { gap: 6 },
+  chip: { flexShrink: 0 },
+  body: { minHeight: 120 },
+});
+
+// ─── NinovaScreen ────────────────────────────────────────────────────────────────────────────────────────
+type Tab = 'odev' | 'duyuru' | 'mesaj' | 'dosya';
+
+export function NinovaScreen() {
+  const [tab, setTab] = useState<Tab>('odev');
+  const [odevler, setOdevler] = useState<Odev[]>([]);
+  const [duyurular, setDuyurular] = useState<Duyuru[]>([]);
+  const [refreshKey, setRefreshKey] = useState(0); // pull-to-refresh also reloads the boards
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const { run, snackbar } = useRun();
+
+  const load = useCallback(async () => {
+    setLoading(true); setError(null);
+    try {
+      const r = await (take<Awaited<ReturnType<typeof ituLive.getNinovaFeed>>>('ninova') ?? ituLive.getNinovaFeed());
+      // Newest deadline first; open assignments float to the top.
+      const now = Date.now();
+      setOdevler([...(r.NinovaOdevListesi ?? [])].sort((a, b) => {
+        const [da, db] = [+parseDate(a.OdevTeslimBitis), +parseDate(b.OdevTeslimBitis)];
+        return (da < now ? 1 : 0) - (db < now ? 1 : 0) || (da < now ? db - da : da - db);
+      }));
+      setDuyurular(r.NinovaDuyuruListesi ?? []);
+    } catch (e: any) { setError(e?.message ?? 'Ninova yüklenemedi'); }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  const empty = (t: string) => <Text style={ninovaStyles.pad}>{loading ? 'Yükleniyor…' : t}</Text>;
+
+  return (
+    <View style={ninovaStyles.flex}>
+      <Header title="Ninova" />
+      <SegmentedButtons style={ninovaStyles.seg} value={tab} onValueChange={(v) => setTab(v as Tab)} buttons={[
+        { value: 'odev', label: 'Ödev', icon: 'clipboard-text-outline' },
+        { value: 'duyuru', label: 'Duyuru', icon: 'bullhorn-outline' },
+        { value: 'mesaj', label: 'Mesaj', icon: 'forum-outline' },
+        { value: 'dosya', label: 'Dosya', icon: 'folder-outline' },
+      ]} />
+      <ScrollView refreshControl={<RefreshControl refreshing={loading} onRefresh={() => { load(); setRefreshKey((k) => k + 1); }} />}>
+        {error && <Banner visible actions={[{ label: 'Tekrar dene', onPress: load }]}>{error}</Banner>}
+        {tab === 'odev' && (odevler.length ? odevler.map((o) => <OdevItem key={o.OdevId} o={o} run={run} />) : empty('Ödev yok.'))}
+        {tab === 'duyuru' && (duyurular.length ? duyurular.map((d) => (
+          <Accordion key={d.DuyuruId} title={d.DuyuruBaslik} description={`${d.DersKodu} · ${fmtDate(d.DuyuruTarihi)}`}
+            left={(p) => <List.Icon {...p} icon="bullhorn-outline" />}>
+            <LinkText style={ninovaStyles.body}>{`${cleanText(d.DuyuruAciklama)}\n\n— ${d.YetkiliAdSoyad}`}</LinkText>
+          </Accordion>
+        )) : empty('Duyuru yok.'))}
+        {tab === 'dosya' && <NinovaFiles run={run} />}
+        {tab === 'mesaj' && <NinovaBoard refreshKey={refreshKey} />}
+        <BarSpace />
+      </ScrollView>
+      {snackbar}
+    </View>
+  );
+}
+
+const ninovaStyles = StyleSheet.create({
+  flex: { flex: 1 },
+  seg: { margin: 12 },
+  pad: { padding: 24, textAlign: 'center', opacity: 0.7 },
+  body: { paddingHorizontal: 24, paddingBottom: 16, lineHeight: 20 },
+});

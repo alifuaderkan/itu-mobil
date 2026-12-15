@@ -93,7 +93,7 @@ Kendi hesabımızla canlı yakalamadan çıkarılan akış. **Not: mobil `servic
 
 ### Uygulamadaki auth mimarisi (son hali)
 - **Mobil API:** `LoginSessionEncoded` → Token. Kullanıcı adı/şifre cihazda SecureStore'da (Android Keystore); her açılışta token sessizce yenilenir.
-- **Web siteleri (Ninova, Kepler/OBS, Kampüs Kart):** hepsi girisv3 SSO. WebView/cookie kütüphanesi gerekmedi: düz HTTP ile girisv3 formu doldurulur, native cookie jar (OkHttp ↔ `CookieManager`) oturumu taşır. Kod: `app/src/api/web.ts` (`webLogin`).
+- **Web siteleri (Ninova, Kepler/OBS, Kampüs Kart):** hepsi girisv3 SSO. WebView/cookie kütüphanesi gerekmedi: düz HTTP ile girisv3 formu doldurulur, native cookie jar (OkHttp ↔ `CookieManager`) oturumu taşır. Kod: `app/app/src/api.ts` (`webLogin`).
 - **Tuzak 2:** girisv3 gizli alanları HTML entity'li (ör. `hfAppName` = `Öğrenci&#32;…`). Çözülmeden geri gönderilirse `Error.aspx` döngüsü.
 
 ## 7. Kepler (OBS) notları

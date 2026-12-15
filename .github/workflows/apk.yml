@@ -41,7 +41,7 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
       - run: npm ci
-      # Sign-out relies on this RN internal to wipe web sessions (src/api/auth.ts); stop if an upgrade removed it.
+      # Sign-out relies on this RN internal to wipe web sessions (src/api.ts); stop if an upgrade removed it.
       - run: grep -q 'clearCookies(callback' node_modules/react-native/Libraries/Network/RCTNetworking.android.js
       # Native fingerprint (fingerprint.config.js); an APK for it exists ⇔ KV key apk:<fingerprint> was set below.
       - name: Runtime version

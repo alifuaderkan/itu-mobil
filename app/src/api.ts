@@ -1,0 +1,623 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
+import { getRandomBytes } from 'expo-crypto';
+import { freeRooms, hiddenFields, type NinovaFile, parseBoard, parseCourses, parseFiles, parseKart, parseTables, parseThread, prettyPrereq, type Table, type Thread, trDate, unescapeHtml } from './logic';
+import * as Sharing from 'expo-sharing';
+import { File, Paths } from 'expo-file-system';
+
+// ─── client ──────────────────────────────────────────────────────────────────────────────────────────────
+// ITU Mobil API client — contract reverse-engineered from app 4.2.0.
+// Endpoint: GET {base}?method=<Name>&<params...>  → JSON with StatusCode.
+// See ~/itu-mobil/REVERSE_ENGINEERING.md
+
+// The test endpoint (…/v2/service/test/service.aspx) is noted in REVERSE_ENGINEERING.md.
+const BASE = 'https://mobil.itu.edu.tr/v2/service/service.aspx';
+
+// Anonymous access: the app ships these fixed public credentials for
+// unauthenticated methods (food, map, announcements, pharmacy, panic).
+export const PUBLIC_AUTH = { Token: 'public@itu.edu.tr', SecurityId: 'public' };
+
+export type Session = { Token: string; SecurityId: string } | null;
+
+export type Notification = {
+  NotificationObjectId: number; Title: string; SummaryText: string; ContentText: string;
+  CreateDate: string; IsRead: boolean; ApplicationName: string; ApplicationTagColor: string;
+};
+export type Sinif = { SinifId: number; DersId: number; DersKodu: string; SinifAdi: string; IsActive: boolean };
+export type Duyuru = { DuyuruId: number; DersKodu: string; DuyuruBaslik: string; DuyuruAciklama: string; DuyuruTarihi: string; YetkiliAdSoyad: string };
+export type Mesaj = { MBId: number; DersKodu: string; MBTitle: string; MessageText: string; DisplayName: string; PostDateTime: string };
+
+export type LoginSession = {
+  IsAuthenticated: boolean; Token: string; ValidUntil: string; // "/Date(ms)/"
+  UserName: string; FirstName: string; LastName: string; ITUNumber: string; UnitName: string;
+};
+
+export type ApiResult = { StatusCode?: number; ResultCode?: string | null; ResultMessage?: string | null };
+
+export function buildQuery(params: Record<string, string | number | undefined>): string {
+  return Object.keys(params)
+    .filter((k) => params[k] !== undefined)
+    .sort()
+    .map((k) => `${k}=${encodeURIComponent(String(params[k]))}`)
+    .join('&');
+}
+
+export type ShuttleInfo = { Rota1: string[]; Rota2: string[]; Rota1Title: string; Rota2Title: string; AlertStatus: number; AlertTitle: string | null; AlertContent: string | null };
+export type Marker = { MarkerName: string; MarkerDescription: string; Latitude: number; Longitude: number; MarkerTypeKey: string; ParentMarkerName: string };
+export type Besin = { ValueName: string; Amount: string };
+export type DailyMenu = { Baslik: string; Tarih: string; KaloriValue: string; TotalBesinList: Besin[] | null;
+  FoodList: { FoodName: string; FoodType: string; FoodSideEffects: string[] | null; FoodBesinList: Besin[] | null }[] | null };
+
+// Writes, logins and one-off lookups (directory searches: other people's data, a new key per query) are never cached.
+const NO_CACHE = /^(Login|Update|Delete|Save|Panic|YardimSubmit|YardimReply|NinovaCreateFileSystemToken|SearchPerson)/;
+
+// Offline cache housekeeping at app start: past days' menus are never asked again; searches from older builds go too.
+export async function pruneCache() {
+  const today = new Date().toISOString().slice(0, 10);
+  const keys = await AsyncStorage.getAllKeys();
+  await AsyncStorage.removeMany(keys.filter((k) => k.startsWith('api:SearchPerson')
+    || (/^api:GetDailyFoodMenuByDate:Day=(\d{4}-\d\d-\d\d)/.exec(k)?.[1] ?? '9') < today));
+}
+
+export class ItuClient {
+  locale: 'tr' | 'en' = 'tr';
+  private session: Session = null;
+
+  setSession(s: Session) { this.session = s; }
+
+  // Generic call. auth=true uses the logged-in session; otherwise public creds.
+  async call<T extends ApiResult>(
+    method: string,
+    params: Record<string, string | number | undefined> = {},
+    opts: { auth?: boolean } = {},
+  ): Promise<T> {
+    const auth = opts.auth ? this.session ?? PUBLIC_AUTH : PUBLIC_AUTH;
+    const qs = buildQuery({
+      method,
+      ...auth,
+      Locale: this.locale,
+      ...params,
+    });
+    // Offline fallback: reads are cached by method+params (never the token or a login/write call) and served
+    // when the network fails, so screens show the last data instead of an error.
+    const key = NO_CACHE.test(method) ? null : `api:${method}:${buildQuery(params)}`;
+    let data: T;
+    try {
+      const res = await fetch(`${BASE}?${qs}`, { headers: { 'User-Agent': 'ITUMobil/4.2.0' } });
+      if (!res.ok) throw new Error(`${method}: HTTP ${res.status}`);
+      data = (await res.json()) as T;
+    } catch (e) {
+      const cached = key && (await AsyncStorage.getItem(key).catch(() => null));
+      if (cached) return JSON.parse(cached) as T;
+      throw e;
+    }
+    // A dead token comes back as StatusCode 1 "Invalid Token." (live 12-14) with null lists: an error, not "nothing here".
+    // StatusCode 1 alone also means "no data" for some methods, so match the message.
+    if (data.StatusCode && /invalid token/i.test(data.ResultMessage ?? '')) throw new Error('Oturum geçersiz: Ayarlar → Çıkış yap, sonra tekrar giriş yap');
+    if (key && !data.StatusCode) AsyncStorage.setItem(key, JSON.stringify(data)).catch(() => {});
+    return data;
+  }
+
+  // Login exactly like the official app: base64 creds + per-device SecurityId → ~31-day Token.
+  async login(userName: string, password: string, securityId: string, device = 'Android') {
+    const b64 = (s: string) => btoa(unescape(encodeURIComponent(s))); // UTF-8 safe
+    const r = await this.call<ApiResult & { Session?: LoginSession }>('LoginSessionEncoded', {
+      UserName: b64(userName), Password: b64(password), SecurityId: securityId,
+      DeviceName: device, DeviceModel: device, OSType: 0,
+    });
+    if (!r.Session?.IsAuthenticated) throw new Error(r.ResultMessage || 'Kullanıcı adı veya şifre hatalı');
+    return r.Session;
+  }
+
+  // --- Validated authed endpoints ---
+  getUpcomingAssignments() {
+    return this.call<ApiResult & { OdevList: any[] }>('NinovaGetirKisiYaklasanOdevlerV2', {}, { auth: true });
+  }
+  // All Ninova classes with IsActive (true = this term). DersId.SinifId matches the web path /Sinif/{DersId}.{SinifId}.
+  getClassList() {
+    return this.call<ApiResult & { SinifList: Sinif[] }>('NinovaGetKisiSinifList', {}, { auth: true });
+  }
+  getCardBalance() {
+    return this.call<ApiResult & { CardList: any[] }>('GetCardBalanceList', {}, { auth: true });
+  }
+  getNotifications() {
+    return this.call<ApiResult & { NotificationList: Notification[]; CountUnread: number }>('GetPersonNotificationList', {}, { auth: true });
+  }
+  // Same calls as the official app: NotificationId = NotificationObjectId; "All" takes no extra params.
+  markNotificationRead(id: number) {
+    return this.call<ApiResult>('UpdateNotificationReadStatus', { NotificationId: id }, { auth: true });
+  }
+  markAllNotificationsRead() {
+    return this.call<ApiResult>('UpdateNotificationReadStatusAll', {}, { auth: true });
+  }
+  // Despite the name: all your classes' assignments, announcements and message-board posts in one call.
+  getNinovaFeed() {
+    return this.call<ApiResult & { NinovaOdevListesi: any[]; NinovaDuyuruListesi: Duyuru[]; NinovaMesajListesi: Mesaj[] }>('GetNinovaSinif', {}, { auth: true });
+  }
+
+  // --- Validated anonymous endpoints ---
+  getFoodMenus() {
+    return this.call<ApiResult & { Baslik: string; Tarih: string; Yemek: string[] }>('GetFoodMenus');
+  }
+  // Template: 0 öğle, 1 akşam, 2 vegan öğle, 3 vegan akşam. Day = YYYY-MM-DD; ~1 month ahead incl. weekends (live 12-14).
+  getDailyMenu(day: string, template: 0 | 1 | 2 | 3) {
+    return this.call<ApiResult & DailyMenu>('GetDailyFoodMenuByDate', { Day: day, MenuTemplateKeyId: template });
+  }
+  // Campus life (anonymous). Shapes live-checked 12-14.
+  getShuttleTimes() {
+    return this.call<ApiResult & { StudentShuttleInformation: ShuttleInfo; StaffShuttleInformation: ShuttleInfo }>('GetShuttleInformation');
+  }
+  getShuttlePositions() {
+    return this.call<ApiResult & { VehicleList: { DeviceNo: string; LastUpdate: string; Latitude: number; Longitude: number; Speed: number; TypeKey: string }[] }>('GetShuttlePositionList');
+  }
+  getPharmacies() {
+    return this.call<ApiResult & { NobetciEczaneList: Record<string, any>[] }>('GetNobetciEczaneListAll');
+  }
+  getAlertPhones() {
+    return this.call<ApiResult & Record<string, any>>('GetAlertPhoneNumbers');
+  }
+  getFaq() {
+    return this.call<ApiResult & { FAQList: { BirimAdi: string; DraftTitle: string; DraftText: string; ObjectId: string }[] }>('YardimGetFAQList');
+  }
+  searchPerson(fullName: string) {
+    return this.call<ApiResult & { PersonList: Record<string, any>[] }>('SearchPersonWithFullName', { FullName: fullName }, { auth: true });
+  }
+  getMarkerList() {
+    return this.call<ApiResult & { MarkerTypeList: { MarkerTypeKey: string; MarkerTypeName: string }[]; MarkerList: Marker[] }>('GetMarkerList');
+  }
+}
+
+export const ituLive = new ItuClient();
+
+// ─── auth ────────────────────────────────────────────────────────────────────────────────────────────────
+// "Log in once, never again": creds + device id live in SecureStore (Android Keystore / iOS Keychain).
+// The Token lasts ~31 days; every app start refreshes it silently with the stored creds.
+
+// Empties the native cookie jar that fetch and the WebView share (Android: CookieManager.removeAllCookies). RN internal
+// with no TS types; CI fails the build if a React Native upgrade drops it. The native side never calls back when the
+// device has no WebView, so give up after 3 s instead of hanging sign-out.
+function clearCookies() {
+  const { default: net } = require('react-native/Libraries/Network/RCTNetworking') as { default: { clearCookies: (cb: () => void) => void } };
+  return new Promise<void>((r) => { net.clearCookies(() => r()); setTimeout(r, 3000); });
+}
+
+const K = { creds: 'itu.creds', device: 'itu.deviceId', session: 'itu.session' };
+
+
+async function deviceId() {
+  let id = await SecureStore.getItemAsync(K.device);
+  if (!id) {
+    // 16 hex chars, like Android's getUniqueId(); stable for this install.
+    id = Array.from(getRandomBytes(8), (b) => b.toString(16).padStart(2, '0')).join('');
+    await SecureStore.setItemAsync(K.device, id);
+  }
+  return id;
+}
+
+async function apply(s: LoginSession, sid: string) {
+  ituLive.setSession({ Token: s.Token, SecurityId: sid });
+  await SecureStore.setItemAsync(K.session, JSON.stringify(s));
+  return s;
+}
+
+export async function signIn(userName: string, password: string) {
+  const sid = await deviceId();
+  const s = await ituLive.login(userName, password, sid);
+  await SecureStore.setItemAsync(K.creds, JSON.stringify({ userName, password }));
+  return apply(s, sid);
+}
+
+// On app start: open instantly with the saved token, then quietly log in again in the background so the token never
+// gets old (user's call, 12-14: "her girdiğinde çaktırmadan yenilensin"). Offline or a failed refresh keeps the old one.
+export async function restore(): Promise<LoginSession | null> {
+  const [raw, creds, sid] = await Promise.all([
+    SecureStore.getItemAsync(K.session), SecureStore.getItemAsync(K.creds), deviceId(),
+  ]);
+  if (!creds) return null;
+  const { userName, password } = JSON.parse(creds);
+  const relogin = () => ituLive.login(userName, password, sid).then((s) => apply(s, sid));
+  const saved: LoginSession | null = raw ? JSON.parse(raw) : null;
+  if (saved) {
+    relogin().catch(() => {});
+    return apply(saved, sid);
+  }
+  return relogin().catch(() => null);
+}
+
+// Background tasks: use the saved token as is (no relogin from the background).
+export async function loadSaved(): Promise<boolean> {
+  const [raw, sid] = await Promise.all([SecureStore.getItemAsync(K.session), deviceId()]);
+  if (!raw) return false;
+  ituLive.setSession({ Token: JSON.parse(raw).Token, SecurityId: sid });
+  return true;
+}
+
+// Used by the Ninova web login (girisv3 has no token exchange, only the password form).
+export async function getCreds(): Promise<{ userName: string; password: string } | null> {
+  const raw = await SecureStore.getItemAsync(K.creds);
+  return raw ? JSON.parse(raw) : null;
+}
+
+export async function signOut() {
+  await Promise.all([K.creds, K.session].map((k) => SecureStore.deleteItemAsync(k)));
+  // Personal data cached for offline use and the notification state go too.
+  const keys = await AsyncStorage.getAllKeys().catch(() => [] as string[]);
+  await AsyncStorage.removeMany(keys.filter((k) => k.startsWith('api:') || k === 'notify.state' || k.startsWith('board.'))).catch(() => {});
+  // Web sessions (Ninova, OBS, Kampüs Kart) live in cookies; left behind, the next account would act as this one.
+  await clearCookies();
+  resetKepler();
+  ituLive.setSession(null);
+}
+
+// ─── web ─────────────────────────────────────────────────────────────────────────────────────────────────
+// ITU web SSO (girisv3) for sites the mobile API doesn't cover (Ninova pages, Kepler/OBS).
+// Plain HTTP with the stored creds; the native cookie jar keeps each site's session. See itu-sdk docs/itu-login.md.
+export { hiddenFields, unescapeHtml };
+
+// A bare/okhttp UA makes ITU sites ignore their auth cookie (login loop). Must look like a real browser.
+export const UA = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Mobile Safari/537.36';
+
+export const formBody = (f: Record<string, string>) =>
+  Object.entries(f).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
+
+export async function page(url: string, init: RequestInit = {}) {
+  const res = await fetch(url, { ...init, headers: { 'User-Agent': UA, ...(init.headers as object) } });
+  return { res, url: res.url };
+}
+
+const post = (url: string, f: Record<string, string>) =>
+  page(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: formBody(f) });
+
+// Open (or reuse) a session on `host`: GET loginUrl, post the girisv3 form once, follow meta/JS/auto-post hops.
+export async function webLogin(loginUrl: string, host: string) {
+  let p = await page(loginUrl), posted = false;
+  for (let i = 0; i < 8; i++) {
+    if (new URL(p.url).host === host) return;
+    if (/girisv3.*Error\.aspx/.test(p.url)) throw new Error('ITU girişi hata verdi, tekrar dene');
+    const html = await p.res.text();
+    const act = /<form[^>]*action="([^"]*)"/.exec(html)?.[1];
+    const action = act ? new URL(unescapeHtml(act), p.url).href : p.url;
+    if (/tbPassword/.test(html)) {
+      if (posted) throw new Error('ITU girişi reddetti (şifre değişmiş olabilir)');
+      // The password only ever goes to an ITU host, whatever hops led here.
+      if (!/(^|\.)itu\.edu\.tr$/.test(new URL(action).host) || !action.startsWith('https:')) throw new Error('Beklenmeyen giriş adresi, şifre gönderilmedi');
+      const creds = await getCreds();
+      if (!creds) throw new Error('Tekrar giriş yapmalısın');
+      posted = true;
+      p = await post(action, { ...hiddenFields(html), ctl00$ContentPlaceHolder1$tbUserName: creds.userName,
+        ctl00$ContentPlaceHolder1$tbPassword: creds.password, ctl00$ContentPlaceHolder1$btnLogin: 'Giriş / Login' });
+      continue;
+    }
+    const hop = /http-equiv="refresh"[^>]*url=([^"']+)/i.exec(html) ?? /location(?:\.href)?\s*=\s*['"]([^'"]+)['"]/.exec(html);
+    if (hop) { p = await page(new URL(hop[1], p.url).href); continue; }
+    if (act && !/type="(text|password)"/i.test(html)) { p = await post(action, hiddenFields(html)); continue; }
+    break;
+  }
+  throw new Error(`${host} girişi tamamlanamadı`);
+}
+
+// ─── portal ──────────────────────────────────────────────────────────────────────────────────────────────
+// portal.itu.edu.tr yurt (dorm) pages. Same girisv3 cookie SSO as Ninova; ASP.NET WebForms, data in <table> repeaters.
+// Read-only: borç (debt), onay bekleyen dekontlar (receipts awaiting approval), izinler, izin talepleri.
+export type { Table } from './logic';
+
+const portalBASE = 'https://portal.itu.edu.tr';
+const ensureSession = () => webLogin(`${portalBASE}/`, 'portal.itu.edu.tr');
+
+export type YurtData = {
+  borclar: Table | null;       // Borç Bilgileri
+  dekontlar: Table | null;     // Onay Bekleyen Dekontlar
+  izinler: Table | null;       // İzinler
+  izinTalepleri: Table | null; // İzin Talepleri
+};
+
+// The first table whose header row contains any of the keywords.
+const pick = (tables: Table[], ...kw: string[]) =>
+  tables.find((t) => t.headers.some((h) => kw.some((k) => h.toLowerCase().includes(k.toLowerCase())))) ?? null;
+
+export async function getYurt(): Promise<YurtData> {
+  await ensureSession();
+  const [mali, izin] = await Promise.all([
+    page(`${portalBASE}/apps/yurt/yurt-bilgileri/mali-bilgiler.aspx`).then((p) => p.res.text()),
+    page(`${portalBASE}/apps/yurt/yurt-bilgileri/izin-bilgileri.aspx`).then((p) => p.res.text()),
+  ]);
+  const mt = parseTables(mali), it = parseTables(izin);
+  return {
+    borclar: pick(mt, 'Borç Tipi', 'Kalan'),
+    dekontlar: pick(mt, 'Dekont No'),
+    izinler: pick(it, 'İzin Tipi', 'İzin Başlangıç'),
+    izinTalepleri: pick(it, 'Talep Oluşturma'),
+  };
+}
+
+// ─── kepler ──────────────────────────────────────────────────────────────────────────────────────────────
+// Kepler (obs.itu.edu.tr) grades. girisv3 session cookies → GET /ogrenci/auth/jwt (raw JWT, ~5.4 h) → Bearer on /api.
+// Endpoints/fields from itu-sdk docs/kepler-api.md.
+
+const OBS = 'https://obs.itu.edu.tr';
+let jwt = '';
+export const resetKepler = () => { jwt = ''; };
+
+async function fetchJwt() {
+  const body = (await (await page(`${OBS}/ogrenci/auth/jwt`)).res.text()).trim().replace(/^"|"$/g, '');
+  return body.split('.').length === 3 ? body : '';
+}
+
+async function api<T>(path: string, retry = true): Promise<T> {
+  if (!jwt) jwt = await fetchJwt();
+  if (!jwt) { await webLogin(`${OBS}/ogrenci/`, 'obs.itu.edu.tr'); jwt = await fetchJwt(); }
+  if (!jwt) throw new Error('OBS oturumu açılamadı');
+  const { res } = await page(`${OBS}/api/ogrenci/${path}`, { headers: { Authorization: `Bearer ${jwt}` } });
+  if (res.status === 401 && retry) { jwt = ''; return api(path, false); } // token expired
+  if (!res.ok) throw new Error(`OBS hatası (${res.status})`);
+  return res.json();
+}
+
+export type Donem = { akademikDonemId: number; donemKodu: string; akademikDonemAdi: string; sonAkademikDurumDonemId: boolean };
+export type HarfNotu = { crn: string; bransKodu: string; dersKodu: string; dersAdiTR: string; harfNotu: string };
+export type KayitliSinif = { sinifId: number; crn: string; bransKodu: string; dersKodu: string; dersAdiTR: string; yerZamanBilgiTR: string };
+// Live 12-13: numbers come as strings here (not/ortalama/katkı/standartSapma).
+export type DonemIciNot = { degerlendirmeOlcutuAdi: string; sinifBasariDegerlendirmeOlcutuId: number; not: string | null; degerlendirmeKatkisi: string;
+  ortalama: string | null; standartSapma: string | null; aciklama: string; sinifSirasi: number | null; ogrenciSayisi: number | null };
+export type AkademikDurum = { genelNotOrtalamasi: number; donemlikNotOrtalamasi: number; alinanKredi: number; sinifSeviye: string };
+// Attendance: genelKatilim like "%85", katilim like "17/20". Week detail exists but we only surface the summary.
+export type Yoklama = { genelKatilim: string | null; katilim: string | null } | null;
+export type Final = { dersKodu: string; dersAdiTR: string; baslangicTarihi: string; bitisTarihi: string; finalMekanList: { derslikKodu: string }[] | null };
+export type MezunDers = { donemNo: number; bransKodu: string | null; dersAdi: string; kredisiDec: number; isMet: boolean; harfNotu: string | null; crn: string | null };
+// Live 12-14. crn set on a not-yet-met course = taking it this term.
+export type Mezuniyet = { metKrediTotal: number; metIngKrediTotal: number; gpa: number; toplamDersSayisi?: number; tamamlananDersSayisi?: number;
+  ogrenciTamamlananStaj?: number; dersPlaniVM?: { gerekliMezuniyetKredisi?: number; gerekliIngilizceKredi?: number; gerekliStajGunu?: number };
+  checkMetMezuniyetList: MezunDers[] };
+
+export const kepler = {
+  donemler: () => api<{ ogrenciDonemListesi: Donem[] }>('DonemListesi/').then((r) => r.ogrenciDonemListesi),
+  akademikDurum: (d: number) => api<{ akademikDurum: AkademikDurum }>(`AkademikDurum/${d}`).then((r) => r.akademikDurum),
+  harfNotlari: (d: number) => api<{ sinifHarfNotuResultList: HarfNotu[] }>(`Sinif/SinifHarfNotuListesi/${d}`).then((r) => r.sinifHarfNotuResultList ?? []),
+  siniflar: (d: number) => api<{ kayitSinifResultList: KayitliSinif[] }>(`sinif/KayitliSinifListesi/${d}`).then((r) => r.kayitSinifResultList ?? []),
+  donemIci: (s: number) => api<{ sinifDonemIciNotListesi: DonemIciNot[] }>(`Sinif/SinifDonemIciNotListesi/${s}`).then((r) => r.sinifDonemIciNotListesi ?? []),
+  yoklama: (s: number) => api<{ sinifOgrenciYoklama: Yoklama }>(`sinif/SinifOgrenciYoklama/${s}`).then((r) => r.sinifOgrenciYoklama),
+  finalTakvimi: (d: number) => api<{ finalBilgiList: Final[] }>(`takvim/FinalTakvimi?donemId=${d}`).then((r) => r.finalBilgiList ?? []),
+  programlar: () => api<{ ogrenciProgramBilgiListesi: { ogrenciProgramId: number }[] }>('OgrenciProgamListesi/').then((r) => r.ogrenciProgramBilgiListesi ?? []),
+  mezuniyet: (programId: number) => api<{ mezuniyetimeNeKaldiBilgi: Mezuniyet | null }>(`MezuniyetimeNeKaldi/${programId}`).then((r) => r.mezuniyetimeNeKaldiBilgi),
+  // Transcript preview PDF: { belgeAsByteArray: base64 }.
+  transkript: () => api<{ belgeAsByteArray: string }>('Belgeler/TranskriptOnizleme').then((r) => r.belgeAsByteArray),
+};
+
+// ─── kampuskart ──────────────────────────────────────────────────────────────────────────────────────────
+// Kampüs Kart (kampuskart.itu.edu.tr, Utarit). Login: /User/LoginITU → girisv3 → back (same SSO walker as Ninova/OBS).
+// Top-up is a form POST to /Kart/Odeme that lands on Akbank's 3D page; we hand that POST to a WebView and never touch card data.
+
+export const KK = 'https://kampuskart.itu.edu.tr';
+
+// Kampüs Kart pages open a red "Çerez Politikası" modal until the ASP.NET consent cookie is set (the notice itself says
+// continuing counts as consent). On its pages only: set that cookie (same string the site's OK button writes) and hide
+// the modal on the page that is already rendered. Bank pages are untouched.
+export const NO_COOKIE_MODAL = `(function () {
+  if (location.hostname !== 'kampuskart.itu.edu.tr') return;
+  document.cookie = '.AspNet.Consent=yes; max-age=31536000; path=/; secure; samesite=none';
+  var s = document.createElement('style');
+  s.textContent = '#DialogEdit:has(#cookieConsent), body:has(#cookieConsent) .modal-backdrop { display: none !important; }' +
+    ' body:has(#cookieConsent) { overflow: auto !important; }';
+  (document.head || document.documentElement).appendChild(s);
+})(); true;`;
+
+export async function kartHome() {
+  let p = await page(`${KK}/`);
+  if (/\/User\/Log/i.test(p.url)) {
+    await webLogin(`${KK}/User/LoginITU`, 'kampuskart.itu.edu.tr');
+    p = await page(`${KK}/`);
+  }
+  const k = parseKart(await p.res.text());
+  if (!k.form.__RequestVerificationToken) throw new Error('Kampüs Kart oturumu açılamadı');
+  return k;
+}
+
+// WebView source for "Yemekhane Karta Para Yükleme" with a fresh antiforgery token. amount in TL.
+export async function topUpRequest(amount: number) {
+  const { form } = await kartHome();
+  const min = parseFloat(form.YUKLEME_MIN || '0');
+  if (!(amount > 0) || amount < min) throw new Error(`En az ${min.toFixed(2)} ₺ yüklenebilir`);
+  return {
+    uri: `${KK}/Kart/Odeme`, method: 'POST' as const,
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: formBody({ ...form, ISLEM: 'ParaYukle', TALEP_NEDEN_ID: '', TUTAR: amount.toFixed(2) }),
+  };
+}
+
+// ─── ninova ──────────────────────────────────────────────────────────────────────────────────────────────
+// Ninova files. Two channels, both live-verified (see REVERSE_ENGINEERING.md §6):
+//  1. Resource files: mobile Token → NinovaCreateFileSystemToken → GET {Path}{fsToken}/odev/{OdevId}. No web login.
+//  2. "Yüklediğiniz ödev dosyalarını indirin": Ninova web postback. Needs a web session, which we open
+//     silently with the stored creds via plain-HTTP girisv3 login. The native cookie jar carries cookies across redirects.
+export type { Course, NinovaFile, Post, Thread } from './logic';
+
+const ninovaBASE = 'https://ninova.itu.edu.tr';
+
+export type Odev = { OdevId: number; DersKodu: string; OdevBaslik: string; OdevTeslimBitis: string;
+  DosyaList: { DosyaAdi: string; Path: string }[]; DetailQuery: string };
+
+// "&DersId=19940&SinifId=120016&OdevId=261903" → web page path
+export const odevPath = (o: Odev) => {
+  const q = Object.fromEntries(o.DetailQuery.split('&').filter(Boolean).map((p) => p.split('=')));
+  return `/Sinif/${q.DersId}.${q.SinifId}/Odev/${o.OdevId}`;
+};
+
+// Already logged in → Ninova skips girisv3.
+const ensureWebSession = () => webLogin(`${ninovaBASE}/Login.aspx?ReturnUrl=/Kampus1`, 'ninova.itu.edu.tr');
+
+export async function saveAndShare(name: string, bytes: Uint8Array, mime: string) {
+  const f = new File(Paths.cache, name.replace(/[\\/:*?"<>|]/g, '_'));
+  f.create({ overwrite: true });
+  await f.write(bytes);
+  await Sharing.shareAsync(f.uri, { mimeType: mime, dialogTitle: name });
+}
+
+// 1. Instructor's resource file of an assignment.
+export async function openResourceFile(o: Odev, file: Odev['DosyaList'][number]) {
+  const { Token } = await ituLive.call<ApiResult & { Token: string }>('NinovaCreateFileSystemToken', {}, { auth: true });
+  const url = `${file.Path.replace(/^http:/, 'https:')}${Token}/odev/${o.OdevId}`;
+  const out = await File.downloadFileAsync(url, new File(Paths.cache, file.DosyaAdi), { idempotent: true });
+  await Sharing.shareAsync(out.uri, { dialogTitle: file.DosyaAdi });
+}
+
+// 2. The files you submitted, as Ninova's zip ("Yüklediğiniz ödev dosyalarını indirin").
+export async function downloadSubmitted(o: Odev) {
+  await ensureWebSession();
+  const url = ninovaBASE + odevPath(o);
+  const p = await page(url);
+  const html = await p.res.text();
+  if (!/lbOdevDosyalar/.test(html)) throw new Error('Bu ödeve henüz dosya yüklememişsin');
+  const r = await page(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: formBody({ ...hiddenFields(html), __EVENTTARGET: 'ctl00$ContentPlaceHolder1$lbOdevDosyalar', __EVENTARGUMENT: '' }),
+  });
+  if (!/zip/.test(r.res.headers.get('content-type') ?? '')) throw new Error('Ninova dosyayı vermedi, tekrar dene');
+  const bytes = new Uint8Array(await r.res.arrayBuffer());
+  await saveAndShare(`${o.DersKodu} ${o.OdevBaslik}.zip`, bytes, 'application/zip');
+}
+
+// 3. Upload a submission (web only; the official app can't). REPLACES the previous submission.
+export async function uploadSubmission(o: Odev, file: { uri: string; name: string; mimeType?: string; size?: number }) {
+  if ((file.size ?? 0) > 50 * 1024 * 1024) throw new Error('Dosya 50 MB sınırını aşıyor');
+  await ensureWebSession();
+  const url = `${ninovaBASE}${odevPath(o)}/OdevGonder`;
+  const html = await (await page(url)).res.text();
+  const field = /name="([^"]*\$fuUpload)"/.exec(html)?.[1];
+  if (!field) throw new Error('Bu ödeve yükleme kapalı');
+  const fd = new FormData();
+  for (const [k, v] of Object.entries({ ...hiddenFields(html), __EVENTTARGET: 'ctl00$ContentPlaceHolder1$lbEkle', __EVENTARGUMENT: '' })) fd.append(k, v);
+  fd.append(field, { uri: file.uri, name: file.name, type: file.mimeType ?? 'application/octet-stream' } as any); // RN file part
+  const r = await page(url, { method: 'POST', body: fd });
+  if (!/uyari-yesil/.test(await r.res.text())) throw new Error('Ninova yüklemeyi onaylamadı (dosya türünü kontrol et)');
+}
+
+// 4. Course files ("Ders Dosyaları"), scraped from the web (mobile NinovaGetirDosyalar returns empty).
+export async function listCourses() {
+  await ensureWebSession();
+  return parseCourses(await (await page(`${ninovaBASE}/Kampus1`)).res.text());
+}
+
+export async function listFiles(path: string) {
+  await ensureWebSession();
+  return parseFiles(await (await page(ninovaBASE + path)).res.text());
+}
+
+// A ?g link is either a file (attachment) or a folder (HTML listing). Files are shared; folders return their rows.
+export async function openNinovaFile(f: NinovaFile): Promise<NinovaFile[] | null> {
+  await ensureWebSession();
+  const { res } = await page(ninovaBASE + f.href);
+  const type = res.headers.get('content-type') ?? '';
+  const disp = res.headers.get('content-disposition') ?? '';
+  // A real file always comes as an attachment — even .html documents (content-type text/html). A folder listing is
+  // plain text/html with no attachment, so only then parse it as a folder. (Before, .html files opened as empty folders.)
+  if (/text\/html/.test(type) && !/attachment/i.test(disp)) {
+    const html = await res.text();
+    if (/girisv3|tbPassword/.test(res.url + html.slice(0, 2000))) throw new Error('Ninova oturumu açılamadı');
+    return parseFiles(html);
+  }
+  // Prefer the server's filename (has the real extension, e.g. .html/.pdf); the listing name often has none.
+  const cd = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disp)?.[1];
+  let name = f.name;
+  if (cd) { try { name = decodeURIComponent(cd); } catch { name = cd; } }
+  // shortcut: whole file in memory; fine for course PDFs, stream to disk if 100MB+ files show up.
+  await saveAndShare(name, new Uint8Array(await res.arrayBuffer()), type.split(';')[0] || 'application/octet-stream');
+  return null;
+}
+
+// 5. Message boards ("Mesaj Panosu"), scraped per course: the mobile feed (GetNinovaSinif) only returns your own posts.
+export type BoardThread = Thread & { code: string; ts: number };
+// Boards that didn't load come back in `failed` (course codes), so the screen says so instead of silently missing them.
+export async function listBoard(): Promise<{ threads: BoardThread[]; failed: string[] }> {
+  const courses = await listCourses();
+  const failed: string[] = [];
+  const boards = await Promise.all(courses.map(async (c) => {
+    const code = c.code || c.label;
+    try {
+      const { res, url } = await page(`${ninovaBASE}${c.path}/MesajPanosu`);
+      if (!res.ok || /girisv3|Login\.aspx/i.test(url)) throw new Error(code);
+      return parseBoard(await res.text()).map((t) => ({ ...t, code, ts: trDate(t.date) }));
+    } catch { failed.push(code); return []; }
+  }));
+  return { threads: boards.flat().sort((a, b) => b.ts - a.ts), failed: [...new Set(failed)] }; // newest first across all courses
+}
+
+export async function getThread(href: string) {
+  await ensureWebSession();
+  return parseThread(await (await page(ninovaBASE + href)).res.text());
+}
+
+// Board postbacks (plain WebForms, no __EVENTVALIDATION). These are visible to the whole class.
+async function boardPostback(url: string, target: string, fields: Record<string, string>) {
+  await ensureWebSession();
+  const html = await (await page(url)).res.text();
+  if (!Object.keys(fields).every((k) => html.includes(`name="${k}"`))) throw new Error('Bu panoya yazılamıyor');
+  const { res } = await page(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: formBody({ ...hiddenFields(html), ...fields, __EVENTTARGET: target, __EVENTARGUMENT: '' }) });
+  return { before: html, after: await res.text() };
+}
+
+export async function replyThread(href: string, text: string) {
+  const { before, after } = await boardPostback(ninovaBASE + href, 'ctl00$ContentPlaceHolder1$lbMesajEkle',
+    { ctl00$ContentPlaceHolder1$txtMesaj: text });
+  const posts = parseThread(after);
+  if (posts.length <= parseThread(before).length) throw new Error('Ninova mesajı kaydetmedi');
+  return posts;
+}
+
+export async function newThread(coursePath: string, title: string, text: string) {
+  const url = `${ninovaBASE}${coursePath}/MesajPanosu`;
+  await boardPostback(url, 'ctl00$ContentPlaceHolder1$lbEkle',
+    { ctl00$ContentPlaceHolder1$txtBaslik: title, ctl00$ContentPlaceHolder1$txtIcerik: text });
+  const board = parseBoard(await (await page(url)).res.text());
+  if (!board.some((t) => t.title.trim() === title.trim())) throw new Error('Ninova konuyu kaydetmedi');
+}
+
+// ─── ituhelper (io) ──────────────────────────────────────────────────────────────────────────────────────
+// Community course data from itu-helper (github.com/itu-helper/data), pipe-separated.
+// Used for empty-room lookup and prerequisite text — things the student APIs don't expose.
+// Cached a day in AsyncStorage; these files are a few MB and change rarely.
+
+const ituhelperioBASE = 'https://raw.githubusercontent.com/itu-helper/data/refs/heads/main';
+const DAY = 24 * 60 * 60 * 1000;
+
+async function psv(name: string): Promise<string[][]> {
+  const key = `ituhelper:${name}`;
+  const cached = await AsyncStorage.getItem(key).catch(() => null);
+  if (cached) {
+    const { t, rows } = JSON.parse(cached);
+    if (Date.now() - t < DAY) return rows;
+  }
+  const text = await (await fetch(`${ituhelperioBASE}/${name}`)).text();
+  const rows = text.split('\n').filter(Boolean).map((l) => l.split('|').map((c) => c.trim()));
+  AsyncStorage.setItem(key, JSON.stringify({ t: Date.now(), rows })).catch(() => {});
+  return rows;
+}
+
+export type Building = { code: string; name: string };
+export const buildings = () => psv('building_codes.psv').then((r) => r.map(([code, name]) => ({ code, name }))
+  .filter((b) => b.code).sort((a, b) => a.name.localeCompare(b.name, 'tr')));
+
+
+// Rooms in `building` free *right now* (not booked by any lesson at the current weekday+time), plus each room's next booking today.
+export const emptyRooms = async (building: string) => freeRooms(await psv('lessons.psv'), building, new Date());
+
+
+// courses.psv: code|title|lang|credits|ects|prereqText|type|description. prereqText "Yok" = none.
+export type CatalogCourse = { code: string; title: string; prereq: string };
+export async function searchCourses(query: string): Promise<CatalogCourse[]> {
+  const q = query.trim().toUpperCase().replace(/\s+/g, '');
+  if (q.length < 2) return [];
+  const rows = await psv('courses.psv');
+  return rows.filter(([code]) => code && code.replace(/\s+/g, '').toUpperCase().includes(q))
+    .slice(0, 40).map(([code, title, , , , prereq]) => ({ code, title, prereq: (prereq ?? '').trim() || 'Yok' }));
+}
+
+
+// Courses that list `code` among their prerequisites ("bu ders neyi açar").
+export async function unlocks(code: string): Promise<string[]> {
+  const re = new RegExp(`(^|[^A-Z0-9])${code.replace(/\s+/g, ' ')}( |$)`);
+  const out = new Set<string>();
+  for (const [c, , , , , prereq] of await psv('courses.psv')) if (prereq && re.test(prettyPrereq(prereq))) out.add(c);
+  return [...out].sort();
+}

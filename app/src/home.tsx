@@ -1,0 +1,303 @@
+import { type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
+import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
+import { Avatar, Banner, Button, Card, Dialog, HelperText, Icon, IconButton, List, Portal, Text, TextInput, useTheme } from 'react-native-paper';
+import type { WebViewProps } from 'react-native-webview';
+import { ituLive, kartHome, KK, type LoginSession, NO_COOKIE_MODAL, type Odev, topUpRequest } from './api';
+import { fmtDate, foodIcon, type Kart, parseDate, parseTL } from './logic';
+import { BarSpace, DrawerCtx, Header, ListGroup, LoadScroll, useLoad, WebModal } from './ui';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+// ─── KartCard ────────────────────────────────────────────────────────────────────────────────────────────
+const QUICK = [50, 100, 200];
+// Site labels → readable Turkish; unknown rows fall back to the site's own label.
+const LABELS: Record<string, string> = { 'YEMEKHANE BAKİYE': 'Yemekhane bakiyesi', 'BAKİYE BEKLEYEN': 'Bekleyen bakiye' };
+const label = (k: string) => LABELS[k] ?? k.toLocaleLowerCase('tr');
+
+// Kampüs Kart balance + "Para yükle" (amount → confirm → Akbank 3D page in a WebView).
+export function KartCard() {
+  const [kart, setKart] = useState<Kart | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [amount, setAmount] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [web, setWeb] = useState<WebViewProps['source'] | null>(null);
+  const [sawBank, setSawBank] = useState(false);
+
+  const load = useCallback(() => { setError(null); kartHome().then(setKart, (e) => setError(e?.message ?? 'Kampüs Kart yüklenemedi')); }, []);
+  useEffect(load, [load]);
+
+  const tl = parseTL(amount);
+  const start = async () => {
+    setBusy(true); setError(null);
+    try { setWeb(await topUpRequest(tl)); setSawBank(false); setAsking(false); }
+    catch (e: any) { setError(e?.message ?? 'Ödeme başlatılamadı'); }
+    setBusy(false);
+  };
+  // Money leaves the account: always an explicit second yes before the payment page opens.
+  const confirm = () => Alert.alert('Yüklemeyi onayla',
+    `Kampüs Kart'a ${tl.toFixed(2).replace('.', ',')} ₺ yüklenecek. Akbank'ın ödeme sayfasına geçilsin mi?`,
+    [{ text: 'Vazgeç', style: 'cancel' }, { text: 'Onayla', onPress: start }]);
+  const [main, ...rest] = kart?.rows ?? [];
+  const { colors: c, dark } = useTheme();
+  // Light: solid brand block. Dark: the container tone, so it doesn't glare.
+  const bg = dark ? c.primaryContainer : c.primary, fg = dark ? c.onPrimaryContainer : c.onPrimary;
+  const on = { color: fg };
+  const shown = rest.filter(([, v]) => !/^0[,.]00\b/.test(v)); // hide "Bekleyen bakiye: 0,00 ₺"
+
+  return (
+    // Expressive hero tile: brand-primary block with one squared-off corner.
+    <Card mode="contained" style={[styles.card, { backgroundColor: bg }]}>
+      <Card.Content style={styles.content}>
+        <View style={styles.row}>
+          <List.Icon color={fg} icon="credit-card-outline" />
+          <Text variant="labelLarge" style={[on, styles.dim, styles.flex]} numberOfLines={1}>
+            {main ? label(main[0]) : 'Kampüs Kart'}{kart?.cardNo ? ` · ${kart.cardNo}` : ''}
+          </Text>
+        </View>
+        <View style={styles.row}>
+          <View style={styles.flex}>
+            {kart ? <Text variant="displaySmall" style={[on, styles.big]}>{main?.[1] ?? '—'}</Text>
+              : <Text style={on}>{error ?? 'Yükleniyor…'}</Text>}
+          </View>
+          {!kart && !!error ? <Button textColor={fg} onPress={load}>Tekrar dene</Button>
+            : <Button mode="contained" icon="plus" buttonColor={dark ? c.primary : c.primaryContainer} textColor={dark ? c.onPrimary : c.onPrimaryContainer}
+                disabled={!kart} onPress={() => setAsking(true)}>Yükle</Button>}
+        </View>
+        {shown.map(([k, v]) => <Text key={k} variant="bodySmall" style={[on, styles.dim]}>{label(k)}: {v}</Text>)}
+        {!!error && kart && <HelperText type="error">{error}</HelperText>}
+      </Card.Content>
+
+      <Portal>
+        <Dialog visible={asking} onDismiss={() => setAsking(false)}>
+          <Dialog.Title>Yemekhane karta para yükle</Dialog.Title>
+          <Dialog.Content>
+            <View style={styles.quick}>{QUICK.map((q) => <Button key={q} mode="outlined" compact onPress={() => setAmount(String(q))}>{q} ₺</Button>)}</View>
+            <TextInput mode="outlined" label="Tutar" keyboardType="decimal-pad" value={amount} onChangeText={setAmount} right={<TextInput.Affix text="₺" />} />
+            {!!amount.trim() && !(tl > 0) && <HelperText type="error">Tutarı 150 ya da 150,50 gibi yaz</HelperText>}
+            <HelperText type="info">Akbank'ın güvenli ödeme sayfası açılacak; kart bilgilerin uygulamadan geçmez.</HelperText>
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button onPress={() => setAsking(false)}>Vazgeç</Button>
+            <Button mode="contained" loading={busy} disabled={!(tl > 0) || busy} onPress={confirm}>{tl > 0 ? `${tl.toFixed(2)} ₺ öde` : 'Öde'}</Button>
+          </Dialog.Actions>
+        </Dialog>
+      </Portal>
+      <WebModal title="Para yükleme" source={web} inject={NO_COOKIE_MODAL} onClose={() => {
+          const close = () => { setWeb(null); load(); };
+          // An abandoned 3D step leaves a pending provision that blocks new top-ups for a while.
+          if (!sawBank) return close();
+          Alert.alert('Ödeme yarıda kalacak', 'Bankadaki provizyon bir süre açık kalabilir ve bu sürede yeni yükleme yapılamaz. Kapatılsın mı?',
+            [{ text: 'Devam et', style: 'cancel' }, { text: 'Kapat', style: 'destructive', onPress: close }]);
+        }}
+        onNavigate={(url) => {
+          if (!url.startsWith(KK)) setSawBank(true);
+          // Back on the Kampüs Kart home after the bank step → done; close and refresh the balance.
+          if (sawBank && (url === `${KK}/` || url.startsWith(`${KK}/Home`))) { setWeb(null); load(); }
+        }} />
+    </Card>
+  );
+}
+
+const styles = StyleSheet.create({
+  quick: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  card: { borderRadius: 32, borderBottomLeftRadius: 12 },
+  content: { gap: 4, paddingVertical: 16 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  flex: { flex: 1 },
+  big: { fontWeight: '800', letterSpacing: -1 },
+  dim: { opacity: 0.8 },
+});
+
+// ─── HomeScreen ──────────────────────────────────────────────────────────────────────────────────────────
+type Food = { Baslik: string; Tarih: string; Yemek: string[] };
+type Props = { session: LoginSession; go: (k: string) => void; gno: number | null; unread: number };
+
+const DAY = 86400000;
+const left = (d: Date) => {
+  const ms = d.getTime() - Date.now();
+  if (ms < DAY) return { big: `${Math.max(1, Math.round(ms / 3600000))}`, unit: 'saat' };
+  return { big: `${Math.round(ms / DAY)}`, unit: 'gün' };
+};
+
+// Bento home: big tonal tiles (Material 3 Expressive shapes) that open their module on tap.
+export function HomeScreen({ session, go, gno, unread }: Props) {
+  const t = useTheme();
+  const insets = useSafeAreaInsets();
+  const openDrawer = useContext(DrawerCtx);
+  const [food, setFood] = useState<Food | null>(null);
+  const [odevler, setOdevler] = useState<Odev[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    setLoading(true); setError(null);
+    // Independent calls: one failing section shouldn't blank the others.
+    const [f, o] = await Promise.allSettled([ituLive.getFoodMenus(), ituLive.getUpcomingAssignments()]);
+    if (f.status === 'fulfilled') setFood({ Baslik: f.value.Baslik, Tarih: f.value.Tarih, Yemek: f.value.Yemek ?? [] });
+    if (o.status === 'fulfilled') setOdevler(o.value.OdevList ?? []);
+    if ([f, o].every((r) => r.status === 'rejected')) setError('Bağlantı hatası');
+    setLoading(false);
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  const upcoming = odevler.map((o) => ({ o, d: parseDate(o.OdevTeslimBitis) })).filter((x) => x.d.getTime() > Date.now())
+    .sort((a, b) => a.d.getTime() - b.d.getTime());
+  const [next, ...later] = upcoming;
+  const today = new Date().toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' }).toLocaleUpperCase('tr');
+  const c = t.colors;
+
+  return (
+    <View style={[homeStyles.flex, { paddingTop: insets.top }]}>
+      <ScrollView contentContainerStyle={homeStyles.body} refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}>
+        <View style={homeStyles.head}>
+          <View style={homeStyles.flex}>
+            <Text variant="labelLarge" style={{ color: c.primary, letterSpacing: 0.6 }}>{today}</Text>
+            <Text style={[homeStyles.hello, { color: c.onBackground }]} numberOfLines={2}>Merhaba, {session.FirstName}</Text>
+          </View>
+          <IconButton icon="menu" mode="contained-tonal" size={26} style={homeStyles.menu} onPress={openDrawer} accessibilityLabel="Menü" />
+        </View>
+
+        {error && <Banner visible actions={[{ label: 'Tekrar dene', onPress: load }]}>{error}</Banner>}
+        <KartCard />
+
+        <View style={homeStyles.row}>
+          <Tile bg={c.tertiaryContainer} fg={c.onTertiaryContainer} style={homeStyles.tall} onPress={() => go('ninova')} label="En yakın teslim">
+            {next ? (
+              <>
+                <Text style={[homeStyles.num, { color: c.onTertiaryContainer }]}>{left(next.d).big}<Text style={homeStyles.unit}> {left(next.d).unit}</Text></Text>
+                <Text variant="titleSmall" numberOfLines={1} style={{ color: c.onTertiaryContainer }}>{next.o.DersKodu} · {next.o.OdevBaslik}</Text>
+                {/* The tall tile has room for what's after the first deadline. */}
+                <View style={homeStyles.later}>
+                  {later.slice(0, 3).map(({ o, d }) => (
+                    <View key={o.OdevId} style={homeStyles.laterRow}>
+                      <Text variant="bodySmall" numberOfLines={1} style={[homeStyles.flex, { color: c.onTertiaryContainer }]}>{o.DersKodu}</Text>
+                      <Text variant="labelMedium" style={{ color: c.onTertiaryContainer }}>{left(d).big} {left(d).unit}</Text>
+                    </View>
+                  ))}
+                </View>
+              </>
+            ) : <Text variant="titleMedium" style={{ color: c.onTertiaryContainer, marginTop: 'auto' }}>{loading ? '…' : 'Teslim yok'}</Text>}
+          </Tile>
+          <View style={homeStyles.col}>
+            <Tile bg={c.secondaryContainer} fg={c.onSecondaryContainer} style={homeStyles.blob} onPress={() => go('kepler')} label="GNO">
+              <Text style={[homeStyles.num, { color: c.onSecondaryContainer }]}>{gno == null ? '–' : gno.toFixed(2).replace('.', ',')}</Text>
+            </Tile>
+            <Tile bg={c.primaryContainer} fg={c.onPrimaryContainer} onPress={() => go('notif')} label="Bildirim">
+              <Text style={[homeStyles.num, { color: c.onPrimaryContainer }]}>{unread}</Text>
+            </Tile>
+          </View>
+        </View>
+
+        <Pressable onPress={() => go('food')} accessibilityRole="button" accessibilityLabel="Yemek menüsü"
+          style={[homeStyles.card, homeStyles.food, { backgroundColor: c.elevation.level2 }]}>
+          <Text variant="titleLarge" style={[homeStyles.bold, { color: c.onSurface }]}>{food?.Baslik ?? 'Günün menüsü'}</Text>
+          <View style={homeStyles.chips}>
+            {food?.Yemek.length ? food.Yemek.map((y, i) => (
+              <View key={i} style={[homeStyles.chip, { backgroundColor: c.secondaryContainer }]}><Icon source={foodIcon('', y)} size={18} color={c.onSecondaryContainer} /><Text variant="labelLarge" style={{ color: c.onSecondaryContainer }}>{y}</Text></View>
+            )) : <Text style={{ color: c.onSurfaceVariant }}>{loading ? 'Yükleniyor…' : 'Menü bulunamadı.'}</Text>}
+          </View>
+        </Pressable>
+        <BarSpace />
+      </ScrollView>
+    </View>
+  );
+}
+
+function Tile({ bg, fg, label, style, onPress, children }: { bg: string; fg: string; label: string; style?: ViewStyle; onPress: () => void; children: ReactNode }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label}
+      android_ripple={{ foreground: true }} style={[homeStyles.tile, { backgroundColor: bg }, style]}>
+      <View style={homeStyles.tileHead}><Text variant="labelLarge" style={{ color: fg }}>{label}</Text><Icon source="arrow-top-right" size={16} color={fg} /></View>
+      {children}
+    </Pressable>
+  );
+}
+
+const homeStyles = StyleSheet.create({
+  flex: { flex: 1 },
+  body: { padding: 16, gap: 10, paddingBottom: 24 },
+  head: { flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: 4, paddingTop: 8, paddingBottom: 6 },
+  hello: { fontSize: 32, lineHeight: 38, fontWeight: '800', letterSpacing: -0.5, marginTop: 4 },
+  menu: { borderRadius: 18, width: 52, height: 52, margin: 0 },
+  row: { flexDirection: 'row', gap: 10 },
+  col: { flex: 1, gap: 10 },
+  tile: { borderRadius: 28, padding: 18, overflow: 'hidden', flex: 1 },
+  tall: { minHeight: 200 },
+  later: { marginTop: 'auto', gap: 4, paddingTop: 12 },
+  laterRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  blob: { borderTopLeftRadius: 60, borderTopRightRadius: 60 },
+  tileHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  num: { fontSize: 34, fontWeight: '800', letterSpacing: -0.5, marginTop: 4 },
+  unit: { fontSize: 18, fontWeight: '600' },
+  card: { borderRadius: 28 },
+  food: { padding: 20, gap: 12 },
+  bold: { fontWeight: '800' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: { borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  pad: { padding: 16 },
+});
+
+// ─── KampusKartScreen ────────────────────────────────────────────────────────────────────────────────────
+// Other Kampüs Kart payments open as the site itself (session cookies are shared with the WebView).
+const LINKS: [string, string, string][] = [
+  ['Kütüphane ceza ödeme', '/Kutuphane/OdemeITU', 'book-outline'],
+  ['Fitness / Havuz / Stadyum', '/SosyalTesis/Odeme', 'swim'],
+  ['Halı saha / Tenis / Padel', '/SosyalTesis/OdemeDiger', 'tennis'],
+  ['Kampüs Kart sitesi', '/', 'web'],
+];
+
+export function KampusKartScreen() {
+  const [open, setOpen] = useState<[string, string] | null>(null);
+  return (
+    <View style={kampusKartStyles.flex}>
+      <Header title="Kampüs Kart" />
+      <ScrollView contentContainerStyle={kampusKartStyles.body}>
+        <KartCard />
+        <List.Section>
+          {LINKS.map(([t, path, icon]) => (
+            <List.Item key={path} title={t} left={(p) => <List.Icon {...p} icon={icon} />} onPress={() => setOpen([t, path])} />
+          ))}
+        </List.Section>
+        <BarSpace />
+      </ScrollView>
+      <WebModal title={open?.[0] ?? ''} source={open ? { uri: KK + open[1] } : null} inject={NO_COOKIE_MODAL} onClose={() => setOpen(null)} />
+    </View>
+  );
+}
+
+const kampusKartStyles = StyleSheet.create({ flex: { flex: 1 }, body: { padding: 12, gap: 12 } });
+
+// ─── ProfileScreen ───────────────────────────────────────────────────────────────────────────────────────
+export function ProfileScreen({ session }: { session: LoginSession }) {
+  const cards = useLoad(() => ituLive.getCardBalance());
+  const initials = `${session.FirstName[0] ?? ''}${session.LastName[0] ?? ''}`;
+  return (
+    <View style={profileStyles.flex}>
+      <Header title="Profil" />
+      <LoadScroll state={cards}>
+        <Card style={profileStyles.card} mode="contained">
+          <Card.Content style={profileStyles.me}>
+            <Avatar.Text size={64} label={initials} />
+            <View style={profileStyles.flex}>
+              <Text variant="titleLarge">{session.FirstName} {session.LastName}</Text>
+              <Text variant="bodyMedium">{session.UnitName}</Text>
+            </View>
+          </Card.Content>
+        </Card>
+        <ListGroup title="Hesap">
+        <List.Item key="no" title="Öğrenci numarası" description={session.ITUNumber} left={(p) => <List.Icon {...p} icon="card-account-details-outline" />} />
+        <List.Item key="mail" title="E-posta" description={`${session.UserName}@itu.edu.tr`} left={(p) => <List.Icon {...p} icon="email-outline" />} />
+        <List.Item key="until" title="Oturum geçerlilik" description={fmtDate(session.ValidUntil)} left={(p) => <List.Icon {...p} icon="shield-check-outline" />} />
+        </ListGroup>
+        {!!cards.data?.CardList?.length && <ListGroup title="Kartlar">
+        {(cards.data?.CardList ?? []).map((c: any, i: number) => (
+          <List.Item key={i} title={`${c.KartTipi} kart`} description={`${c.Bakiye} ₺`} left={(p) => <List.Icon {...p} icon="credit-card-outline" />} />
+        ))}
+        </ListGroup>}
+      </LoadScroll>
+    </View>
+  );
+}
+
+const profileStyles = StyleSheet.create({ flex: { flex: 1 }, card: { margin: 16, borderRadius: 28 }, me: { flexDirection: 'row', alignItems: 'center', gap: 16 } });

@@ -1,0 +1,179 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as BackgroundTask from 'expo-background-task';
+import * as Notifications from 'expo-notifications';
+import * as TaskManager from 'expo-task-manager';
+import { ituLive, kepler, loadSaved, type Notification } from './api';
+import { cleanText, diff, fmtDate, type Item, parseDate, take } from './logic';
+import { useCallback, useEffect, useState } from 'react';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Appbar, Banner, Chip, List, Text } from 'react-native-paper';
+import { Accordion, BarSpace, Header, LinkText } from './ui';
+
+// ─── notify ──────────────────────────────────────────────────────────────────────────────────────────────
+// Local notifications instead of the official app's Firebase push (we can't get those):
+//  - every ~30 min in the background: new ITU notifications, new Ninova assignments, new Kepler in-term grades;
+//  - a reminder 1 day before each open assignment's deadline (scheduled on the phone, no polling needed).
+// A source's first successful load only records what exists, so old items don't fire (notifyState.ts). State lives in AsyncStorage.
+
+const TASK = 'itu-check';
+const STATE = 'notify.state';
+const DAY = 864e5;
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
+});
+
+const say = (title: string, body: string) => Notifications.scheduleNotificationAsync({ content: { title, body }, trigger: null });
+
+// Grades change rarely, but checking them is the heavy part (full girisv3 SSO + a request per class). Doing it every
+// 30 min drained the battery, so the background run only checks Kepler every few hours. Notifications/assignments stay 30 min.
+const KEPLER_EVERY = 3 * 3600e3;
+
+// Everything worth a notification right now, which sources loaded, and the Ninova feed (reused for deadlines).
+async function collect(withKepler: boolean) {
+  const items: Item[] = [], ok: string[] = [];
+  const [notif, feed] = await Promise.allSettled([ituLive.getNotifications(), ituLive.getNinovaFeed()]);
+  if (notif.status === 'fulfilled') {
+    ok.push('n');
+    for (const n of notif.value.NotificationList ?? []) if (!n.IsRead) items.push([`n:${n.NotificationObjectId}`, (n.Title ?? '').trim(), n.SummaryText ?? '']);
+  }
+  if (feed.status === 'fulfilled') {
+    ok.push('o');
+    for (const o of feed.value.NinovaOdevListesi ?? []) items.push([`o:${o.OdevId}`, `Yeni ödev · ${o.DersKodu}`, o.OdevBaslik]);
+  }
+  // Kepler needs a web login; skip quietly if it fails. Throttled (see KEPLER_EVERY).
+  if (withKepler) try {
+    const ds = await kepler.donemler();
+    const cur = Math.max(...ds.map((d) => d.akademikDonemId));
+    for (const s of await kepler.siniflar(cur))
+      for (const g of await kepler.donemIci(s.sinifId))
+        if (g.not != null && String(g.not).trim())
+          items.push([`g:${s.sinifId}:${g.sinifBasariDegerlendirmeOlcutuId ?? g.degerlendirmeOlcutuAdi}`, `Not girildi · ${s.bransKodu} ${s.dersKodu}`, `${g.degerlendirmeOlcutuAdi}: ${g.not}`]);
+    ok.push('g');
+  } catch {}
+  return { items, ok, odevler: feed.status === 'fulfilled' ? feed.value.NinovaOdevListesi ?? [] : null };
+}
+
+// Deadline reminders: one per open assignment, 24 h before; rescheduled each run (identifier = OdevId, so no dupes).
+async function scheduleDeadlines(odevler: any[]) {
+  for (const o of odevler) {
+    const at = +parseDate(o.OdevTeslimBitis) - DAY;
+    if (at <= Date.now()) continue;
+    await Notifications.scheduleNotificationAsync({
+      identifier: `deadline-${o.OdevId}`,
+      content: { title: `Yarın teslim · ${o.DersKodu}`, body: o.OdevBaslik },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(at) },
+    });
+  }
+}
+
+export async function runCheck() {
+  if (!(await loadSaved())) return;
+  const raw = await AsyncStorage.getItem(STATE);
+  const state = raw ? JSON.parse(raw) : null;
+  const now = Date.now();
+  const withKepler = !state?.lastKepler || now - state.lastKepler > KEPLER_EVERY;
+  const { items, ok, odevler } = await collect(withKepler);
+  const { say: news, next } = diff(state, items, ok);
+  for (const [, t, b] of news) await say(t, b);
+  await AsyncStorage.setItem(STATE, JSON.stringify({ ...next, lastKepler: withKepler ? now : state?.lastKepler }));
+  if (odevler) await scheduleDeadlines(odevler).catch(() => {});
+}
+
+TaskManager.defineTask(TASK, async () => {
+  try { await runCheck(); return BackgroundTask.BackgroundTaskResult.Success; }
+  catch { return BackgroundTask.BackgroundTaskResult.Failed; }
+});
+
+// Called on app start (and from Settings): ask permission, register/unregister the background check.
+export async function setNotifications(on: boolean) {
+  if (!on) {
+    await BackgroundTask.unregisterTaskAsync(TASK).catch(() => {});
+    await Notifications.cancelAllScheduledNotificationsAsync();
+    return false;
+  }
+  const { granted } = await Notifications.requestPermissionsAsync();
+  if (!granted) return false;
+  await BackgroundTask.registerTaskAsync(TASK, { minimumInterval: 30 }).catch(() => {});
+  runCheck().catch(() => {});
+  return true;
+}
+
+// ─── NotificationsScreen ─────────────────────────────────────────────────────────────────────────────────
+// Course code ("BLG 223E", "ATA 121") from the notification text, so the list shows which class it's about without
+// opening each one. ITU notification titles are generic ("Sınıfınıza Duyuru Eklendi"); the course is in the body.
+const COURSE = /\b([A-ZÇĞİÖŞÜ]{2,4})\s?(\d{3}[A-Z]{0,2})\b/;
+export const courseOf = (n: Pick<Notification, 'Title' | 'SummaryText' | 'ContentText'>) => {
+  const m = COURSE.exec(`${n.Title} ${n.SummaryText ?? ''} ${n.ContentText ?? ''}`);
+  return m ? `${m[1]} ${m[2]}` : null;
+};
+
+export function NotificationsScreen({ onUnread }: { onUnread: (n: number) => void }) {
+  const [items, setItems] = useState<Notification[]>([]);
+  const [unread, setUnread] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true); setError(null);
+    try {
+      const r = await (take<Awaited<ReturnType<typeof ituLive.getNotifications>>>('notif') ?? ituLive.getNotifications());
+      setItems(r.NotificationList ?? []);
+      setUnread(r.CountUnread ?? 0);
+    } catch (e: any) { setError(e?.message ?? 'Bildirimler yüklenemedi'); }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { onUnread(unread); }, [unread, onUnread]);
+
+  // Optimistic: flip locally, roll back if the server refuses.
+  const markRead = (n: Notification) => {
+    if (n.IsRead) return;
+    const set = (v: boolean) => {
+      setItems((xs) => xs.map((x) => x.NotificationObjectId === n.NotificationObjectId ? { ...x, IsRead: v } : x));
+      setUnread((u) => Math.max(0, u + (v ? -1 : 1)));
+    };
+    set(true);
+    ituLive.markNotificationRead(n.NotificationObjectId).catch(() => set(false));
+  };
+  const markAll = async () => {
+    try { await ituLive.markAllNotificationsRead(); setItems((xs) => xs.map((x) => ({ ...x, IsRead: true }))); setUnread(0); }
+    catch (e: any) { setError(e?.message ?? 'İşaretlenemedi'); }
+  };
+
+  return (
+    <View style={styles.flex}>
+      <Header title="Bildirimler" subtitle={unread ? `${unread} okunmamış` : undefined}>
+        {unread > 0 && <Appbar.Action icon="email-open-multiple-outline" accessibilityLabel="Tümünü okundu işaretle" onPress={markAll} />}
+      </Header>
+      <ScrollView refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}>
+        {error && <Banner visible actions={[{ label: 'Tekrar dene', onPress: load }]}>{error}</Banner>}
+        {items.map((n) => (
+          <Accordion key={n.NotificationObjectId} title={n.Title.trim()} titleNumberOfLines={2}
+            titleStyle={!n.IsRead && styles.unread} description={[courseOf(n), fmtDate(n.CreateDate)].filter(Boolean).join(' · ')}
+            onPress={() => markRead(n)}
+            left={(p) => <List.Icon {...p} icon={n.IsRead ? 'bell-outline' : 'bell-badge'} />}>
+            <View style={styles.body}>
+              {!!n.ApplicationName && (
+                <Chip compact style={[styles.chip, { backgroundColor: n.ApplicationTagColor }]} textStyle={styles.chipText}>{n.ApplicationName}</Chip>
+              )}
+              <LinkText>{cleanText(n.ContentText)}</LinkText>
+            </View>
+          </Accordion>
+        ))}
+        {!items.length && <Text style={styles.pad}>{loading ? 'Yükleniyor…' : 'Bildirim yok.'}</Text>}
+        <BarSpace />
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  unread: { fontWeight: '700' },
+  body: { paddingHorizontal: 24, paddingBottom: 16, gap: 8 },
+  chip: { alignSelf: 'flex-start' },
+  chipText: { color: '#fff' },
+  pad: { padding: 24, textAlign: 'center', opacity: 0.7 },
+});

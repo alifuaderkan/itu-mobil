@@ -1,0 +1,348 @@
+import Animated, { Easing, FadeIn, Keyframe, LinearTransition } from 'react-native-reanimated';
+import { Children, type ComponentProps, createContext, isValidElement, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { BackHandler, Dimensions, KeyboardAvoidingView, Linking, Platform, RefreshControl, Easing as RNEasing, ScrollView, StyleProp, StyleSheet, TextStyle, View, ViewStyle } from 'react-native';
+import { Appbar, Banner, Card, Icon, IconButton, List, Portal, ProgressBar, Snackbar, Text, useTheme } from 'react-native-paper';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { splitLinks } from './logic';
+import { WebView, type WebViewProps } from 'react-native-webview';
+import { UA } from './api';
+
+// ─── Motion ──────────────────────────────────────────────────────────────────────────────────────────────
+// AOSP motion. Activity transitions follow Android 14's frameworks/base/core/res/res/anim/activity_{open,close}_enter.xml:
+// the incoming window shifts 10% of the width on the emphasized curve over 450 ms and fades in early.
+// Only the incoming screen animates: the outgoing one is already unmounted, so there's no z-order to fight.
+// Reanimated skips all of this when the phone's "Remove animations" setting is on (ReduceMotion.System).
+export const EMPHASIZED = Easing.bezier(0.2, 0, 0, 1);
+// Same curve for Paper's own (RN Animated) transitions, e.g. the bottom-bar scene switch.
+export const EMPHASIZED_RN = RNEasing.bezier(0.2, 0, 0, 1);
+const DURATION = 450;
+
+export function screenEnter(back = false) {
+  const dx = Dimensions.get('window').width * 0.1 * (back ? -1 : 1);
+  return new Keyframe({
+    0: { opacity: 0, transform: [{ translateX: dx }] },
+    30: { opacity: 1, easing: Easing.linear },
+    100: { transform: [{ translateX: 0 }], easing: EMPHASIZED },
+  }).duration(DURATION);
+}
+
+// Content arriving inside a screen (first load, an expanded row): AOSP's short fade.
+export const contentIn = FadeIn.duration(200).easing(EMPHASIZED);
+
+// Paper indents accordion rows that have no left/right of their own. Copying those props onto the wrapper keeps
+// Paper's decision (and the indent style it passes) exactly as it was without the animation.
+function Fade({ style, children }: { style?: StyleProp<ViewStyle>; left?: unknown; right?: unknown; children: ReactNode }) {
+  return <Animated.View entering={contentIn} style={style}>{children}</Animated.View>;
+}
+
+// List.Accordion whose rows fade in when it opens. Drop-in replacement.
+export function Accordion({ children, ...props }: ComponentProps<typeof List.Accordion>) {
+  return (
+    <List.Accordion {...props}>
+      {Children.map(children, (c) => isValidElement<{ left?: unknown; right?: unknown }>(c)
+        ? <Fade left={c.props.left} right={c.props.right}>{c}</Fade> : c)}
+    </List.Accordion>
+  );
+}
+
+// ─── Header ──────────────────────────────────────────────────────────────────────────────────────────────
+export const DrawerCtx = createContext<() => void>(() => {});
+// Icon of the module being rendered (set by MainTabs); shown at the header's top-left.
+export const ModuleIcon = createContext<string | undefined>(undefined);
+// Height the floating bottom bar covers; scroll views end with <BarSpace /> so their last rows clear it. 0 off the bar.
+export const BarInset = createContext(0);
+export function BarSpace() { return <View style={{ height: useContext(BarInset) }} />; }
+
+// Expressive header: module icon in a tonal squircle, big bold title; extra actions in children, menu last (drawer opens right).
+export function Header({ title, subtitle, children }: { title: string; subtitle?: string; children?: ReactNode }) {
+  const openDrawer = useContext(DrawerCtx);
+  const icon = useContext(ModuleIcon);
+  const { colors: c } = useTheme();
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[styles.head, { paddingTop: insets.top + 8, backgroundColor: c.background }]}>
+      {icon && <View style={[styles.badge, { backgroundColor: c.primaryContainer }]}><List.Icon icon={icon} color={c.onPrimaryContainer} /></View>}
+      <View style={styles.titles}>
+        <Text style={[styles.title, { color: c.onBackground }]} numberOfLines={1} accessibilityRole="header">{title}</Text>
+        {!!subtitle && <Text variant="labelLarge" numberOfLines={1} style={{ color: c.onSurfaceVariant }}>{subtitle}</Text>}
+      </View>
+      {children}
+      <IconButton icon="menu" mode="contained-tonal" onPress={openDrawer} accessibilityLabel="Menü" style={styles.menu} />
+    </View>
+  );
+}
+
+// Android 16-style grouped list: rows in one tonal block, big outer corners, small inner ones, 2px gaps.
+// Children keep their keys, so reordering slides (LinearTransition).
+const slide = LinearTransition.duration(300).easing(EMPHASIZED);
+export function ListGroup({ title, children }: { title?: string; children: ReactNode }) {
+  const { colors: c } = useTheme();
+  const rows = Children.toArray(children).filter(isValidElement);
+  return (
+    <View style={styles.group}>
+      {!!title && <Text variant="labelLarge" style={[styles.groupTitle, { color: c.primary }]}>{title}</Text>}
+      {rows.map((r, i) => (
+        <Animated.View key={r.key} layout={slide} style={[styles.row, { backgroundColor: c.elevation.level1 },
+          i === 0 && styles.first, i === rows.length - 1 && styles.last]}>{r}</Animated.View>
+      ))}
+    </View>
+  );
+}
+
+const BIG = 24, SMALL = 6;
+const styles = StyleSheet.create({
+  head: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingBottom: 12 },
+  badge: { width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  titles: { flex: 1 },
+  title: { fontSize: 26, lineHeight: 32, fontWeight: '800', letterSpacing: -0.3 },
+  menu: { margin: 0, borderRadius: 16 },
+  group: { marginHorizontal: 16, marginTop: 8, marginBottom: 12, gap: 2 },
+  groupTitle: { paddingHorizontal: 8, paddingBottom: 6 },
+  row: { borderRadius: SMALL, overflow: 'hidden' },
+  first: { borderTopLeftRadius: BIG, borderTopRightRadius: BIG },
+  last: { borderBottomLeftRadius: BIG, borderBottomRightRadius: BIG },
+});
+
+// ─── Tone ────────────────────────────────────────────────────────────────────────────────────────────────
+export type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'muted';
+
+// Status colors that work with dynamic (Material You) palettes: error comes from the theme, green/amber are fixed
+// hues tuned per light/dark so they stay readable on any seed.
+export function useTone() {
+  const t = useTheme();
+  const c: Record<Tone, string> = {
+    ok: t.dark ? '#7BD88F' : '#1B7F3A',
+    warn: t.dark ? '#F2B84B' : '#8A5A00',
+    bad: t.colors.error,
+    info: t.colors.primary,
+    muted: t.colors.onSurfaceVariant,
+  };
+  return (tone: Tone) => c[tone];
+}
+
+// Rounded tonal label, like the letter-grade chips: tinted background, strong text.
+export function Pill({ tone = 'info', children, big }: { tone?: Tone; children: ReactNode; big?: boolean }) {
+  const color = useTone()(tone);
+  return (
+    <View style={[toneStyles.pill, big && toneStyles.big]}>
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: color, opacity: 0.16 }]} />
+      <Text variant={big ? 'titleMedium' : 'labelLarge'} style={{ color, fontWeight: '700' }}>{children}</Text>
+    </View>
+  );
+}
+
+// Slim progress track with a tone color (Paper's ProgressBar can't take per-row colors cleanly on Android).
+export function Meter({ value, tone = 'info', marker }: { value: number; tone?: Tone; marker?: number }) {
+  const t = useTheme();
+  const color = useTone()(tone);
+  return (
+    <View style={[toneStyles.track, { backgroundColor: t.colors.surfaceVariant }]}>
+      <View style={[toneStyles.fill, { width: `${Math.max(0, Math.min(1, value)) * 100}%`, backgroundColor: color }]} />
+      {marker != null && <View style={[toneStyles.marker, { left: `${marker * 100}%`, backgroundColor: t.colors.onSurface }]} />}
+    </View>
+  );
+}
+
+// Big-number summary card in the secondary container color (same look as Kepler's GNO card).
+export function Hero({ icon, title, value, suffix, side, children }: {
+  icon: string; title: string; value: ReactNode; suffix?: string; side?: { label: string; value: ReactNode }; children?: ReactNode;
+}) {
+  const t = useTheme();
+  const fg = t.colors.onSecondaryContainer;
+  return (
+    <Card mode="contained" style={{ backgroundColor: t.colors.secondaryContainer }}>
+      <Card.Content style={toneStyles.hero}>
+        <View style={toneStyles.heroHead}><Icon source={icon} size={22} color={fg} /><Text variant="titleMedium" style={{ color: fg }}>{title}</Text></View>
+        <View style={toneStyles.heroRow}>
+          <View style={toneStyles.heroValue}>
+            <Text variant="displayMedium" style={{ color: fg }}>{value}</Text>
+            {!!suffix && <Text variant="titleMedium" style={{ color: fg, opacity: 0.7 }}>{suffix}</Text>}
+          </View>
+          {side && (
+            <View style={toneStyles.side}>
+              <Text variant="labelMedium" style={{ color: fg, opacity: 0.8 }}>{side.label}</Text>
+              <Text variant="headlineSmall" style={{ color: fg }}>{side.value}</Text>
+            </View>
+          )}
+        </View>
+        {children}
+      </Card.Content>
+    </Card>
+  );
+}
+
+const toneStyles = StyleSheet.create({
+  pill: { overflow: 'hidden', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 4, alignSelf: 'center', minWidth: 52, alignItems: 'center' },
+  big: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 12 },
+  track: { height: 8, borderRadius: 4, overflow: 'hidden' },
+  fill: { height: '100%', borderRadius: 4 },
+  marker: { position: 'absolute', top: 0, bottom: 0, width: 2, opacity: 0.6 },
+  hero: { gap: 10, paddingVertical: 6 },
+  heroHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  heroRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
+  heroValue: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
+  side: { alignItems: 'flex-end' },
+});
+
+// ─── LinkText ────────────────────────────────────────────────────────────────────────────────────────────
+// Body text with tappable links (see splitLinks).
+
+export function LinkText({ children, style }: { children: string; style?: StyleProp<TextStyle> }) {
+  const theme = useTheme();
+  return (
+    <Text selectable style={style}>
+      {splitLinks(children).map((p, i) => p.href
+        ? <Text key={i} style={{ color: theme.colors.primary, textDecorationLine: 'underline' }} onPress={() => Linking.openURL(p.href!).catch(() => {})}>{p.text}</Text>
+        : p.text)}
+    </Text>
+  );
+}
+
+// ─── Lazy ────────────────────────────────────────────────────────────────────────────────────────────────
+// Accordion that loads its rows the first time it's opened.
+export function Lazy<T>({ title, description, icon, header, load, render, empty = 'Boş.' }: {
+  title: string; description?: string; icon?: string; empty?: string; header?: ReactNode; // header: shown above the rows when open
+  load: () => Promise<T[]>; render: (x: T, i: number) => ReactNode;
+}) {
+  const [rows, setRows] = useState<T[] | string | null>(null);
+  return (
+    <Accordion title={title} description={description} left={icon ? (p) => <List.Icon {...p} icon={icon} /> : undefined}
+      onPress={() => rows === null && load().then(setRows, (e) => setRows(e?.message ?? 'Yüklenemedi'))}>
+      {header}
+      {rows === null ? <Text style={lazyStyles.pad}>Yükleniyor…</Text>
+        : typeof rows === 'string' ? <Text style={lazyStyles.pad}>{rows}</Text>
+        : rows.length ? rows.map(render) : <Text style={lazyStyles.pad}>{empty}</Text>}
+    </Accordion>
+  );
+}
+
+const lazyStyles = StyleSheet.create({ pad: { padding: 16, textAlign: 'center', opacity: 0.7 } });
+
+// ─── WebModal ────────────────────────────────────────────────────────────────────────────────────────────
+// Full-screen in-app browser. Shares the native cookie store with fetch, so ITU sessions opened by the app carry over.
+// Rendered in a Paper Portal, not an RN <Modal>: on Android a Modal is a separate window that doesn't resize for the
+// keyboard, which left the bank's card form cut off with a blank area below (12-14).
+// Downloads are disabled natively (patches/react-native-webview+*.patch): Kampüs Kart's hidden privacy-PDF iframe
+// otherwise lands in Downloads on every page load.
+export function WebModal({ title, source, onClose, onNavigate, inject }: {
+  title: string; source: WebViewProps['source'] | null; onClose: () => void; onNavigate?: (url: string) => boolean | void;
+  inject?: string; // JS run on every page before its content loads
+}) {
+  const theme = useTheme();
+  const [progress, setProgress] = useState(0);
+  useEffect(() => {
+    if (!source) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { onClose(); return true; });
+    return () => sub.remove();
+  }, [source, onClose]);
+  if (!source) return null;
+  return (
+    <Portal>
+      <Animated.View entering={screenEnter()} style={StyleSheet.absoluteFill}>
+      <KeyboardAvoidingView style={[StyleSheet.absoluteFill, { backgroundColor: theme.colors.background }]}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <Appbar.Header elevated>
+          <Appbar.Action icon="close" onPress={onClose} accessibilityLabel="Kapat" />
+          <Appbar.Content title={title} />
+        </Appbar.Header>
+        {progress < 1 && <ProgressBar progress={progress} />}
+        <WebView source={source} userAgent={UA} sharedCookiesEnabled thirdPartyCookiesEnabled startInLoadingState
+          injectedJavaScriptBeforeContentLoaded={inject} injectedJavaScriptBeforeContentLoadedForMainFrameOnly
+          style={{ flex: 1 }} onLoadProgress={(e) => setProgress(e.nativeEvent.progress)}
+          onNavigationStateChange={(s) => { if (onNavigate?.(s.url)) onClose(); }} />
+      </KeyboardAvoidingView>
+      </Animated.View>
+    </Portal>
+  );
+}
+
+// ─── LeafletMap ──────────────────────────────────────────────────────────────────────────────────────────
+// OpenStreetMap via Leaflet in a WebView: no Google Maps API key needed in the release APK (react-native-maps needs one).
+export type Pin = { lat: number; lng: number; title: string; subtitle?: string; color?: string };
+
+const html = (dark: boolean, center: [number, number], zoom: number, accent: string) => `<!doctype html><html><head>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>html,body,#m{height:100%;margin:0;background:${dark ? '#1c1b1f' : '#eee'}}
+${dark ? '.leaflet-tile{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9)}' : ''}
+.pin{width:14px;height:14px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 3px #0008}
+.leaflet-popup-content{font:14px sans-serif}.go{color:${accent};margin-top:4px}</style></head>
+<body><div id="m"></div><script>
+var map = L.map('m', { zoomControl: false }).setView(${JSON.stringify(center)}, ${zoom});
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+var layer = L.layerGroup().addTo(map);
+window.setPins = function (pins) {
+  layer.clearLayers();
+  pins.forEach(function (p, i) {
+    var icon = L.divIcon({ className: '', html: '<div class="pin" style="background:' + (p.color || '${accent}') + '"></div>', iconSize: [18, 18] });
+    var el = document.createElement('div');
+    el.innerHTML = '<b></b><div></div><div class="go">Yol tarifi ›</div>';
+    el.children[0].textContent = p.title; el.children[1].textContent = p.subtitle || '';
+    el.querySelector('.go').onclick = function () { window.ReactNativeWebView.postMessage(String(i)); };
+    L.marker([p.lat, p.lng], { icon: icon }).bindPopup(el).addTo(layer);
+  });
+};
+window.ReactNativeWebView.postMessage('ready');
+</script></body></html>`;
+
+export function LeafletMap({ pins, center, zoom = 15, style, onOpen }: {
+  pins: Pin[]; center: [number, number]; zoom?: number; style?: StyleProp<ViewStyle>; onOpen?: (p: Pin) => void;
+}) {
+  const ref = useRef<any>(null); // WebView's generic ref type doesn't resolve here
+  const { dark, colors } = useTheme();
+  const source = useMemo(() => ({ html: html(dark, center, zoom, colors.primary), baseUrl: 'https://localhost/' }), [dark, colors.primary]);
+  const push = () => ref.current?.injectJavaScript(`window.setPins && window.setPins(${JSON.stringify(pins)}); true;`);
+  useEffect(push, [pins]);
+  return (
+    <WebView ref={ref} style={style} source={source} originWhitelist={['*']}
+      onMessage={(e) => { const d = e.nativeEvent.data; if (d === 'ready') push(); else onOpen?.(pins[+d]); }} />
+  );
+}
+
+// ─── useLoad ─────────────────────────────────────────────────────────────────────────────────────────────
+// Load-once data with pull-to-refresh and an error banner.
+export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
+  const [data, setData] = useState<T | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const reload = useCallback(async () => {
+    setLoading(true); setError(null);
+    try { setData(await fn()); } catch (e: any) { setError(e?.message ?? 'Yüklenemedi'); }
+    setLoading(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  useEffect(() => { reload(); }, [reload]);
+  return { data, loading, error, reload };
+}
+
+export function LoadScroll({ state, empty, children }: {
+  state: { loading: boolean; error: string | null; reload: () => void }; empty?: string | false; children?: ReactNode;
+}) {
+  const loaded = useRef(false); // fade the content in once, when the first load lands; refreshes don't re-animate
+  if (!state.loading) loaded.current = true;
+  return (
+    <ScrollView refreshControl={<RefreshControl refreshing={state.loading} onRefresh={state.reload} />}>
+      {state.error && <Banner visible actions={[{ label: 'Tekrar dene', onPress: state.reload }]}>{state.error}</Banner>}
+      <Animated.View key={loaded.current ? 'ready' : 'loading'} entering={loaded.current ? contentIn : undefined}>{children}</Animated.View>
+      {!!empty && !state.error && <Text style={useLoadStyles.pad}>{state.loading ? 'Yükleniyor…' : empty}</Text>}
+      <BarSpace />
+    </ScrollView>
+  );
+}
+
+const useLoadStyles = StyleSheet.create({ pad: { padding: 24, textAlign: 'center', opacity: 0.7 } });
+
+// ─── useRun ──────────────────────────────────────────────────────────────────────────────────────────────
+// File actions: show progress, surface errors instead of failing silently.
+export function useRun() {
+  const [toast, setToast] = useState<string | null>(null);
+  const run = async (label: string, fn: () => Promise<void>, busy = 'indiriliyor…', done?: string) => {
+    setToast(`${label} ${busy}`);
+    try { await fn(); setToast(done ?? null); } catch (e: any) { setToast(e?.message ?? 'İşlem başarısız'); }
+  };
+  const snackbar = (
+    <Snackbar visible={!!toast} onDismiss={() => setToast(null)} duration={toast?.endsWith('…') ? 60000 : 4000}>{toast}</Snackbar>
+  );
+  return { run, snackbar };
+}

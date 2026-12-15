@@ -81,8 +81,7 @@ cd app
 npm install
 npx expo start          # Expo Go ile telefonda aç (Node >= 22.13)
 npx tsc --noEmit        # tip kontrolü
-node scripts/test-html.mjs && node scripts/test-board.mjs && node scripts/test-notify.mjs && node scripts/test-food-icons.mjs \
-  && node scripts/test-gpa.mjs && node scripts/test-ituhelper.mjs && node scripts/test-attendance.mjs   # ayrıştırıcı, ikon, GPA, boş sınıf ve devamsızlık testleri
+node scripts/test.mjs   # saf mantık testleri: ayrıştırıcı, ikon, GPA, boş sınıf, devamsızlık, bildirim
 ```
 
 `main`'e her push'ta [GitHub Actions](.github/workflows/apk.yml) yerel parmak izine bakar: yalnız JS değiştiyse [expo-updates](https://docs.expo.dev/versions/latest/sdk/updates/) güncellemesini imzalayıp Cloudflare Worker'a ([ota/](ota/)) yükler; yerel kod değiştiyse imzalı bir release APK derleyip Releases'e yayınlar. Güncellemeleri imzalayan özel anahtar yalnız CI secret'ında durur; uygulama `app/certs/certificate.pem` ile doğrular.
@@ -90,17 +89,14 @@ node scripts/test-html.mjs && node scripts/test-board.mjs && node scripts/test-n
 ### Yapı
 
 ```
-app/
-├─ App.tsx                 giriş → ana iskelet (yan menü + seçilebilir alt menü)
-├─ src/api/                İTÜ servis istemcileri
-│  ├─ client.ts            mobil API (mobil.itu.edu.tr, 58 metot), çevrimdışı önbellek
-│  ├─ auth.ts              giriş, SecureStore, sessiz oturum yenileme
-│  ├─ web.ts               girisv3 SSO (Ninova / Kepler / Kampüs Kart için düz HTTP giriş)
-│  ├─ ninova.ts  kepler.ts  kampuskart.ts  portal.ts  html.ts
-│  ├─ ituhelper.ts         itu-helper ders verisi (boş sınıflar, önşartlar), 1 gün önbellek
-├─ src/screens/            her modül bir ekran; kayıt: src/modules.tsx
-├─ src/notify.ts           yerel bildirimler + arka plan kontrolü
-└─ scripts/                canlı API denetim/CLI araçları, testler
+app/src/                   her işlev tek dosya (KISS)
+├─ app.tsx                 iskelet: giriş, yan menü + seçilebilir alt menü, modül listesi, tema
+├─ api.ts                  İTÜ servisleri: mobil API (58 metot, çevrimdışı önbellek), giriş + SecureStore,
+│                          girisv3 SSO, Ninova, Kepler, Kampüs Kart, portal, itu-helper verisi
+├─ logic.ts                saf kod (RN'siz, testli): HTML ayrıştırıcılar, GPA, devamsızlık, yemek ikonları…
+├─ ui.tsx                  ortak parçalar: başlık, gruplu liste, hareket, WebView, harita
+├─ home.tsx  ninova.tsx  kepler.tsx  campus.tsx  notifications.tsx  settings.tsx   ekranlar
+app/scripts/               test.mjs, canlı API CLI araçları, OTA yayınlama
 ```
 
 İTÜ servislerinin nasıl çalıştığına dair notlar: [REVERSE_ENGINEERING.md](REVERSE_ENGINEERING.md).

@@ -4,27 +4,30 @@ Unofficial Material 3 client for İTÜ services. User-facing overview: README.md
 
 ## Layout
 - `app/` — Expo SDK 58 + React Native + TypeScript, UI with `react-native-paper` (MD3). Node >= 22.13.
-- `.github/workflows/apk.yml` — release APK on every push to `main` touching `app/**`, published as GitHub release `build-N`.
+- `.github/workflows/apk.yml` — on every push to `main` touching `app/**`: OTA update or full APK (see Updates).
+- `ota/` — Cloudflare Worker serving expo-updates manifests/assets from KV.
 
-## App structure
-- `App.tsx` → GestureHandlerRootView → SettingsProvider (`src/settings.tsx`: bottom-bar tabs, theme, notifications; AsyncStorage) → LoginScreen | MainTabs.
-- MainTabs: swipe-in drawer listing every module + BottomNavigation with the user's 2–5 picks. Register new screens in `src/modules.tsx`. Screens use `components/Header` (menu button) and `components/useLoad` (load/refresh/error).
-- `src/api/`
-  - `client.ts` — mobile API: `GET https://mobil.itu.edu.tr/v2/service/service.aspx?method=<Name>&<sorted params>` → JSON, `StatusCode` 0 = ok. Anonymous calls use `Token=public@itu.edu.tr&SecurityId=public`. Reads are cached in AsyncStorage (`api:*`) as an offline fallback; writes/logins never.
-  - `auth.ts` — `LoginSessionEncoded` (base64 creds + per-device SecurityId) → Token. Creds in SecureStore; every app start opens with the saved token and re-logs in silently. Sign-out wipes creds, cache and notification state.
-  - `web.ts` — girisv3 SSO walker for web sites (Ninova, Kepler, Kampüs Kart): plain HTTP form post, native cookie jar. Needs a real-browser User-Agent; girisv3 hidden values must be HTML-unescaped.
-  - `ninova.ts` (upload, submitted zip, resource/course files), `kepler.ts` (JWT from `/ogrenci/auth/jwt`), `kampuskart.ts` (balance, top-up POST handed to a WebView), `html.ts` (pure parsers).
-- `src/notify.ts` — local notifications: expo-background-task (~30 min) diffing ITU notifications/assignments/Kepler grades, plus deadline reminders 24 h ahead. Defined at startup via `index.ts`.
-- `components/WebModal` — in-app browser in a Paper Portal (not RN Modal: Android Modals don't resize for the keyboard). WebView auto-downloads are disabled natively by `patches/react-native-webview+*.patch` (Kampüs Kart iframes a PDF on every page).
-- `components/LeafletMap` — Leaflet/OpenStreetMap in a WebView, so the APK needs no Google Maps key.
+## App structure (KISS: one file per function, fewest files)
+New code goes into the existing file for its function; add a file only for a genuinely new function area.
+- `index.ts` → `src/app.tsx` (`App`: GestureHandlerRootView → SettingsProvider → LoginScreen | MainTabs; `MODULES` registry; theme). Also imports `src/notifications.tsx` at startup for the background task definition.
+- `src/api.ts` — every network call to ITU:
+  - mobile API `GET https://mobil.itu.edu.tr/v2/service/service.aspx?method=<Name>&<sorted params>` → JSON, `StatusCode` 0 = ok. Anonymous calls use `Token=public@itu.edu.tr&SecurityId=public`. Reads cached in AsyncStorage (`api:*`) as offline fallback; writes/logins never.
+  - auth: `LoginSessionEncoded` (base64 creds + per-device SecurityId) → Token; creds in SecureStore; silent re-login on start; sign-out wipes creds, cache and notification state.
+  - girisv3 SSO walker for web sites (Ninova, Kepler, Kampüs Kart): plain HTTP form post, native cookie jar, real-browser UA, HTML-unescaped hidden values.
+  - Ninova (upload, files), Kepler (JWT from `/ogrenci/auth/jwt`), Kampüs Kart (balance, top-up POST handed to a WebView), portal, itu-helper data (1-day cache).
+- `src/logic.ts` — pure code with NO imports (node tests transpile it directly): HTML parsers, GPA, attendance, board view, food icons, notification diff, itu-helper parsing, prefetch cache, utils. Keep RN/Expo out of it.
+- `src/ui.tsx` — shared UI: `Header` (module icon via `ModuleIcon` context, drawer button), `ListGroup`, `BarSpace`, motion, tones, `useLoad`/`LoadScroll`, `WebModal` (Paper Portal, not RN Modal: Android Modals don't resize for the keyboard; downloads disabled by `patches/react-native-webview+*.patch`), `LeafletMap` (OSM in a WebView, no Google Maps key).
+- Screens by feature: `home.tsx` (home, Kampüs Kart, profile), `ninova.tsx`, `kepler.tsx` (grades, attendance, prereqs, graduation, GPA, finals), `campus.tsx` (food, Ring, map, rooms, pharmacy, emergency, directory, links, calendar, radio, help, dorm), `notifications.tsx` (screen + background check ~30 min, 24 h deadline reminders), `settings.tsx` (settings store, screen, in-app APK update).
+- Register new screens in `MODULES` (`src/app.tsx`). `settings.tsx` ↔ `app.tsx` import each other; only use the other's exports inside functions, never at module top level.
 
 ## Checks
 - `npx tsc --noEmit`
-- `node scripts/test-gpa.mjs` — GPA simulator math; `node scripts/test-ituhelper.mjs [--live]` — empty rooms + prerequisite parsing (itu-helper data); `node scripts/test-attendance.mjs` — remaining absence hours from OBS attendance strings.
-- `node scripts/test-html.mjs` — HTML parser fixtures; `node scripts/test-board.mjs` — message board search/sort/unread; `node scripts/test-notify.mjs` — what the background check announces (per-source baselines).
-- `node scripts/test-food-icons.mjs [--print]` — every dish in `scripts/fixtures/foods.json` must hit a keyword rule in `src/foodIcons.ts`; refresh the fixture when new dishes appear.
+- `node scripts/test.mjs [--live] [--print]` — all pure-logic tests (parsers, board, notify diff, food icons vs `scripts/fixtures/foods.json`, GPA, itu-helper rooms/prereqs, attendance).
 - Live CLIs (need `ITU_USER`/`ITU_PASS`, optional `ITU_PROXY=socks5h://…`): `scripts/check-api.mjs`, `probe.mjs`, `kepler.mjs`, `ninova.mjs` (upload is dry-run unless `--submit`; a re-upload REPLACES the previous submission).
 - Phone testing from a remote box: `scripts/dev-tunnel.sh` (Cloudflare quick tunnel + Metro; prints the `exps://` URL for Expo Go).
+
+## Updates
+Push to `main` = release. CI fingerprints native code: unchanged → signed expo-updates OTA to the Cloudflare Worker (`ota/`, KV); changed → full APK release `build-N`. OTA signing key only in secret `OTA_SIGNING_KEY`; app verifies with `app/certs/certificate.pem`.
 
 ## APK signing
 Release is signed with the key in repo secret `ANDROID_KEYSTORE_B64` (alias `androiddebugkey`, password `android`), copied over the Expo template's `debug.keystore`; `app.config.js` sets versionCode = CI run number so each APK installs over the last. Never commit a keystore. Forks without the secret build with a throwaway debug key.
