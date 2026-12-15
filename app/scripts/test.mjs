@@ -11,7 +11,7 @@ const logic = await import(`data:text/javascript,${encodeURIComponent(ts.transpi
 // ── html: Self-check for src/api/html.ts parsers (fixtures shaped like live Ninova HTML, 12-13).
 {
 const assert = loose;
-const { parseCourses, parseFiles, hiddenFields, parseKart, parseBoard, parseThread, trDate, splitLinks, parseTL, parseTables, parseCalendar } = logic;
+const { parseCourses, parseFiles, hiddenFields, parseKart, parseBoard, parseThread, trDate, splitLinks, parseTL, parseTables, parseCalendar, selectValues, debtDekont, section } = logic;
 const k = `<li><strong>BLG 223E</strong><ul><li><a id="x" href="/Sinif/19940.120016"><span id="e">CRN: 12472</span></a><script>var t='CRN'</script></li><li><a href="/Sinif/19940.120017">CRN: 12473</a></li></ul></li><li><strong>TUR 101</strong><ul><li><a href="/Sinif/31184.121329">CRN: 10129</a></li></ul></li><a href="/Sinif/31184.121329">dup</a>`;
 assert.deepStrictEqual(parseCourses(k), [
   { path: '/Sinif/19940.120016', code: 'BLG 223E', label: 'CRN: 12472' },
@@ -59,10 +59,23 @@ assert.deepStrictEqual(['150', '150,5', '150.50', ' 50 ', '1.000', '1.000,50', '
 const yurt = `<table><tr><th>Dekont Y&#252;kleme</th><th>Bor&#231; Tipi</th><th>Kalan</th><th>Durum</th></tr>
   <tr><td><a href="x">Belge Detay&#305;</a></td><td>Ayl&#305;k &#214;deme</td><td>100,00&nbsp;TL</td><td><span>&#214;denmedi</span></td></tr>
   <tr><td></td><td></td><td></td><td></td></tr></table>`;
-assert.deepStrictEqual(parseTables(yurt), [{
+assert.deepStrictEqual(parseTables(yurt).map(({ raw, ...t }) => t), [{
   headers: ['Dekont Yükleme', 'Borç Tipi', 'Kalan', 'Durum'],
   rows: [['Belge Detayı', 'Aylık Ödeme', '100,00 TL', 'Ödenmedi']],
 }]);
+// Debt rows, shaped like live mali-bilgiler.aspx 12-15: uploaded → Belge Detayı link; not yet → file input (positional name).
+const mali = `<h3>Borç Bilgileri</h3><table><tr><th>Dekont Yükleme</th><th>Detay</th><th>Kalan</th></tr>
+  <tr class='unpaid'><td> <a id="x_0" href="document-detail-embed.aspx?id=472903" target="_blank">Belge Detayı</a> </td><td><a href='assessment-detail.aspx?id=775885' class="nyro">Ödeme Detayı</a></td><td>3725,00 TL</td></tr>
+  <tr class='unpaid'><td><input type="file" name="ctl00$MainContent$RepeaterAssessmentList$ctl03$fileUploadAylikOdeme" onchange="this.form.submit()" /></td><td><a href='assessment-detail.aspx?id=780001' class="nyro">Ödeme Detayı</a></td><td>3725,00 TL</td></tr>
+  </table><div class="alert alert-info">İşlenmiş herhangi bir dekontunuz bulunamadı.</div><div><h3>Onay Bekleyen Dekontlar</h3></div><table><tr><th>Dekont No</th></tr><tr><td>1242</td></tr></table>`;
+const borc = parseTables(section(mali, 'Borç Bilgileri'));
+assert.strictEqual(borc.length, 1);
+assert.deepStrictEqual(borc[0].raw.map(debtDekont), [
+  { key: '775885', field: null, doc: '472903' },
+  { key: '780001', field: 'ctl00$MainContent$RepeaterAssessmentList$ctl03$fileUploadAylikOdeme', doc: null }]);
+assert.deepStrictEqual(parseTables(section(mali, 'Onay Bekleyen Dekontlar'))[0].rows, [['1242']]);
+assert.deepStrictEqual(selectValues(`<select name="a$P"><option value="111">x</option><option selected="selected" value="112">y</option></select><select name="a$U">\n<option value="100847">G</option></select>`),
+  { a$P: '112', a$U: '100847' });
 // Academic calendar: h4 per table, section rows ("…", "Tarih", "Kalan Gün"), past = "geçti". Shape from takvim.sis 12-14.
 const cal = `<h4>2026-2027 Lisans Akademik Takvimi</h4><table><tr><td class="tablo-baslik" >Güz Dönemi</td><td class="tablo-baslik" >Tarih</td><td class="tablo-baslik" >Kalan Gün</td></tr><tr><td>Ara Tatil</td><td>16  - 20 Kasım 2026 </td><td>24 gün geçti</td></tr><tr><td>Final Sınavları</td><td>21  - 25 Aralık 2026 </td><td><font color="#FF0000">7 gün kaldı</font></td></tr></table><h4>Boş</h4><table><tr><td class="tablo-baslik">X</td><td class="tablo-baslik">Tarih</td><td>Kalan Gün</td></tr></table>`;
 assert.deepStrictEqual(parseCalendar(cal), [{ title: '2026-2027 Lisans Akademik Takvimi', rows: [

@@ -1,8 +1,9 @@
+import * as DocumentPicker from 'expo-document-picker';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { Appbar, Banner, Card, Chip, Dialog, List, Portal, Searchbar, SegmentedButtons, Text, TouchableRipple, useTheme } from 'react-native-paper';
-import { Accordion, BarSpace, Header, Hero, LeafletMap, LinkText, ListGroup, LoadScroll, Pill, type Tone, useLoad, useTone } from './ui';
-import { type Besin, buildings, type DailyMenu, emptyRooms, getYurt, ituLive, type Marker as M, page, type ShuttleInfo, type Table as yurtTable } from './api';
+import { Alert, Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Appbar, Banner, Button, Card, Chip, Dialog, List, Portal, Searchbar, SegmentedButtons, Text, TouchableRipple, useTheme } from 'react-native-paper';
+import { Accordion, BarSpace, Header, Hero, LeafletMap, LinkText, ListGroup, LoadScroll, Pill, type Tone, useLoad, useRun, useTone } from './ui';
+import { type Besin, buildings, type DailyMenu, emptyRooms, getYurt, ituLive, type Marker as M, page, type ShuttleInfo, type DebtDekont, type Table as yurtTable, uploadDekont } from './api';
 import { type CalRow, cleanText, fmtDate, foodIcon, parseCalendar } from './logic';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
@@ -656,38 +657,65 @@ const helpStyles = StyleSheet.create({ flex: { flex: 1 }, search: { margin: 12 }
 // Columns that are just action links on the web page (no value to show here).
 const SKIP = new Set(['Dekont Yükleme', 'Detay']);
 
-function Section({ title, table }: { title: string; table: yurtTable | null }) {
+function Section({ title, table, dekont, onUpload }: { title: string; table: yurtTable | null; dekont?: DebtDekont[]; onUpload?: (key: string, row: string[]) => void }) {
   if (!table?.rows.length) return null;
   const cols = table.headers.map((h, i) => [h, i] as const).filter(([h]) => !SKIP.has(h));
   return (
     <View>
       <List.Subheader>{title}</List.Subheader>
-      {table.rows.map((row, ri) => (
-        <Card key={ri} style={yurtStyles.card} mode="contained">
-          <Card.Content>
-            {cols.map(([h, i]) => row[i] ? (
-              <Text key={h} variant="bodyMedium"><Text style={yurtStyles.label}>{h}: </Text>{row[i]}</Text>
-            ) : null)}
-          </Card.Content>
-        </Card>
-      ))}
+      {table.rows.map((row, ri) => {
+        const dk = dekont?.[ri];
+        return (
+          <Card key={ri} style={yurtStyles.card} mode="contained">
+            <Card.Content>
+              {cols.map(([h, i]) => row[i] ? (
+                <Text key={h} variant="bodyMedium"><Text style={yurtStyles.label}>{h}: </Text>{row[i]}</Text>
+              ) : null)}
+              {/* Same as the portal's "Dekont Yükleme" column: Belge Detayı link = uploaded, file input = not yet. */}
+              {dk && (dk.doc || dk.field) && (
+                <Text variant="bodyMedium"><Text style={yurtStyles.label}>Dekont: </Text>{dk.doc ? 'Yüklendi' : 'Yüklenmedi'}</Text>
+              )}
+            </Card.Content>
+            {onUpload && dk?.field && !dk.doc && (
+              <Card.Actions><Button icon="file-upload-outline" onPress={() => onUpload(dk.key, cols.map(([, i]) => row[i]))}>Dekont yükle</Button></Card.Actions>
+            )}
+          </Card>
+        );
+      })}
     </View>
   );
 }
 
 export function YurtScreen() {
   const y = useLoad(() => getYurt());
+  const { run, snackbar } = useRun();
   const d = y.data;
   const empty = d && !d.borclar?.rows.length && !d.dekontlar?.rows.length && !d.izinler?.rows.length && !d.izinTalepleri?.rows.length;
+  const upload = async (key: string, row: string[]) => {
+    const pick = await DocumentPicker.getDocumentAsync({ type: ['image/*', 'application/pdf'], copyToCacheDirectory: true });
+    if (pick.canceled) return;
+    const f = pick.assets[0];
+    // The portal takes one dekont per debt and it can't be replaced, so confirm which debt it goes to.
+    Alert.alert('Dekont yükle', `${f.name}\n\n${row.filter(Boolean).join(' · ')}\n\nHer borca tek dekont yüklenebilir, sonradan değiştirilemez.`, [
+      { text: 'Vazgeç', style: 'cancel' },
+      { text: 'Yükle', onPress: () => run(f.name, () => uploadDekont(key, f).finally(y.reload), 'yükleniyor…', 'Dekont yüklendi ✓') },
+    ]);
+  };
   return (
     <View style={yurtStyles.flex}>
       <Header title="Yurt" />
       <LoadScroll state={y} empty={empty ? 'Yurt kaydı bulunamadı.' : false}>
-        <Section title="Borç Bilgileri" table={d?.borclar ?? null} />
+        <Section title="Borç Bilgileri" table={d?.borclar ?? null} dekont={d?.borcDekont} onUpload={upload} />
+        <Section title="İşlenmiş Dekontlar" table={d?.islenmis ?? null} />
         <Section title="Onay Bekleyen Dekontlar" table={d?.dekontlar ?? null} />
+        {/* The portal's own warning: dekonts are approved by hand and can sit "Ödenmedi" for a while. */}
+        {!!(d?.borclar?.rows.length || d?.dekontlar?.rows.length) && (
+          <Text variant="bodySmall" style={yurtStyles.note}>Borç ve dekont bilgileri sisteme geç aktarılabilir. Dekontun onaylanana kadar borç "Ödenmedi" görünür; sorun varsa Yurt Müdürlüğü ile görüş.</Text>
+        )}
         <Section title="İzinler" table={d?.izinler ?? null} />
         <Section title="İzin Talepleri" table={d?.izinTalepleri ?? null} />
       </LoadScroll>
+      {snackbar}
     </View>
   );
 }
@@ -696,4 +724,5 @@ const yurtStyles = StyleSheet.create({
   flex: { flex: 1 },
   card: { marginHorizontal: 12, marginBottom: 8 },
   label: { opacity: 0.6 },
+  note: { marginHorizontal: 16, marginVertical: 8, opacity: 0.7 },
 });

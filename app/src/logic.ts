@@ -45,17 +45,47 @@ export function hiddenFields(html: string) {
   return out;
 }
 
-export type Table = { headers: string[]; rows: string[][] };
+export type Table = { headers: string[]; rows: string[][]; raw: string[] };
 const cellText = (h: string) => unescapeHtml(h.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
-// Every <table> as headers + data rows, tags stripped. shortcut: non-greedy match assumes data tables aren't nested
+// Every <table> as headers + data rows, tags stripped; raw[i] = row i's inner HTML (for links/inputs the text drops).
+// shortcut: non-greedy match assumes data tables aren't nested
 // (true on the portal yurt pages, ASP.NET repeaters); revisit if a page nests one data table inside another.
 export function parseTables(html: string): Table[] {
-  return [...html.matchAll(/<table[^>]*>([\s\S]*?)<\/table>/gi)].map(([, body]) => ({
-    headers: [...body.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/gi)].map((m) => cellText(m[1])),
-    rows: [...body.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)]
-      .map((m) => [...m[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((c) => cellText(c[1])))
-      .filter((r) => r.some((c) => c)),
-  })).filter((t) => t.headers.length || t.rows.length);
+  return [...html.matchAll(/<table[^>]*>([\s\S]*?)<\/table>/gi)].map(([, body]) => {
+    const trs = [...body.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)]
+      .map((m) => ({ cells: [...m[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((c) => cellText(c[1])), raw: m[1] }))
+      .filter((r) => r.cells.some((c) => c) || /type="file"/i.test(r.raw));
+    return { headers: [...body.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/gi)].map((m) => cellText(m[1])), rows: trs.map((r) => r.cells), raw: trs.map((r) => r.raw) };
+  }).filter((t) => t.headers.length || t.rows.length);
+}
+
+// Portal yurt debt row → dekont state. key = assessment id (stable; the ctlNN input names shift when a new debt is added).
+// doc = the uploaded receipt (portal allows one per debt; once uploaded the file input becomes a "Belge Detayı" link).
+export type DebtDekont = { key: string; field: string | null; doc: string | null };
+export function debtDekont(raw: string): DebtDekont {
+  const field = /<input[^>]*type="file"[^>]*>/i.exec(raw)?.[0].match(/name="([^"]*)"/)?.[1] ?? null;
+  const key = /assessment-detail\.aspx\?id=(\d+)/.exec(raw)?.[1] ?? field ?? '';
+  return { key, field, doc: /document-detail-embed\.aspx\?id=(\d+)/.exec(raw)?.[1] ?? null };
+}
+
+// The slice of a page under one <h3> heading, up to the next <h3>.
+export function section(html: string, title: string) {
+  const i = html.indexOf(title);
+  if (i < 0) return '';
+  const j = html.indexOf('<h3', i);
+  return html.slice(i, j < 0 ? undefined : j);
+}
+
+// Selected value of every <select> (WebForms posts them back with the form; first option if none is marked).
+export function selectValues(html: string) {
+  const out: Record<string, string> = {};
+  for (const [, attrs, body] of html.matchAll(/<select([^>]*)>([\s\S]*?)<\/select>/gi)) {
+    const name = /name="([^"]*)"/.exec(attrs)?.[1];
+    const opt = /<option[^>]*selected[^>]*>/i.exec(body)?.[0] ?? /<option[^>]*>/i.exec(body)?.[0];
+    const v = opt && /value="([^"]*)"/.exec(opt)?.[1];
+    if (name && v != null) out[name] = unescapeHtml(v);
+  }
+  return out;
 }
 
 // takvim.sis.itu.edu.tr academic calendar: one <h4> title per <table>; rows [event, date, "N gün kaldı|geçti" | "Devam ediyor…"],

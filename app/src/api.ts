@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { getRandomBytes } from 'expo-crypto';
-import { freeRooms, hiddenFields, type NinovaFile, parseBoard, parseCourses, parseFiles, parseKart, parseTables, parseThread, prettyPrereq, type Table, type Thread, trDate, unescapeHtml } from './logic';
+import { freeRooms, hiddenFields, type NinovaFile, parseBoard, parseCourses, parseFiles, parseKart, parseTables, parseThread, prettyPrereq, section, selectValues, type DebtDekont, debtDekont, type Table, type Thread, trDate, unescapeHtml } from './logic';
 import * as Sharing from 'expo-sharing';
 import { File, Paths } from 'expo-file-system';
 
@@ -298,14 +298,17 @@ export async function webLogin(loginUrl: string, host: string) {
 
 // ─── portal ──────────────────────────────────────────────────────────────────────────────────────────────
 // portal.itu.edu.tr yurt (dorm) pages. Same girisv3 cookie SSO as Ninova; ASP.NET WebForms, data in <table> repeaters.
-// Read-only: borç (debt), onay bekleyen dekontlar (receipts awaiting approval), izinler, izin talepleri.
-export type { Table } from './logic';
+// Borç (debt), onay bekleyen dekontlar (receipts awaiting approval), izinler, izin talepleri; plus dekont upload.
+export type { DebtDekont, Table } from './logic';
 
 const portalBASE = 'https://portal.itu.edu.tr';
 const ensureSession = () => webLogin(`${portalBASE}/`, 'portal.itu.edu.tr');
+const maliURL = `${portalBASE}/apps/yurt/yurt-bilgileri/mali-bilgiler.aspx`;
 
 export type YurtData = {
   borclar: Table | null;       // Borç Bilgileri
+  borcDekont: DebtDekont[];    // per borç row: its dekont upload state
+  islenmis: Table | null;      // İşlenmiş dekontlar (under Borç Bilgileri; usually just an "bulunamadı" alert)
   dekontlar: Table | null;     // Onay Bekleyen Dekontlar
   izinler: Table | null;       // İzinler
   izinTalepleri: Table | null; // İzin Talepleri
@@ -315,19 +318,51 @@ export type YurtData = {
 const pick = (tables: Table[], ...kw: string[]) =>
   tables.find((t) => t.headers.some((h) => kw.some((k) => h.toLowerCase().includes(k.toLowerCase())))) ?? null;
 
+// Tables are taken per <h3> section so a processed-dekont table ("Dekont No" too) never shows as "Onay Bekleyen".
+function parseMali(html: string) {
+  const bt = parseTables(section(html, 'Borç Bilgileri'));
+  const borclar = pick(bt, 'Borç Tipi', 'Kalan');
+  return {
+    borclar,
+    borcDekont: borclar?.raw.map(debtDekont) ?? [],
+    islenmis: bt.find((t) => t !== borclar) ?? null,
+    dekontlar: pick(parseTables(section(html, 'Onay Bekleyen Dekontlar')), 'Dekont No'),
+  };
+}
+const getMali = async () => (await page(maliURL)).res.text();
+
 export async function getYurt(): Promise<YurtData> {
   await ensureSession();
   const [mali, izin] = await Promise.all([
-    page(`${portalBASE}/apps/yurt/yurt-bilgileri/mali-bilgiler.aspx`).then((p) => p.res.text()),
+    getMali(),
     page(`${portalBASE}/apps/yurt/yurt-bilgileri/izin-bilgileri.aspx`).then((p) => p.res.text()),
   ]);
-  const mt = parseTables(mali), it = parseTables(izin);
+  const it = parseTables(izin);
   return {
-    borclar: pick(mt, 'Borç Tipi', 'Kalan'),
-    dekontlar: pick(mt, 'Dekont No'),
+    ...parseMali(mali),
     izinler: pick(it, 'İzin Tipi', 'İzin Başlangıç'),
     izinTalepleri: pick(it, 'Talep Oluşturma'),
   };
+}
+
+// Dekont (payment receipt) upload for one debt, found by its assessment id (`key`), never by row position.
+// Captured 12-15: the row's file input onchange submits the form as-is (empty __EVENTTARGET) with the period/unit
+// dropdowns. The portal takes one dekont per debt; after it the input turns into a "Belge Detayı" link.
+// The page itself is the source of truth: checked fresh before (no double upload) and after (even if the POST errored).
+export async function uploadDekont(key: string, file: { uri: string; name: string; mimeType?: string }) {
+  await ensureSession();
+  const html = await getMali();
+  const row = parseMali(html).borcDekont.find((d) => d.key === key);
+  if (!row) throw new Error('Bu borç portalda artık yok, Yurt ekranını yenile');
+  if (row.doc) throw new Error('Bu borcun dekontu zaten yüklenmiş');
+  if (!row.field) throw new Error('Bu borç için dekont yükleme kapalı');
+  const fd = new FormData();
+  for (const [k, v] of Object.entries({ ...hiddenFields(html), ...selectValues(html), __EVENTTARGET: '', __EVENTARGUMENT: '', __LASTFOCUS: '' })) fd.append(k, v);
+  fd.append(row.field, { uri: file.uri, name: file.name, type: file.mimeType ?? 'application/octet-stream' } as any); // RN file part
+  const sent = await page(maliURL, { method: 'POST', body: fd, headers: { Origin: portalBASE, Referer: maliURL } }).then(() => null, (e) => e);
+  const now = await getMali().then((h) => parseMali(h).borcDekont.find((d) => d.key === key), () => { throw new Error('Yükleme durumu doğrulanamadı, Yurt ekranını yenileyip bak'); });
+  if (now?.doc) return;
+  throw new Error(sent ? 'Bağlantı koptu, dekont yüklenmedi' : 'Portal dekontu kabul etmedi (dosya türünü kontrol et)');
 }
 
 // ─── kepler ──────────────────────────────────────────────────────────────────────────────────────────────
