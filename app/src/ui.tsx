@@ -1,6 +1,6 @@
 import Animated, { Easing, FadeIn, Keyframe, LinearTransition } from 'react-native-reanimated';
 import { Children, type ComponentProps, createContext, isValidElement, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, Dimensions, KeyboardAvoidingView, Linking, Platform, RefreshControl, Easing as RNEasing, ScrollView, StyleProp, StyleSheet, TextStyle, View, ViewStyle } from 'react-native';
+import { BackHandler, Dimensions, KeyboardAvoidingView, Linking, RefreshControl, Easing as RNEasing, ScrollView, StyleProp, StyleSheet, TextStyle, View, ViewStyle } from 'react-native';
 import { Appbar, Banner, Card, Icon, IconButton, List, Portal, ProgressBar, Snackbar, Text, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { splitLinks } from './logic';
@@ -272,7 +272,7 @@ export function WebModal({ title, source, onClose, onNavigate, inject }: {
     <Portal>
       <Animated.View entering={screenEnter()} style={StyleSheet.absoluteFill}>
       <KeyboardAvoidingView style={[StyleSheet.absoluteFill, { backgroundColor: theme.colors.background }]}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        behavior="padding">
         <Appbar.Header elevated>
           <Appbar.Action icon="close" onPress={onClose} accessibilityLabel="Kapat" />
           <Appbar.Content title={title} />
@@ -354,16 +354,20 @@ export function LoadScroll({ state, empty, children }: {
   const loaded = useRef(false); // fade the content in once, when the first load lands; refreshes don't re-animate
   if (!state.loading) loaded.current = true;
   return (
-    <ScrollView refreshControl={<RefreshControl refreshing={state.loading} onRefresh={state.reload} />}>
+    // Edge-to-edge (RN 0.88) Android no longer shrinks the window for the keyboard; padding lifts the list above it so
+    // focused inputs (GPA rows, searches) can scroll into view. It only pads the overlap, so a resized window isn't doubled.
+    <KeyboardAvoidingView style={useLoadStyles.flex} behavior="padding">
+    <ScrollView refreshControl={<RefreshControl refreshing={state.loading} onRefresh={state.reload} />} keyboardShouldPersistTaps="handled">
       {state.error && <Banner visible actions={[{ label: 'Tekrar dene', onPress: state.reload }]}>{state.error}</Banner>}
       <Animated.View key={loaded.current ? 'ready' : 'loading'} entering={loaded.current ? contentIn : undefined}>{children}</Animated.View>
       {!!empty && !state.error && <Text style={useLoadStyles.pad}>{state.loading ? 'Yükleniyor…' : empty}</Text>}
       <BarSpace />
     </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
-const useLoadStyles = StyleSheet.create({ pad: { padding: 24, textAlign: 'center', opacity: 0.7 } });
+const useLoadStyles = StyleSheet.create({ flex: { flex: 1 }, pad: { padding: 24, textAlign: 'center', opacity: 0.7 } });
 
 // ─── useRun ──────────────────────────────────────────────────────────────────────────────────────────────
 // File actions: show progress, surface errors instead of failing silently.

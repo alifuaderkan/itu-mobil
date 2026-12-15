@@ -1,6 +1,6 @@
 import { ActivityIndicator, BottomNavigation, Button, Drawer, HelperText, Icon, MD3DarkTheme, MD3LightTheme, PaperProvider, Snackbar, Text, TextInput, useTheme } from 'react-native-paper';
 import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, useColorScheme, View } from 'react-native';
+import { BackHandler, KeyboardAvoidingView, ScrollView, StyleSheet, useColorScheme, View } from 'react-native';
 import { ituLive, type LoginSession, pruneCache, restore, signIn, signOut } from './api';
 import { HomeScreen, KampusKartScreen, ProfileScreen } from './home';
 import { NinovaScreen } from './ninova';
@@ -57,7 +57,7 @@ export function LoginScreen({ onDone }: { onDone: (s: LoginSession) => void }) {
   };
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={styles.flex} behavior="padding">
       <View style={styles.body}>
         <Text variant="displaySmall" style={styles.title}>İTÜ'm</Text>
         <Text variant="bodyMedium" style={styles.sub}>İTÜ hesabınla bir kez giriş yap.</Text>
