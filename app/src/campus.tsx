@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Appbar, Banner, Button, Card, Chip, Dialog, List, Portal, Searchbar, SegmentedButtons, Text, TouchableRipple, useTheme } from 'react-native-paper';
 import { Accordion, BarSpace, Header, Hero, LeafletMap, LinkText, ListGroup, LoadScroll, Pill, type Tone, useLoad, useRun, useTone } from './ui';
-import { type Besin, buildings, type DailyMenu, emptyRooms, getYurt, ituLive, type Marker as M, page, type ShuttleInfo, type DebtDekont, type Table as yurtTable, uploadDekont } from './api';
+import { type Besin, buildings, type DailyMenu, emptyRooms, getYurt, ituLive, type Marker as M, page, type ShuttleInfo, type DebtDekont, openDekont, type Table as yurtTable, uploadDekont } from './api';
 import { type CalRow, cleanText, fmtDate, foodIcon, parseCalendar } from './logic';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
@@ -657,7 +657,7 @@ const helpStyles = StyleSheet.create({ flex: { flex: 1 }, search: { margin: 12 }
 // Columns that are just action links on the web page (no value to show here).
 const SKIP = new Set(['Dekont Yükleme', 'Detay']);
 
-function Section({ title, table, dekont, onUpload }: { title: string; table: yurtTable | null; dekont?: DebtDekont[]; onUpload?: (key: string, row: string[]) => void }) {
+function Section({ title, table, dekont, onUpload, onView }: { title: string; table: yurtTable | null; dekont?: DebtDekont[]; onUpload?: (key: string, row: string[]) => void; onView?: (doc: string) => void }) {
   if (!table?.rows.length) return null;
   const cols = table.headers.map((h, i) => [h, i] as const).filter(([h]) => !SKIP.has(h));
   return (
@@ -678,6 +678,9 @@ function Section({ title, table, dekont, onUpload }: { title: string; table: yur
             </Card.Content>
             {onUpload && dk?.field && !dk.doc && (
               <Card.Actions><Button icon="file-upload-outline" onPress={() => onUpload(dk.key, cols.map(([, i]) => row[i]))}>Dekont yükle</Button></Card.Actions>
+            )}
+            {onView && dk?.doc && (
+              <Card.Actions><Button icon="file-eye-outline" onPress={() => onView(dk.doc!)}>Dekontu gör</Button></Card.Actions>
             )}
           </Card>
         );
@@ -705,7 +708,8 @@ export function YurtScreen() {
     <View style={yurtStyles.flex}>
       <Header title="Yurt" />
       <LoadScroll state={y} empty={empty ? 'Yurt kaydı bulunamadı.' : false}>
-        <Section title="Borç Bilgileri" table={d?.borclar ?? null} dekont={d?.borcDekont} onUpload={upload} />
+        <Section title="Borç Bilgileri" table={d?.borclar ?? null} dekont={d?.borcDekont} onUpload={upload}
+          onView={(doc) => run('Dekont', () => openDekont(doc), 'açılıyor…')} />
         <Section title="İşlenmiş Dekontlar" table={d?.islenmis ?? null} />
         <Section title="Onay Bekleyen Dekontlar" table={d?.dekontlar ?? null} />
         {/* The portal's own warning: dekonts are approved by hand and can sit "Ödenmedi" for a while. */}

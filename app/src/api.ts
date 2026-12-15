@@ -355,6 +355,36 @@ export async function getYurt(): Promise<YurtData> {
   };
 }
 
+// The uploaded dekont of a debt (the portal's "Belge Detayı" link), saved and handed to the share/open sheet.
+// The embed page wasn't seen live, so accept every shape: the file itself, or an HTML page whose
+// iframe/embed/object/img points at it (URL or data: URI).
+export async function openDekont(doc: string) {
+  await ensureSession();
+  let { res } = await page(`${portalBASE}/apps/yurt/yurt-bilgileri/document-detail-embed.aspx?id=${encodeURIComponent(doc)}`);
+  let type = res.headers.get('content-type') ?? '';
+  let bytes: Uint8Array | null = null;
+  if (/text\/html/.test(type)) {
+    const html = await res.text();
+    if (/girisv3|tbPassword/.test(res.url + html.slice(0, 2000))) throw new Error('Portal oturumu açılamadı');
+    const src = /<(?:iframe|embed|object|img)\b[^>]*\b(?:src|data)\s*=\s*["']([^"']+)["']/i.exec(html)?.[1];
+    if (!src) throw new Error('Dekont dosyası bulunamadı');
+    const data = /^data:([^;,]+);base64,(.*)$/s.exec(src);
+    if (data) { type = data[1]; bytes = Uint8Array.from(atob(data[2]), (c) => c.charCodeAt(0)); }
+    else {
+      res = (await page(new URL(unescapeHtml(src), res.url).href)).res;
+      type = res.headers.get('content-type') ?? '';
+      if (/text\/html/.test(type)) throw new Error('Dekont dosyası bulunamadı');
+    }
+  }
+  if (!bytes) bytes = new Uint8Array(await res.arrayBuffer());
+  const mime = type.split(';')[0].trim() || 'application/octet-stream';
+  const cd = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(res.headers.get('content-disposition') ?? '')?.[1];
+  const ext = ({ 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png' } as Record<string, string>)[mime] ?? 'bin';
+  let name = `dekont-${doc}.${ext}`;
+  if (cd) { try { name = decodeURIComponent(cd); } catch { name = cd; } }
+  await saveAndShare(name, bytes, mime);
+}
+
 // Dekont (payment receipt) upload for one debt, found by its assessment id (`key`), never by row position.
 // Captured 12-15: the row's file input onchange submits the form as-is (empty __EVENTTARGET) with the period/unit
 // dropdowns. The portal takes one dekont per debt; after it the input turns into a "Belge Detayı" link.
