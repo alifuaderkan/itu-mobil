@@ -4,7 +4,7 @@ import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { ActivityIndicator, Banner, Button, Card, Chip, HelperText, Icon, IconButton, List, Searchbar, Text, TextInput, useTheme } from 'react-native-paper';
 import { BarSpace, Header, Hero, Lazy, LoadScroll, Meter, Pill, type Tone, useLoad, useTone } from './ui';
 import { findExamSeat, type SeatResult, type AkademikDurum, type CatalogCourse as Course, type Donem, type DonemIciNot, type Final, type HarfNotu, type KayitliSinif, kepler, type MezunDers, saveAndShare, searchCourses, unlocks } from './api';
-import { allowedUrl, type Att, attendance, validNo, GRADE_POINTS, GRADES, gradedCredits, MIN_RATE, type Planned, prereqGroups, simulate, take } from './logic';
+import { allowedUrl, type Att, attendance, lastHafta, validNo, GRADE_POINTS, GRADES, gradedCredits, MIN_RATE, type Planned, prereqGroups, simulate, take } from './logic';
 
 // ─── GradesScreen ────────────────────────────────────────────────────────────────────────────────────────
 // "Çarşamba 11:30-13:29 / Ayazağa, … Z-19 - Perşembe 11:30-13:29 / …" → [{ time, place }]. Sessions are split by " - "
@@ -107,10 +107,9 @@ export function AttendanceScreen() {
   const state = useLoad(async () => {
     const ds = [...await kepler.donemler()].sort((a, b) => b.akademikDonemId - a.akademikDonemId);
     const sc = await kepler.siniflar(ds[0].akademikDonemId);
-    const rows = await Promise.all(sc.map(async (s) => {
-      const y = await kepler.yoklama(s.sinifId).catch(() => null);
-      return { s, a: attendance(y?.katilim, y?.yoklamaHaftaListe) };
-    }));
+    const ys = await Promise.all(sc.map((s) => kepler.yoklama(s.sinifId).catch(() => null)));
+    const now = Math.max(0, ...ys.map((y) => lastHafta(y?.yoklamaHaftaListe)));
+    const rows = sc.map((s, i) => ({ s, a: attendance(ys[i]?.katilim, ys[i]?.yoklamaHaftaListe, now) }));
     // Most at risk first; courses without data last.
     return rows.sort((x, y) => (x.a?.left ?? 1e9) - (y.a?.left ?? 1e9));
   });

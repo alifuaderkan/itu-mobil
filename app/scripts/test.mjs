@@ -114,8 +114,11 @@ assert.equal(attendance('30 / 33 (%90.9)', []).total, 33);                    //
 assert.equal(attendance('0 / 0', null).rate, 100);                            // nothing held yet: no divide-by-zero
 assert.equal(attendance('', [wk(2)]), null);
 assert.deepEqual(attendance('47 / 55 (%85.5)', [wk(3, 2)]), { rate: 47 / 55 * 100, attended: 47, total: 70, held: 55, absent: 8, left: 13 }); // live MAT 103E
-// Add-drop week 1 not counted: list starts at hafta 2 → 13 weeks × 3 h = 39.
-assert.equal(attendance('30 / 33', [{ ...wk(3), hafta: 2 }, { ...wk(3), hafta: 12 }]).total, 39);
+// MAT 103E skips add-drop week 1 and renumbers: its last hafta is 11 while another course is at 12 → 13 weeks × 5 h.
+const weeks = (n, ...days) => Array.from({ length: n }, (_, i) => ({ ...wk(...days), hafta: i + 1 }));
+assert.deepEqual(attendance('47 / 55 (%85.5)', weeks(11, 3, 2), 12), { rate: 47 / 55 * 100, attended: 47, total: 65, held: 55, absent: 8, left: 11 });
+assert.equal(attendance('47 / 55', weeks(11, 3, 2), 11).total, 70);            // up to date: full 14 weeks
+assert.equal(attendance('30 / 33', weeks(11, 3), 40).total, 33);                // now past term end: never below held
 console.log('attendance ok');
 }
 
