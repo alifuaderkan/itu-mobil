@@ -2,7 +2,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Appbar, Banner, Button, Card, Chip, Dialog, List, Portal, Searchbar, SegmentedButtons, Text, TextInput, TouchableRipple, useTheme } from 'react-native-paper';
-import { Accordion, BarSpace, Header, Hero, LeafletMap, LinkText, ListGroup, LoadScroll, Pill, type LoadMode, type Tone, useLoad, useQuiet, useRun, useTone, WebModal } from './ui';
+import { Accordion, BarSpace, Header, Hero, LeafletMap, LinkText, ListGroup, LoadScroll, Pill, type LoadMode, type Tone, useLoad, useQuiet, useRun, useTone, WebModal, Placeholder } from './ui';
 import { fresh, cancelIzin, createIzin, IZIN_TYPES, type Besin, buildings, type DailyMenu, emptyRooms, getYurt, ituLive, type Marker as M, page, type ShuttleInfo, type DebtDekont, openDekont, type Table as yurtTable, uploadDekont } from './api';
 import { buildNet, type CalRow, cleanText, fmtDate, fmtEta, foodIcon, glide, nextStops, parseCalendar, type RouteData, track, type Tracked, type TrackState } from './logic';
 import ringRoute from './ringRoute.json';
@@ -108,7 +108,7 @@ export function FoodScreen() {
             </Accordion>
           );
         })}</ListGroup>
-        {!foods.length && !error && <Text style={styles.pad}>{loading ? 'Yükleniyor…' : 'Bu öğün için menü yok.'}</Text>}
+        {!foods.length && !error && (loading ? <View style={styles.pad}><Placeholder lines={3} /></View> : <Text style={styles.pad}>Bu öğün için menü yok.</Text>)}
         <BarSpace />
       </ScrollView>
     </View>

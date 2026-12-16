@@ -3,10 +3,12 @@ import { Children, type ComponentProps, createContext, isValidElement, type Reac
 import { Animated as RNAnimated, BackHandler, Dimensions, KeyboardAvoidingView, Linking, RefreshControl, Easing as RNEasing, ScrollView, StyleProp, StyleSheet, TextStyle, View, ViewStyle } from 'react-native';
 import { Appbar, Button, Card, Icon, IconButton, List, Portal, ProgressBar, Snackbar, Text, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { splitLinks } from './logic';
+import { humanError, splitLinks } from './logic';
+export { humanError };
 import { WebView, type WebViewProps } from 'react-native-webview';
 import { fresh, swr, UA } from './api';
 import { createMaterial3Theme, type Material3Scheme } from '@pchmn/expo-material3-theme';
+import { useNetworkState } from 'expo-network';
 import { argbFromHex, Blend, hexFromArgb } from '@material/material-color-utilities';
 
 // ─── Motion ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -90,7 +92,8 @@ export function Header({ title, subtitle, children }: { title: string; subtitle?
   const kitty = useContext(Kitty);
   const insets = useSafeAreaInsets();
   return (
-    <View style={[styles.head, { paddingTop: insets.top + 8, backgroundColor: c.background }]}>
+    <View style={{ backgroundColor: c.background }}>
+    <View style={[styles.head, { paddingTop: insets.top + 8 }]}>
       {kitty && <View style={styles.mark} pointerEvents="none"><Icon source="paw" size={96} color={c.primary} /></View>}
       {mod && h && <View style={[styles.badge, { backgroundColor: h.primaryContainer }]}><List.Icon icon={mod.icon} color={h.onPrimaryContainer} />
         {kitty && <View style={[styles.ear, { backgroundColor: c.background }]}><Icon source="cat" size={16} color={h.primary} /></View>}</View>}
@@ -99,8 +102,25 @@ export function Header({ title, subtitle, children }: { title: string; subtitle?
         {!!subtitle && <Text variant="labelLarge" numberOfLines={1} style={{ color: c.onSurfaceVariant }}>{subtitle}</Text>}
       </View>
       {children}
-      <IconButton icon={kitty ? 'cat' : 'menu'} mode="contained-tonal" onPress={openDrawer} accessibilityLabel="Menü" style={styles.menu} />
+      <IconButton icon={kitty ? 'cat' : 'menu'} mode="contained-tonal" onPress={openDrawer} accessibilityLabel="Tüm hizmetler" hitSlop={4} style={styles.menu} />
     </View>
+    <Offline />
+    </View>
+  );
+}
+
+// ─── Offline ─────────────────────────────────────────────────────────────────────────────────────────────
+// Thin strip under the header while the phone has no internet: screens keep showing the cached copy (SWR), so say so
+// instead of letting old data pass as fresh. Animates in and out; screen readers announce it.
+export function Offline() {
+  const n = useNetworkState(), c = useTheme().colors;
+  if (n.isConnected !== false && n.isInternetReachable !== false) return null;
+  return (
+    <Animated.View entering={contentIn} exiting={FadeOut.duration(150)} accessibilityLiveRegion="polite"
+      style={[styles.offline, { backgroundColor: c.secondaryContainer }]}>
+      <Icon source="cloud-off-outline" size={16} color={c.onSecondaryContainer} />
+      <Text variant="labelMedium" style={{ color: c.onSecondaryContainer }}>Çevrimdışısın · kayıtlı veriler gösteriliyor</Text>
+    </Animated.View>
   );
 }
 
@@ -137,9 +157,9 @@ export function Roll({ children, style, variant }: { children: string | number; 
       {chars.map((ch, i) => (
         // keyed from the right, so the units digit stays the units digit when a number grows
         <View key={chars.length - i} style={styles.rollChar}>
-          <Text variant={variant} style={[style, { opacity: 0 }]}>{ch}</Text>
+          <Text variant={variant} style={[style, styles.tab, { opacity: 0 }]}>{ch}</Text>
           <Animated.View key={ch} entering={shown.current ? inK : undefined} exiting={outK} style={StyleSheet.absoluteFill}>
-            <Text variant={variant} style={style}>{ch}</Text>
+            <Text variant={variant} style={[style, styles.tab]}>{ch}</Text>
           </Animated.View>
         </View>
       ))}
@@ -166,7 +186,7 @@ export function ListGroup({ title, children, reorder }: { title?: string; childr
 
 const BIG = 16, SMALL = 4;
 const styles = StyleSheet.create({
-  roll: { flexDirection: 'row' }, rollChar: { overflow: 'hidden' },
+  roll: { flexDirection: 'row' }, rollChar: { overflow: 'hidden' }, tab: { fontVariant: ['tabular-nums'] },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingBottom: 12 },
   badge: { width: 48, height: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   titles: { flex: 1 },
@@ -174,6 +194,7 @@ const styles = StyleSheet.create({
   menu: { margin: 0, borderRadius: 12 },
   mark: { position: 'absolute', right: 56, bottom: -18, opacity: 0.07, transform: [{ rotate: '-20deg' }] },
   ear: { position: 'absolute', right: -6, bottom: -6, borderRadius: 12, padding: 3 },
+  offline: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', marginHorizontal: 16, marginBottom: 8, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10 },
   group: { marginHorizontal: 16, marginTop: 8, marginBottom: 12, gap: 2 },
   groupTitle: { paddingHorizontal: 8, paddingBottom: 6 },
   row: { borderRadius: SMALL, overflow: 'hidden' },
@@ -291,18 +312,20 @@ export function Lazy<T>({ title, description, icon, header, load, render, empty 
     swr.listeners.add(f);
     return () => { swr.listeners.delete(f); };
   }, []);
+  const get = () => load().then(setRows, (e) => setRows(humanError(e)));
   return (
     <Accordion flush={flush} title={title} description={description} left={icon ? (p) => <List.Icon {...p} icon={icon} /> : undefined}
-      onPress={() => rows === null && load().then(setRows, (e) => setRows(e?.message ?? 'Yüklenemedi'))}>
+      onPress={() => rows === null && get()}>
       {header}
-      {rows === null ? <Text style={lazyStyles.pad}>Yükleniyor…</Text>
-        : typeof rows === 'string' ? <Text style={lazyStyles.pad}>{rows}</Text>
-        : rows.length ? rows.map(render) : <Text style={lazyStyles.pad}>{empty}</Text>}
+      {rows === null ? <View style={lazyStyles.pad}><Placeholder lines={2} /></View>
+        : typeof rows === 'string' ? (
+          <View style={lazyStyles.err}><Text style={lazyStyles.msg}>{rows}</Text><Button compact icon="refresh" onPress={() => { setRows(null); get(); }}>Tekrar dene</Button></View>)
+        : rows.length ? rows.map(render) : <Text style={[lazyStyles.pad, lazyStyles.msg]}>{empty}</Text>}
     </Accordion>
   );
 }
 
-const lazyStyles = StyleSheet.create({ pad: { padding: 16, textAlign: 'center', opacity: 0.7 } });
+const lazyStyles = StyleSheet.create({ pad: { padding: 16 }, msg: { textAlign: 'center', opacity: 0.7 }, err: { padding: 16, alignItems: 'center', gap: 8 } });
 
 // ─── WebModal ────────────────────────────────────────────────────────────────────────────────────────────
 // Full-screen in-app browser. Shares the native cookie store with fetch, so ITU sessions opened by the app carry over.
@@ -418,7 +441,7 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
   const [error, setError] = useState<string | null>(null);
   const reload = useCallback(async (force?: boolean) => {
     setLoading(true); setError(null);
-    try { setData(await fresh(force === true, fn)); } catch (e: any) { setError(e?.message ?? 'Yüklenemedi'); }
+    try { setData(await fresh(force === true, fn)); } catch (e) { setError(humanError(e)); }
     setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
@@ -454,9 +477,8 @@ export function LoadScroll({ state, empty, children }: {
   );
 }
 
-// Loading placeholder: card-shaped blocks that pulse (shimmer) until the first load lands.
-function Skeleton({ rows = 4 }: { rows?: number }) {
-  const t = useTheme();
+// Shared shimmer: a slow opacity pulse on the native driver.
+function usePulse() {
   const v = useRef(new RNAnimated.Value(0.45)).current;
   useEffect(() => {
     const loop = RNAnimated.loop(RNAnimated.sequence([
@@ -466,6 +488,25 @@ function Skeleton({ rows = 4 }: { rows?: number }) {
     loop.start();
     return () => loop.stop();
   }, [v]);
+  return v;
+}
+
+// Inline loading placeholder for small blocks (home cards, accordions): text-shaped bars instead of "Yükleniyor…".
+export function Placeholder({ lines = 2, color }: { lines?: number; color?: string }) {
+  const t = useTheme(), v = usePulse();
+  return (
+    <RNAnimated.View style={[useLoadStyles.lines, { opacity: v }]} accessible accessibilityLabel="Yükleniyor">
+      {Array.from({ length: lines }, (_, i) => (
+        <View key={i} style={[useLoadStyles.line, { width: i === lines - 1 && lines > 1 ? '55%' : '85%', backgroundColor: color ?? t.colors.onSurfaceVariant }]} />
+      ))}
+    </RNAnimated.View>
+  );
+}
+
+// Loading placeholder: card-shaped blocks that pulse (shimmer) until the first load lands.
+function Skeleton({ rows = 4 }: { rows?: number }) {
+  const t = useTheme();
+  const v = usePulse();
   const bar = (w: string, h = 12) => <View style={{ width: w as `${number}%`, height: h, borderRadius: 6, backgroundColor: t.colors.onSurfaceVariant, opacity: 0.18 }} />;
   return (
     <RNAnimated.View style={[useLoadStyles.skel, { opacity: v }]}>
@@ -482,7 +523,7 @@ function Skeleton({ rows = 4 }: { rows?: number }) {
 function ErrorCard({ message, onRetry }: { message: string; onRetry: () => void }) {
   const t = useTheme();
   return (
-    <Card mode="contained" style={[useLoadStyles.card, { backgroundColor: t.colors.errorContainer }]}>
+    <Card mode="contained" style={[useLoadStyles.card, { backgroundColor: t.colors.errorContainer }]} accessibilityRole="alert">
       <Card.Content style={useLoadStyles.cardIn}>
         <Icon source="cloud-alert-outline" size={36} color={t.colors.onErrorContainer} />
         <Text variant="bodyMedium" style={{ color: t.colors.onErrorContainer, textAlign: 'center' }}>{message}</Text>
@@ -508,6 +549,8 @@ const useLoadStyles = StyleSheet.create({
   skelRow: { flexDirection: 'row', gap: 14, padding: 16, borderRadius: 16, alignItems: 'center' },
   skelIcon: { width: 44, height: 44, borderRadius: 14 },
   skelText: { flex: 1, gap: 8 },
+  lines: { gap: 8, paddingVertical: 4 },
+  line: { height: 12, borderRadius: 6, opacity: 0.18 },
   card: { marginHorizontal: 12, marginVertical: 8, borderRadius: 16 },
   cardIn: { alignItems: 'center', gap: 12, paddingVertical: 8 },
   empty: { alignItems: 'center', gap: 12, padding: 32 },
@@ -520,7 +563,7 @@ export function useRun() {
   const bar = useContext(BarInset); // the floating bottom bar would cover a bottom Snackbar
   const run = async (label: string, fn: () => Promise<void>, busy = 'indiriliyor…', done?: string) => {
     setToast(`${label} ${busy}`);
-    try { await fn(); setToast(done ?? null); } catch (e: any) { setToast(e?.message ?? 'İşlem başarısız'); }
+    try { await fn(); setToast(done ?? null); } catch (e) { setToast(humanError(e) || 'İşlem başarısız'); }
   };
   const snackbar = (
     <Snackbar visible={!!toast} wrapperStyle={{ bottom: bar }} onDismiss={() => setToast(null)} duration={toast?.endsWith('…') ? 60000 : 4000}>{toast}</Snackbar>

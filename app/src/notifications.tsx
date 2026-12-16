@@ -7,7 +7,7 @@ import { cleanText, diff, fmtDate, type Item, parseDate, take } from './logic';
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Appbar, Banner, Chip, List, Text } from 'react-native-paper';
-import { Accordion, BarSpace, Header, LinkText, ListGroup } from './ui';
+import { Accordion, BarSpace, Header, LinkText, ListGroup, Placeholder } from './ui';
 
 // ─── notify ──────────────────────────────────────────────────────────────────────────────────────────────
 // Local notifications instead of the official app's Firebase push (we can't get those):
@@ -173,7 +173,7 @@ export function NotificationsScreen({ onUnread }: { onUnread: (n: number) => voi
             </View>
           </Accordion>
         ))}</ListGroup>
-        {!items.length && <Text style={styles.pad}>{loading ? 'Yükleniyor…' : 'Bildirim yok.'}</Text>}
+        {!items.length && (loading ? <View style={styles.pad}><Placeholder lines={3} /></View> : <Text style={styles.pad}>Bildirim yok.</Text>)}
         <BarSpace />
       </ScrollView>
     </View>

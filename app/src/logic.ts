@@ -1,5 +1,16 @@
 
 
+// Raw errors (fetch's English "Network request failed", HTTP codes) → one short Turkish sentence the student can act on.
+// Messages the app already wrote in Turkish pass through unchanged.
+export function humanError(e: unknown): string {
+  const m = String((e as Error)?.message ?? e ?? '');
+  if (/network request failed|failed to fetch|network error/i.test(m)) return 'İnternet bağlantısı yok gibi görünüyor. Bağlanınca tekrar dene.';
+  if (/abort|timed? ?out/i.test(m)) return 'İTÜ sunucusu yanıt vermedi. Biraz sonra tekrar dene.';
+  if (/HTTP 5\d\d|\(5\d\d\)/.test(m)) return 'İTÜ sunucusunda bir sorun var. Biraz sonra tekrar dene.';
+  if (/HTTP 4\d\d|JSON|Unexpected token/i.test(m)) return 'İTÜ beklenmedik bir yanıt verdi. Tekrar dene.';
+  return m || 'Yüklenemedi';
+}
+
 // ─── util ────────────────────────────────────────────────────────────────────────────────────────────────
 // API dates come as "/Date(ms)/".
 export const parseDate = (v: string) => new Date(Number(/\d+/.exec(v ?? '')?.[0] ?? 0));

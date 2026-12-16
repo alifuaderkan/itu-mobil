@@ -4,7 +4,7 @@ import { Avatar, Banner, Button, Card, Dialog, HelperText, Icon, IconButton, Lis
 import type { WebViewProps } from 'react-native-webview';
 import { fresh, getYurt, ituLive, kartView, KK, type LoginSession, NO_COOKIE_MODAL, type Odev, topUpRequest } from './api';
 import { fmtDate, foodIcon, todayLessons, type Kart, parseDate, parseTL } from './logic';
-import { BarSpace, DrawerCtx, Header, Kitty, ListGroup, LoadScroll, type LoadMode, Roll, useHue, useLoad, useQuiet, WebModal } from './ui';
+import { BarSpace, DrawerCtx, Header, humanError, Kitty, ListGroup, LoadScroll, type LoadMode, Offline, Placeholder, Roll, useHue, useLoad, useQuiet, WebModal } from './ui';
 import { byKey, MODULES } from './app';
 import { daysLabel, fetchKepler, fetchAttendance, fetchFinals, pct, room, time } from './kepler';
 import { daysLeft, fetchCalendar, nextIdx } from './campus';
@@ -27,7 +27,7 @@ export function KartCard() {
   const [web, setWeb] = useState<WebViewProps['source'] | null>(null);
   const [sawBank, setSawBank] = useState(false);
 
-  const load = useCallback(() => { setError(null); kartView().then(setKart, (e) => setError(e?.message ?? 'Kampüs Kart yüklenemedi')); }, []);
+  const load = useCallback(() => { setError(null); kartView().then(setKart, (e) => setError(humanError(e))); }, []);
   useEffect(load, [load]);
   useQuiet(load); // newer balance found in the background: the digits roll
 
@@ -35,7 +35,7 @@ export function KartCard() {
   const start = async () => {
     setBusy(true); setError(null);
     try { setWeb(await topUpRequest(tl)); setSawBank(false); setAsking(false); }
-    catch (e: any) { setError(e?.message ?? 'Ödeme başlatılamadı'); }
+    catch (e) { setError(humanError(e)); }
     setBusy(false);
   };
   // Money leaves the account: always an explicit second yes before the payment page opens.
@@ -62,7 +62,7 @@ export function KartCard() {
         <View style={styles.row}>
           <View style={styles.flex}>
             {kart ? <Roll variant="displaySmall" style={[on, styles.big]}>{main?.[1] ?? '—'}</Roll>
-              : <Text style={on}>{error ?? 'Yükleniyor…'}</Text>}
+              : error ? <Text style={on}>{error}</Text> : <Placeholder lines={1} color={fg} />}
           </View>
           {!kart && !!error ? <Button textColor={fg} onPress={load}>Tekrar dene</Button>
             : <Button mode="contained" icon="plus" buttonColor={dark ? c.primary : c.primaryContainer} textColor={dark ? c.onPrimary : c.onPrimaryContainer}
@@ -150,6 +150,13 @@ function InfoCard({ icon, title, go, children }: { icon: string; title: string; 
   );
 }
 
+// A block's non-data state: shimmer while loading, the error or empty sentence otherwise.
+function Status({ s, empty = '' }: { s: { loading: boolean; error: string | null }; empty?: string }) {
+  const c = useTheme().colors;
+  if (s.error) return <Text variant="bodyMedium" style={{ color: c.error }}>{s.error}</Text>;
+  return s.loading || !empty ? <Placeholder /> : <Text variant="bodyMedium" style={{ color: c.onSurfaceVariant }}>{empty}</Text>;
+}
+
 function LessonsBlock({ go }: { go: () => void }) {
   const s = useLoad(fetchKepler), c = useTheme().colors;
   const d = new Date(), now = d.getHours() * 60 + d.getMinutes();
@@ -164,7 +171,7 @@ function LessonsBlock({ go }: { go: () => void }) {
             <Text variant="bodySmall" numberOfLines={1} style={{ color: c.onSurfaceVariant }}>{l.state === 'now' ? 'Şu an · ' : l.state === 'next' ? 'Sıradaki · ' : ''}{l.place}</Text>
           </View>
         </View>
-      )) : <Text style={{ color: c.onSurfaceVariant }}>{s.error ?? (s.loading ? 'Yükleniyor…' : 'Bugün dersin yok.')}</Text>}
+      )) : <Status s={s} empty='Bugün dersin yok.' />}
     </InfoCard>
   );
 }
@@ -179,7 +186,7 @@ function AnnouncementsBlock({ go }: { go: () => void }) {
           <Text variant="bodyMedium" numberOfLines={1} style={{ color: c.onSurface }}>{x.DuyuruBaslik}</Text>
           <Text variant="bodySmall" style={{ color: c.onSurfaceVariant }}>{x.DersKodu} · {fmtDate(x.DuyuruTarihi)}</Text>
         </View>
-      )) : <Text style={{ color: c.onSurfaceVariant }}>{s.error ?? (s.loading ? 'Yükleniyor…' : 'Duyuru yok.')}</Text>}
+      )) : <Status s={s} empty='Duyuru yok.' />}
     </InfoCard>
   );
 }
@@ -195,7 +202,7 @@ function DormBlock({ go }: { go: () => void }) {
           <Text variant="bodyMedium" style={{ color: c.onSurface }}>{pending ? `${pending} bekleyen izin talebi` : 'Bekleyen izin talebi yok'}</Text>
           <Text variant="bodyMedium" style={{ color: noDekont ? c.error : c.onSurface }}>{noDekont ? `${noDekont} borcun dekontu yüklenmedi` : 'Dekontlar yüklü'}</Text>
         </>
-      ) : <Text style={{ color: c.onSurfaceVariant }}>{s.error ?? 'Yükleniyor…'}</Text>}
+      ) : <Status s={s} />}
     </InfoCard>
   );
 }
@@ -211,7 +218,7 @@ function CalendarBlock({ go }: { go: () => void }) {
           <Text variant="bodyMedium" style={{ color: c.onSurface }}>{next.event}</Text>
           <Text variant="bodySmall" style={{ color: c.onSurfaceVariant }}>{next.date}</Text>
         </>
-      ) : <Text style={{ color: c.onSurfaceVariant }}>{s.error ?? (s.loading ? 'Yükleniyor…' : 'Takvim bulunamadı.')}</Text>}
+      ) : <Status s={s} empty='Takvim bulunamadı.' />}
     </InfoCard>
   );
 }
@@ -222,7 +229,7 @@ function RingBlock({ go }: { go: () => void }) {
   const routes = info ? ([[info.Rota1Title, info.Rota1], [info.Rota2Title, info.Rota2]] as const) : [];
   return (
     <InfoCard icon="bus" title="Ring" go={go}>
-      {!info ? <Text style={{ color: c.onSurfaceVariant }}>{s.error ?? 'Yükleniyor…'}</Text> : routes.map(([title, times]) => {
+      {!info ? <Status s={s} /> : routes.map(([title, times]) => {
         const i = nextIdx(times);
         return (
           <View key={title} style={homeStyles.laterRow}>
@@ -245,7 +252,7 @@ function ExamBlock({ go }: { go: () => void }) {
           <Text variant="bodyMedium" numberOfLines={1} style={{ color: c.onSurface }}>{next.f.dersKodu} · {next.f.dersAdiTR}</Text>
           <Text variant="bodySmall" style={{ color: c.onSurfaceVariant }}>{room(next.f)}</Text>
         </>
-      ) : <Text style={{ color: c.onSurfaceVariant }}>{s.error ?? (s.loading ? 'Yükleniyor…' : 'Yaklaşan final sınavı yok.')}</Text>}
+      ) : <Status s={s} empty='Yaklaşan final sınavı yok.' />}
     </InfoCard>
   );
 }
@@ -265,7 +272,7 @@ function AttendanceBlock({ go }: { go: () => void }) {
               : worst.a.left <= 2 ? `En az hak: ${worst.s.bransKodu} ${worst.s.dersKodu} · ${worst.a.left} saat kaldı` : 'Hiçbir derste risk yok'}
           </Text>}
         </>
-      ) : <Text style={{ color: c.onSurfaceVariant }}>{s.error ?? (s.loading ? 'Yükleniyor…' : 'Yoklama verisi yok.')}</Text>}
+      ) : <Status s={s} empty='Yoklama verisi yok.' />}
     </InfoCard>
   );
 }
@@ -286,7 +293,7 @@ export function HomeScreen({ session, go, gno, unread }: Props) {
     const [f, o] = await fresh(mode === 'force', () => Promise.allSettled([todayMenu(), ituLive.getUpcomingAssignments()]));
     if (f.status === 'fulfilled') setFood(f.value);
     if (o.status === 'fulfilled') setOdevler(o.value.OdevList ?? []);
-    if ([f, o].every((r) => r.status === 'rejected')) setError('Bağlantı hatası');
+    if (f.status === 'rejected' && o.status === 'rejected') setError(humanError(f.reason));
     setLoading(false);
   }, []);
 
@@ -321,7 +328,8 @@ export function HomeScreen({ session, go, gno, unread }: Props) {
             ))}
           </View>
         </>
-      ) : <Text variant="titleMedium" style={{ color: nv.onPrimaryContainer, marginTop: 'auto' }}>{loading ? '…' : 'Teslim yok'}</Text>}
+      ) : loading ? <View style={homeStyles.later}><Placeholder color={nv.onPrimaryContainer} /></View>
+        : <Text variant="titleMedium" style={{ color: nv.onPrimaryContainer, marginTop: 'auto' }}>Teslim yok</Text>}
     </Tile>
     ),
     gno: (
@@ -341,7 +349,7 @@ export function HomeScreen({ session, go, gno, unread }: Props) {
           <View style={homeStyles.chips}>
             {food?.Yemek.length ? food.Yemek.map((y, i) => (
               <View key={i} style={[homeStyles.chip, { backgroundColor: fd.primaryContainer }]}><Icon source={foodIcon('', y)} size={18} color={fd.onPrimaryContainer} /><Text variant="labelLarge" style={{ color: fd.onPrimaryContainer }}>{y}</Text></View>
-            )) : <Text style={{ color: c.onSurfaceVariant }}>{loading ? 'Yükleniyor…' : 'Menü bulunamadı.'}</Text>}
+            )) : loading ? <View style={homeStyles.flex}><Placeholder lines={1} /></View> : <Text style={{ color: c.onSurfaceVariant }}>Menü bulunamadı.</Text>}
           </View>
         </Pressable>
     ),
@@ -349,7 +357,8 @@ export function HomeScreen({ session, go, gno, unread }: Props) {
       <View key="odevler" style={[homeStyles.card, { backgroundColor: c.elevation.level2 }]}>
         <Text variant="titleMedium" style={[homeStyles.bold, { color: c.onSurface }]}>Yaklaşan ödevler</Text>
         {upcoming.slice(0, 5).map(({ o, d }) => (
-          <Pressable key={o.OdevId} onPress={() => go('ninova')} style={homeStyles.laterRow} accessibilityRole="button">
+          <Pressable key={o.OdevId} onPress={() => go('ninova')} style={[homeStyles.laterRow, homeStyles.hit]} accessibilityRole="button"
+            accessibilityLabel={`${o.DersKodu} ${o.OdevBaslik}, ${left(d).big} ${left(d).unit} kaldı`} android_ripple={{ borderless: false }}>
             <Text variant="bodyMedium" numberOfLines={1} style={[homeStyles.flex, { color: c.onSurface }]}>{o.DersKodu} · {o.OdevBaslik}</Text>
             <Text variant="labelLarge" style={{ color: c.primary }}>{left(d).big} {left(d).unit}</Text>
           </Pressable>
@@ -399,10 +408,11 @@ export function HomeScreen({ session, go, gno, unread }: Props) {
         <View style={homeStyles.head}>
           <View style={homeStyles.flex}>
             <Text variant="labelLarge" style={{ color: c.primary, letterSpacing: 0.6 }}>{today}</Text>
-            <Text style={[homeStyles.hello, { color: c.onBackground }]} numberOfLines={2}>{kitty ? 'Miyav' : 'Merhaba'}, {session.FirstName}{kitty ? ' 🐱' : ''}</Text>
+            <Text style={[homeStyles.hello, { color: c.onBackground }]} numberOfLines={2} accessibilityRole="header">{kitty ? 'Miyav' : 'Merhaba'}, {session.FirstName}{kitty ? ' 🐱' : ''}</Text>
           </View>
-          <IconButton icon={kitty ? 'cat' : 'menu'} mode="contained-tonal" size={26} style={homeStyles.menu} onPress={openDrawer} accessibilityLabel="Menü" />
+          <IconButton icon={kitty ? 'cat' : 'menu'} mode="contained-tonal" size={26} style={homeStyles.menu} onPress={openDrawer} accessibilityLabel="Tüm hizmetler" />
         </View>
+        <Offline />
 
         {error && <Banner visible actions={[{ label: 'Tekrar dene', onPress: () => load('force') }]}>{error}</Banner>}
         {rows}
@@ -449,7 +459,7 @@ function ServiceTile({ m, onPress }: { m: (typeof MODULES)[number]; onPress: () 
 function GroupRow({ title, mods, onPress }: { title: string; mods: typeof MODULES; onPress: () => void }) {
   const h = useHue(mods[0].hue), c = useTheme().colors;
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" android_ripple={{ foreground: true }}
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${title}: ${mods.length} hizmet`} android_ripple={{ foreground: true }}
       style={[homeStyles.groupRow, { backgroundColor: c.elevation.level3 }]}>
       <View style={[homeStyles.groupIcon, { backgroundColor: h.primaryContainer }]}><Icon source={mods[0].icon} size={22} color={h.onPrimaryContainer} /></View>
       <View style={homeStyles.flex}>
@@ -488,7 +498,7 @@ export function ServicesSheet({ open, onClose, go, who }: { open: boolean; onClo
       </RNAnimated.View>
       <RNAnimated.View style={[homeStyles.sheet, { backgroundColor: c.elevation.level2, paddingBottom: insets.bottom + 16,
         transform: [{ translateY: p.interpolate({ inputRange: [0, 1], outputRange: [h, 0] }) }] }]}>
-        <View style={homeStyles.grab} />
+        <View style={[homeStyles.grab, { backgroundColor: c.onSurfaceVariant }]} />
         {current ? (
           <>
             <View style={homeStyles.sheetHead}>
@@ -529,7 +539,7 @@ const homeStyles = StyleSheet.create({
   services: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, height: 64, borderRadius: 16 },
   who: { marginBottom: 10 },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '85%', borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 16, paddingTop: 10 },
-  grab: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: '#888', opacity: 0.5, marginBottom: 12 },
+  grab: { alignSelf: 'center', width: 32, height: 4, borderRadius: 2, opacity: 0.4, marginBottom: 12 },
   sheetTitle: { marginBottom: 10 },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
   groupList: { gap: 4, paddingBottom: 8 },
@@ -548,6 +558,7 @@ const homeStyles = StyleSheet.create({
   tall: { minHeight: 200 },
   later: { marginTop: 'auto', gap: 4, paddingTop: 12 },
   laterRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  hit: { minHeight: 40 },
   blob: {},
   tileHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   num: { fontSize: 34, fontWeight: '800', letterSpacing: -0.5, marginTop: 4 },

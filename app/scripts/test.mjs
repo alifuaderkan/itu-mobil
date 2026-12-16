@@ -451,4 +451,15 @@ strict.equal(logic.hash32(''), 0x811c9dc5); strict.equal(logic.hash32('a'), 0xe4
   strict.equal(JSON.parse(d.RadDatePickerEndDate_dateInput_ClientState).valueAsString, '2026-01-05-00-00-00');
   console.log('login steps + izin dates ok');
 }
+// ── humanError: raw fetch/HTTP errors become Turkish sentences; app-written messages pass through.
+{
+  const { humanError } = logic;
+  strict.match(humanError(new TypeError('Network request failed')), /İnternet/);
+  strict.match(humanError(new Error('Aborted')), /yanıt vermedi/);
+  strict.match(humanError(new Error('GetX: HTTP 503')), /sunucusunda/);
+  strict.match(humanError(new Error('OBS hatası (502)')), /sunucusunda/);
+  strict.equal(humanError(new Error('En az 20,00 ₺ yüklenebilir')), 'En az 20,00 ₺ yüklenebilir');
+  strict.equal(humanError(undefined), 'Yüklenemedi');
+  console.log('humanError ok');
+}
 console.log('all logic tests passed');

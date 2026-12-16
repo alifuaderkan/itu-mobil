@@ -3,7 +3,7 @@ import { Alert, RefreshControl, ScrollView, StyleSheet, View } from 'react-nativ
 import { Banner, Button, Checkbox, Chip, Dialog, HelperText, List, Menu, Portal, Searchbar, SegmentedButtons, Text, TextInput, useTheme } from 'react-native-paper';
 import { fresh, swr, type BoardThread, zipNinovaFiles, type Course, downloadSubmitted, type Duyuru, getThread, ituLive, listBoard, listCourses, listFiles, newThread, type NinovaFile, type Odev, openNinovaFile, openResourceFile, type Post, replyThread, uploadSubmission } from './api';
 import { cleanText, courseCounts, fmtDate, organize, parseDate, pruneSeen, seedSeen, type Seen, type SortMode, SORTS, take } from './logic';
-import { Accordion, BarSpace, Header, Lazy, LinkText, ListGroup, type LoadMode, useQuiet, useRowFx, useRun } from './ui';
+import { Accordion, BarSpace, Header, Lazy, LinkText, ListGroup, type LoadMode, useQuiet, useRowFx, useRun, Placeholder } from './ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Animated from 'react-native-reanimated';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -271,7 +271,7 @@ function ThreadItem({ t, isNew, onSeen }: { t: BoardThread; isNew: boolean; onSe
         onSeen(t.href, t.ts);
         if (posts === null) getThread(t.href).then(setPosts, (e) => setPosts(e?.message ?? 'Yüklenemedi'));
       }}>
-      {posts === null ? <Text style={ninovaBoardStyles.pad}>Yükleniyor…</Text>
+      {posts === null ? <View style={ninovaBoardStyles.pad}><Placeholder lines={3} /></View>
         : typeof posts === 'string' ? <Text style={ninovaBoardStyles.pad}>{posts}</Text>
         : posts.map((p, i) => (
           <View key={i} style={[ninovaBoardStyles.post, ninovaBoardStyles.bubble, { backgroundColor: theme.colors.elevation.level3 }]}>
@@ -376,7 +376,7 @@ export function NinovaScreen() {
   useEffect(() => { load(); }, [load]);
   useQuiet(load);
 
-  const empty = (t: string) => <Text style={ninovaStyles.pad}>{loading ? 'Yükleniyor…' : t}</Text>;
+  const empty = (t: string) => loading ? <View style={ninovaStyles.pad}><Placeholder lines={3} /></View> : <Text style={ninovaStyles.pad}>{t}</Text>;
 
   return (
     <View style={ninovaStyles.flex}>

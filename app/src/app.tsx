@@ -1,4 +1,4 @@
-import { ActivityIndicator, BottomNavigation, Button, HelperText, Icon, MD3DarkTheme, MD3LightTheme, PaperProvider, Snackbar, Text, TextInput, useTheme } from 'react-native-paper';
+import { ActivityIndicator, BottomNavigation, Button, Icon, MD3DarkTheme, MD3LightTheme, PaperProvider, Snackbar, Text, TextInput, useTheme } from 'react-native-paper';
 import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, KeyboardAvoidingView, ScrollView, StyleSheet, useColorScheme, View } from 'react-native';
 import { getYurt, ituLive, kartView, type LoginSession, pruneCache, purgeCache, restore, warmNinovaFiles, signIn, signOut } from './api';
@@ -12,7 +12,7 @@ import * as Updates from 'expo-updates';
 import { checkUpdate, type Release, SettingsProvider, SettingsScreen, UpdateDialog, useSettings } from './settings';
 import Animated from 'react-native-reanimated';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BarInset, DrawerCtx, EMPHASIZED_RN, type Hue, hueOf, Kitty, ModuleIcon, screenEnter } from './ui';
+import { BarInset, DrawerCtx, EMPHASIZED_RN, type Hue, hueOf, humanError, Kitty, ModuleIcon, screenEnter } from './ui';
 import { bumpUsage, hash32, prefetch, rankedUsage, type Usage } from './logic';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { createMaterial3Theme, type Material3Scheme, useMaterial3Theme } from '@pchmn/expo-material3-theme';
@@ -42,42 +42,86 @@ export const darkTheme = {
 };
 
 // ─── LoginScreen ─────────────────────────────────────────────────────────────────────────────────────────
+// First thing a student sees: brand mark, one sentence on what happens to the password, two fields, one big button.
 export function LoginScreen({ onDone }: { onDone: (s: LoginSession) => void }) {
+  const { colors: c } = useTheme();
+  const insets = useSafeAreaInsets();
   const [user, setUser] = useState('');
   const [pass, setPass] = useState('');
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const passRef = useRef<any>(null); // Paper's TextInput ref type doesn't expose focus() cleanly
+  const ready = !!user.trim() && !!pass && !busy;
 
   const submit = async () => {
+    if (!ready) return;
     setBusy(true); setErr(null);
-    try { onDone(await signIn(user.trim(), pass)); }
-    catch (e: any) { setErr(e?.message ?? 'Giriş başarısız'); }
+    try { onDone(await signIn(user.trim().replace(/@itu\.edu\.tr$/i, ''), pass)); }
+    catch (e) { setErr(humanError(e) || 'Giriş başarısız'); }
     finally { setBusy(false); }
   };
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior="padding">
-      <View style={styles.body}>
-        <Text variant="displaySmall" style={styles.title}>İTÜ'm</Text>
-        <Text variant="bodyMedium" style={styles.sub}>İTÜ hesabınla bir kez giriş yap.</Text>
-        <TextInput mode="outlined" label="Kullanıcı adı" value={user} onChangeText={setUser}
-          autoCapitalize="none" autoCorrect={false} autoComplete="username" textContentType="username" right={<TextInput.Affix text="@itu.edu.tr" />} />
-        <TextInput mode="outlined" label="Şifre" value={pass} onChangeText={setPass} secureTextEntry={!show}
-          autoComplete="password" textContentType="password" onSubmitEditing={submit}
-          right={<TextInput.Icon icon={show ? 'eye-off' : 'eye'} onPress={() => setShow(!show)} accessibilityLabel="Şifreyi göster" />} />
-        <HelperText type="error" visible={!!err}>{err}</HelperText>
-        <Button mode="contained" onPress={submit} loading={busy} disabled={busy || !user || !pass}>Giriş yap</Button>
-      </View>
+    <KeyboardAvoidingView style={[styles.flex, { backgroundColor: c.background }]} behavior="padding">
+      <ScrollView contentContainerStyle={[styles.body, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]} keyboardShouldPersistTaps="handled">
+        <Brand />
+        <View style={styles.titles}>
+          <Text variant="displaySmall" style={[styles.title, { color: c.onBackground }]} accessibilityRole="header">İTÜ'm</Text>
+          <Text variant="bodyLarge" style={{ color: c.onSurfaceVariant }}>Ninova, Kepler, yemekhane, ring ve fazlası tek uygulamada. İTÜ hesabınla bir kez giriş yap.</Text>
+        </View>
+        <View style={styles.form}>
+          <TextInput mode="outlined" label="Kullanıcı adı" value={user} onChangeText={setUser} left={<TextInput.Icon icon="account-outline" />}
+            autoCapitalize="none" autoCorrect={false} autoComplete="username" textContentType="username" returnKeyType="next"
+            onSubmitEditing={() => passRef.current?.focus()} submitBehavior="submit" right={<TextInput.Affix text="@itu.edu.tr" />} />
+          <TextInput ref={passRef} mode="outlined" label="Şifre" value={pass} onChangeText={setPass} secureTextEntry={!show} left={<TextInput.Icon icon="lock-outline" />}
+            autoComplete="password" textContentType="password" returnKeyType="go" onSubmitEditing={submit}
+            right={<TextInput.Icon icon={show ? 'eye-off' : 'eye'} onPress={() => setShow(!show)} accessibilityLabel={show ? 'Şifreyi gizle' : 'Şifreyi göster'} />} />
+          {!!err && (
+            <View style={[styles.err, { backgroundColor: c.errorContainer }]} accessibilityRole="alert" accessibilityLiveRegion="assertive">
+              <Icon source="alert-circle-outline" size={20} color={c.onErrorContainer} />
+              <Text variant="bodyMedium" style={[styles.flex, { color: c.onErrorContainer }]}>{err}</Text>
+            </View>
+          )}
+          <Button mode="contained" onPress={submit} loading={busy} disabled={!ready} contentStyle={styles.cta} labelStyle={styles.ctaLabel}>
+            {busy ? 'Giriş yapılıyor' : 'Giriş yap'}
+          </Button>
+        </View>
+        <View style={styles.note}>
+          <Icon source="shield-lock-outline" size={18} color={c.onSurfaceVariant} />
+          <Text variant="bodySmall" style={[styles.flex, { color: c.onSurfaceVariant }]}>
+            Şifren yalnızca bu cihazda, şifreli depoda saklanır ve sadece İTÜ'nün kendi sunucularına gönderilir.
+          </Text>
+        </View>
+      </ScrollView>
     </KeyboardAvoidingView>
+  );
+}
+
+// App mark: ITU-blue squircle with a mortarboard and a warm accent dot. Also the restore splash.
+function Brand({ size = 72 }: { size?: number }) {
+  const { colors: c } = useTheme();
+  return (
+    <View style={[styles.brand, { width: size, height: size, borderRadius: size * 0.3, backgroundColor: c.primary }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Icon source="school" size={size * 0.5} color={c.onPrimary} />
+      <View style={[styles.dot, { width: size * 0.22, height: size * 0.22, borderRadius: size * 0.11, backgroundColor: c.tertiary, borderColor: c.background }]} />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  body: { flex: 1, justifyContent: 'center', padding: 24, gap: 12 },
-  title: { fontWeight: '700' },
-  sub: { opacity: 0.7, marginBottom: 12 },
+  body: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, gap: 28, maxWidth: 520, width: '100%', alignSelf: 'center' },
+  titles: { gap: 8 },
+  title: { fontWeight: '800', letterSpacing: -0.5 },
+  form: { gap: 12 },
+  err: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 12 },
+  cta: { height: 56 },
+  ctaLabel: { fontSize: 16 },
+  note: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
+  brand: { alignItems: 'center', justifyContent: 'center' },
+  dot: { position: 'absolute', right: -4, top: -4, borderWidth: 3 },
+  splash: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 24 },
 });
 
 // ─── modules ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -246,7 +290,7 @@ export function App() {
         <StatusBar style={dark ? 'light' : 'dark'} />
         <Snackbar visible={rejected && !!session} onDismiss={() => setRejected(false)} duration={Number.MAX_SAFE_INTEGER} wrapperStyle={{ bottom: 100 }}>Şifre değişmiş olabilir: Ayarlar → Çıkış yap, sonra tekrar giriş yap</Snackbar>
         {session === undefined ? (
-          <View style={{ flex: 1, justifyContent: 'center' }}><ActivityIndicator /></View>
+          <View style={[styles.splash, { backgroundColor: theme.colors.background }]}><Brand size={88} /><ActivityIndicator /></View>
         ) : (
           <Animated.View key={session ? 'main' : 'login'} entering={screenEnter(!session)} style={{ flex: 1 }}>
             {session ? <MainTabs session={session} onSignOut={() => Promise.all([signOut(), setNotifications(false).catch(() => {})]).then(() => { setRejected(false); setSession(null); })} />
