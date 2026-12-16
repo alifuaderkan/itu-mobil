@@ -39,11 +39,12 @@ function Fade({ style, children }: { style?: StyleProp<ViewStyle>; left?: unknow
 
 // List.Accordion whose rows fade in when it opens. Drop-in replacement.
 const transparentBg = { colors: { background: 'transparent' } }; // the surrounding ListGroup tile shows through
-export function Accordion({ children, ...props }: ComponentProps<typeof List.Accordion>) {
+// flush: rows keep the full width (Paper would indent them 40dp); for nested lists like the file explorer.
+export function Accordion({ children, flush, ...props }: ComponentProps<typeof List.Accordion> & { flush?: boolean }) {
   return (
     <List.Accordion theme={transparentBg} {...props}>
       {Children.map(children, (c) => isValidElement<{ left?: unknown; right?: unknown }>(c)
-        ? <Fade left={c.props.left} right={c.props.right}>{c}</Fade> : c)}
+        ? <Fade left={flush || c.props.left} right={c.props.right}>{c}</Fade> : c)}
     </List.Accordion>
   );
 }
@@ -234,13 +235,13 @@ export function LinkText({ children, style }: { children: string; style?: StyleP
 
 // ─── Lazy ────────────────────────────────────────────────────────────────────────────────────────────────
 // Accordion that loads its rows the first time it's opened.
-export function Lazy<T>({ title, description, icon, header, load, render, empty = 'Boş.' }: {
-  title: string; description?: string; icon?: string; empty?: string; header?: ReactNode; // header: shown above the rows when open
+export function Lazy<T>({ title, description, icon, header, load, render, empty = 'Boş.', flush }: {
+  flush?: boolean; title: string; description?: string; icon?: string; empty?: string; header?: ReactNode; // header: shown above the rows when open
   load: () => Promise<T[]>; render: (x: T, i: number) => ReactNode;
 }) {
   const [rows, setRows] = useState<T[] | string | null>(null);
   return (
-    <Accordion title={title} description={description} left={icon ? (p) => <List.Icon {...p} icon={icon} /> : undefined}
+    <Accordion flush={flush} title={title} description={description} left={icon ? (p) => <List.Icon {...p} icon={icon} /> : undefined}
       onPress={() => rows === null && load().then(setRows, (e) => setRows(e?.message ?? 'Yüklenemedi'))}>
       {header}
       {rows === null ? <Text style={lazyStyles.pad}>Yükleniyor…</Text>

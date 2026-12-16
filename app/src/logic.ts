@@ -134,7 +134,7 @@ export function parseFiles(html: string): NinovaFile[] {
     const a = /<a[^>]*href="([^"]*\?g\d+)"[^>]*>([\s\S]*?)<\/a>/.exec(tr);
     if (!a) return [];
     const td = [...tr.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((x) => strip(x[1]));
-    const kind = /ikon-([a-z0-9]+)\.png/i.exec(tr)?.[1]?.toLowerCase();
+    const kind = /\/ds\/(?:ikon-)?([a-z0-9]+)\.png/i.exec(tr)?.[1]?.toLowerCase().replace(/^folder$/, 'klasor'); // folders use /images/ds/folder.png
     return [{ href: unescapeHtml(a[1]), name: strip(a[2]), size: td[1] ?? '', date: td[2] ?? '', kind }];
   });
 }

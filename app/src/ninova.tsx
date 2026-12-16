@@ -114,15 +114,15 @@ export function NinovaFiles({ run }: { run: Run }) {
   if (typeof courses === 'string') return <Text style={styles.pad}>{courses}</Text>;
 
   const card = (c: Course) => (
-    <Lazy<Group> key={c.path} title={c.code || c.label} description={c.code ? c.label : undefined} icon="folder-outline"
+    <Lazy<Group> flush key={c.path} title={c.code || c.label} description={c.code ? c.label : undefined} icon="folder-outline"
       empty="Dosya yok." load={async () => {
         const [ders, sinif] = await Promise.all([listFiles(`${c.path}/DersDosyalari`), listFiles(`${c.path}/SinifDosyalari`).catch(() => [])]);
         // Only non-empty folders; both empty → the course shows "Dosya yok."
         return ([['Ders Dosyaları', ders], ['Sınıf Dosyaları', sinif]] as Group[]).filter(([, f]) => f.length);
       }}
       render={([title, files]) => (
-        <View key={title} style={styles.indent}>
-          <Accordion title={title} description={`${files.length} öğe`} left={(p) => <List.Icon {...p} icon="folder-outline" />}>
+        <View key={title}>
+          <Accordion flush title={title} description={`${files.length} öğe`} left={(p) => <List.Icon {...p} icon="folder-outline" />}>
             <FileList files={files} run={run} name={`${c.code || c.label} ${title}`} />
           </Accordion>
         </View>
@@ -144,7 +144,7 @@ export function NinovaFiles({ run }: { run: Run }) {
 }
 
 const styles = StyleSheet.create({
-  indent: { paddingLeft: 24 },
+  indent: { paddingLeft: 12 },
   pad: { padding: 16, textAlign: 'center', opacity: 0.7 },
   zip: { fontWeight: '600' },
 });
