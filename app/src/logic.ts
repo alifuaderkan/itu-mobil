@@ -787,3 +787,20 @@ export function nextStops(net: Net, res: Tracked, n = 3, maxM = 4000): Eta[] {
 }
 
 export const fmtEta = (sn: number) => (sn < 45 ? 'şimdi' : `${Math.round(sn / 60)} dk`);
+
+// Today's lessons from Kepler's "Çarşamba 11:30-13:29 / Ayazağa, Bina Z-19 - Perşembe 11:30-13:29 / …" strings.
+// state: now = running, next = the first one still ahead, later, done.
+const DAYS = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
+export type Lesson = { code: string; name: string; start: string; end: string; place: string; state: 'now' | 'next' | 'later' | 'done' };
+export function todayLessons(classes: { code: string; name: string; yerZaman: string }[], day: number, nowMin: number): Lesson[] {
+  const mins = (t: string) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+  const out = classes.flatMap((c) => (c.yerZaman ?? '').split(' - ').flatMap((x) => {
+    const m = /^(\S+)\s+(\d{1,2}:\d\d)-(\d{1,2}:\d\d)\s*(?:\/\s*(.*))?$/.exec(x.trim());
+    return m && m[1] === DAYS[day] ? [{ code: c.code, name: c.name, start: m[2], end: m[3], place: (m[4] ?? '').replace(/^Ayazağa,\s*/, '') }] : [];
+  })).sort((a, b) => mins(a.start) - mins(b.start));
+  let nextSet = false;
+  return out.map((l) => {
+    const state = mins(l.end) < nowMin ? 'done' : mins(l.start) <= nowMin ? 'now' : nextSet ? 'later' : (nextSet = true, 'next');
+    return { ...l, state } as Lesson;
+  });
+}

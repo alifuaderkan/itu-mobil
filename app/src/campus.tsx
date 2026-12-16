@@ -515,14 +515,16 @@ const linksStyles = StyleSheet.create({ flex: { flex: 1 } });
 const URL = 'https://www.takvim.sis.itu.edu.tr/AkademikTakvim/TR/akademik-takvim/AkademikTakvimTablo.php';
 
 // "12 gün kaldı" → 12, "Devam ediyor. Bitmesine 3 gün" → 'now', past → null.
-const daysLeft = (r: CalRow): number | 'now' | null => (r.past ? null : /^Devam/.test(r.left) ? 'now' : +(/(\d+) gün kaldı/.exec(r.left)?.[1] ?? NaN) || 0);
+export const daysLeft = (r: CalRow): number | 'now' | null => (r.past ? null : /^Devam/.test(r.left) ? 'now' : +(/(\d+) gün kaldı/.exec(r.left)?.[1] ?? NaN) || 0);
 const label = (d: number | 'now' | null, r: CalRow) => (d === 'now' ? 'Sürüyor' : d === null ? r.left.replace(/ gün geçti/, ' gün önce') : d === 0 ? 'Bugün' : `${d} gün`);
 const toneOf = (d: number | 'now' | null): Tone => (d === null ? 'muted' : d === 'now' ? 'ok' : d <= 3 ? 'bad' : d <= 14 ? 'warn' : 'info');
 const shortTitle = (s: string) => s.replace(/^\d{4}-\d{4} Eğitim - Öğretim Yılı /, '').replace(/ Akademik Takvimi$| Takvimi$/, '');
 
 // Public academic calendar (no login). Next date up top; each calendar is an accordion, past rows hidden unless toggled.
+export const fetchCalendar = async () => parseCalendar(await (await page(URL)).res.text());
+
 export function CalendarScreen() {
-  const state = useLoad(async () => parseCalendar(await (await page(URL)).res.text()));
+  const state = useLoad(fetchCalendar);
   const [past, setPast] = useState(false);
   const [open, setOpen] = useState<number | null>(0);
   const t = useTheme();

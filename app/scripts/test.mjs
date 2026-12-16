@@ -404,4 +404,20 @@ strict.equal(logic.gradedCredits([{ kredisiDec: 3, harfNotu: 'AA' }, { kredisiDe
 strict.equal(logic.simulate(0, 0, [{ credit: 3, grade: 'AA' }, { credit: 3, grade: 'CC' }]), 3);
 strict.equal(logic.hash32(''), 0x811c9dc5); strict.equal(logic.hash32('a'), 0xe40c292c);
 
+// ── todayLessons: Kepler's "Gün HH:MM-HH:MM / yer - Gün …" strings → today's lessons with now/next/later/done.
+{
+  const { todayLessons } = logic;
+  const cls = [
+    { code: 'BLG 223E', name: 'A', yerZaman: 'Çarşamba 11:30-13:29 / Ayazağa, Bilgisayar ve Bilişim Binası Z-19 - Perşembe 11:30-13:29 / Ayazağa, BBB Z-19' },
+    { code: 'BBF 201E', name: 'B', yerZaman: 'Çarşamba 08:30-11:29 / Ayazağa, Yabancı Diller Yüksekokulu 168' },
+    { code: 'ING 112A', name: 'C', yerZaman: 'Çarşamba 15:30-16:29 / Taşkışla, Mimarlık Binası 127' },
+    { code: 'X', name: 'D', yerZaman: 'Salı 10:30-12:29 / Ayazağa, E' },
+  ];
+  const r = todayLessons(cls, 3, 11 * 60 + 45); // Wednesday 11:45
+  strict.deepEqual(r.map((l) => [l.code, l.state]), [['BBF 201E', 'done'], ['BLG 223E', 'now'], ['ING 112A', 'next']]);
+  strict.equal(r[1].place, 'Bilgisayar ve Bilişim Binası Z-19');
+  strict.deepEqual(todayLessons(cls, 0, 600), []);
+  console.log('today lessons ok');
+}
+
 console.log('all logic tests passed');

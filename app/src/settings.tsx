@@ -23,6 +23,7 @@ export const HOME_BLOCKS: [key: string, title: string, icon: string][] = [
   ['gno', 'GNO', 'school-outline'], ['bildirim', 'Bildirim sayısı', 'bell-outline'],
   ['yemek', 'Yemek menüsü', 'silverware-fork-knife'], ['hizmetler', 'Tüm hizmetler butonu', 'view-grid-outline'],
   ['odevler', 'Yaklaşan ödevler listesi', 'clipboard-list-outline'], ['kisayol', 'Kısayollar', 'star-outline'],
+  ['ders', 'Bugünün dersleri', 'school-outline'], ['duyuru', 'Son duyurular', 'bullhorn-outline'], ['yurt', 'Yurt özeti', 'bed-outline'], ['takvim', 'Akademik takvim: sıradaki tarih', 'calendar-star'],
   ['ring', 'Ring: sıradaki sefer', 'bus'], ['sinav', 'Sıradaki final', 'calendar-clock-outline'], ['devam', 'Devamsızlık özeti', 'account-check-outline'],
 ];
 export type Settings = { tabs: string[]; theme: ThemePref; notify: boolean; dynamicColor: boolean; home: string[]; shortcuts: string[] };

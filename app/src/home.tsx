@@ -2,12 +2,12 @@ import { type ReactNode, useCallback, useContext, useEffect, useRef, useState } 
 import { Alert, Animated as RNAnimated, Dimensions, Easing as RNEasing, Pressable, RefreshControl, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
 import { Avatar, Banner, Button, Card, Dialog, HelperText, Icon, IconButton, List, Portal, Text, TextInput, useTheme } from 'react-native-paper';
 import type { WebViewProps } from 'react-native-webview';
-import { ituLive, kartHome, KK, type LoginSession, NO_COOKIE_MODAL, type Odev, topUpRequest } from './api';
-import { fmtDate, foodIcon, type Kart, parseDate, parseTL } from './logic';
+import { getYurt, ituLive, kartHome, KK, type LoginSession, NO_COOKIE_MODAL, type Odev, topUpRequest } from './api';
+import { fmtDate, foodIcon, todayLessons, type Kart, parseDate, parseTL } from './logic';
 import { BarSpace, DrawerCtx, Header, Kitty, ListGroup, LoadScroll, useHue, useLoad, WebModal } from './ui';
 import { byKey, MODULES } from './app';
-import { daysLabel, fetchAttendance, fetchFinals, pct, room, time } from './kepler';
-import { nextIdx } from './campus';
+import { daysLabel, fetchKepler, fetchAttendance, fetchFinals, pct, room, time } from './kepler';
+import { daysLeft, fetchCalendar, nextIdx } from './campus';
 import { useSettings } from './settings';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -146,6 +146,72 @@ function InfoCard({ icon, title, go, children }: { icon: string; title: string; 
       </View>
       {children}
     </Pressable>
+  );
+}
+
+function LessonsBlock({ go }: { go: () => void }) {
+  const s = useLoad(fetchKepler), c = useTheme().colors;
+  const d = new Date(), now = d.getHours() * 60 + d.getMinutes();
+  const rows = todayLessons((s.data?.sc ?? []).map((x) => ({ code: `${x.bransKodu} ${x.dersKodu}`, name: x.dersAdiTR, yerZaman: x.yerZamanBilgiTR })), d.getDay(), now);
+  return (
+    <InfoCard icon="school-outline" title="Bugünün dersleri" go={go}>
+      {rows.length ? rows.map((l) => (
+        <View key={`${l.code}${l.start}`} style={[homeStyles.laterRow, l.state === 'done' && { opacity: 0.45 }]}>
+          <Text variant="labelLarge" style={{ color: l.state === 'now' ? c.primary : c.onSurfaceVariant, width: 44 }}>{l.start}</Text>
+          <View style={homeStyles.flex}>
+            <Text variant="bodyMedium" numberOfLines={1} style={{ color: c.onSurface, fontWeight: l.state === 'now' || l.state === 'next' ? '700' : '400' }}>{l.code} · {l.name}</Text>
+            <Text variant="bodySmall" numberOfLines={1} style={{ color: c.onSurfaceVariant }}>{l.state === 'now' ? 'Şu an · ' : l.state === 'next' ? 'Sıradaki · ' : ''}{l.place}</Text>
+          </View>
+        </View>
+      )) : <Text style={{ color: c.onSurfaceVariant }}>{s.error ?? (s.loading ? 'Yükleniyor…' : 'Bugün dersin yok.')}</Text>}
+    </InfoCard>
+  );
+}
+
+function AnnouncementsBlock({ go }: { go: () => void }) {
+  const s = useLoad(() => ituLive.getNinovaFeed()), c = useTheme().colors;
+  const list = [...(s.data?.NinovaDuyuruListesi ?? [])].sort((a, b) => parseDate(b.DuyuruTarihi).getTime() - parseDate(a.DuyuruTarihi).getTime()).slice(0, 3);
+  return (
+    <InfoCard icon="bullhorn-outline" title="Son duyurular" go={go}>
+      {list.length ? list.map((x) => (
+        <View key={x.DuyuruId}>
+          <Text variant="bodyMedium" numberOfLines={1} style={{ color: c.onSurface }}>{x.DuyuruBaslik}</Text>
+          <Text variant="bodySmall" style={{ color: c.onSurfaceVariant }}>{x.DersKodu} · {fmtDate(x.DuyuruTarihi)}</Text>
+        </View>
+      )) : <Text style={{ color: c.onSurfaceVariant }}>{s.error ?? (s.loading ? 'Yükleniyor…' : 'Duyuru yok.')}</Text>}
+    </InfoCard>
+  );
+}
+
+function DormBlock({ go }: { go: () => void }) {
+  const s = useLoad(getYurt), c = useTheme().colors, y = s.data;
+  const pending = y?.izinTalepleri?.raw.filter((r) => /cancelVacationDemand\(/.test(r)).length ?? 0;
+  const noDekont = y?.borcDekont.filter((d) => d.field && !d.doc).length ?? 0;
+  return (
+    <InfoCard icon="bed-outline" title="Yurt" go={go}>
+      {y ? (
+        <>
+          <Text variant="bodyMedium" style={{ color: c.onSurface }}>{pending ? `${pending} bekleyen izin talebi` : 'Bekleyen izin talebi yok'}</Text>
+          <Text variant="bodyMedium" style={{ color: noDekont ? c.error : c.onSurface }}>{noDekont ? `${noDekont} borcun dekontu yüklenmedi` : 'Dekontlar yüklü'}</Text>
+        </>
+      ) : <Text style={{ color: c.onSurfaceVariant }}>{s.error ?? 'Yükleniyor…'}</Text>}
+    </InfoCard>
+  );
+}
+
+function CalendarBlock({ go }: { go: () => void }) {
+  const s = useLoad(fetchCalendar), c = useTheme().colors;
+  const next = s.data?.[0]?.rows.find((r) => !r.past), nd = next ? daysLeft(next) : null;
+  return (
+    <InfoCard icon="calendar-star" title="Akademik takvim" go={go}>
+      {next ? (
+        <>
+          <Text variant="headlineSmall" style={[homeStyles.bold, { color: c.onSurface }]}>{nd === 'now' ? 'Şimdi' : nd === 0 ? 'Bugün' : `${nd} gün`}</Text>
+          <Text variant="bodyMedium" style={{ color: c.onSurface }}>{next.event}</Text>
+          <Text variant="bodySmall" style={{ color: c.onSurfaceVariant }}>{next.date}</Text>
+        </>
+      ) : <Text style={{ color: c.onSurfaceVariant }}>{s.error ?? (s.loading ? 'Yükleniyor…' : 'Takvim bulunamadı.')}</Text>}
+    </InfoCard>
   );
 }
 
@@ -298,6 +364,10 @@ export function HomeScreen({ session, go, gno, unread }: Props) {
         ))}
       </View>
     ),
+    ders: <LessonsBlock key="ders" go={() => go('kepler')} />,
+    duyuru: <AnnouncementsBlock key="duyuru" go={() => go('ninova')} />,
+    yurt: <DormBlock key="yurt" go={() => go('yurt')} />,
+    takvim: <CalendarBlock key="takvim" go={() => go('calendar')} />,
     ring: <RingBlock key="ring" go={() => go('ring')} />,
     sinav: <ExamBlock key="sinav" go={() => go('finals')} />,
     devam: <AttendanceBlock key="devam" go={() => go('attendance')} />,
