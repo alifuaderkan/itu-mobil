@@ -7,7 +7,7 @@ import { cleanText, diff, fmtDate, type Item, parseDate, take } from './logic';
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Appbar, Banner, Chip, List, Text } from 'react-native-paper';
-import { Accordion, BarSpace, Header, LinkText } from './ui';
+import { Accordion, BarSpace, Header, LinkText, ListGroup } from './ui';
 
 // ─── notify ──────────────────────────────────────────────────────────────────────────────────────────────
 // Local notifications instead of the official app's Firebase push (we can't get those):
@@ -153,7 +153,7 @@ export function NotificationsScreen({ onUnread }: { onUnread: (n: number) => voi
       </Header>
       <ScrollView refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}>
         {error && <Banner visible actions={[{ label: 'Tekrar dene', onPress: load }]}>{error}</Banner>}
-        {items.map((n) => (
+        <ListGroup>{items.map((n) => (
           <Accordion key={n.NotificationObjectId} title={n.Title.trim()} titleNumberOfLines={2}
             titleStyle={!n.IsRead && styles.unread} description={[courseOf(n), fmtDate(n.CreateDate)].filter(Boolean).join(' · ')}
             onPress={() => markRead(n)}
@@ -165,7 +165,7 @@ export function NotificationsScreen({ onUnread }: { onUnread: (n: number) => voi
               <LinkText>{cleanText(n.ContentText)}</LinkText>
             </View>
           </Accordion>
-        ))}
+        ))}</ListGroup>
         {!items.length && <Text style={styles.pad}>{loading ? 'Yükleniyor…' : 'Bildirim yok.'}</Text>}
         <BarSpace />
       </ScrollView>

@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { ActivityIndicator, Banner, Button, Card, Chip, HelperText, Icon, IconButton, List, Searchbar, Text, TextInput, useTheme } from 'react-native-paper';
-import { BarSpace, Header, Hero, Lazy, LoadScroll, Meter, Pill, type Tone, useLoad, useTone } from './ui';
+import { BarSpace, Header, Hero, Lazy, ListGroup, LoadScroll, Meter, Pill, type Tone, useLoad, useTone } from './ui';
 import { findExamSeat, type SeatResult, type AkademikDurum, type CatalogCourse as Course, type Donem, type DonemIciNot, type Final, type HarfNotu, type KayitliSinif, kepler, type MezunDers, saveAndShare, searchCourses, unlocks } from './api';
 import { allowedUrl, type Att, attendance, termWeeks, validNo, GRADE_POINTS, GRADES, gradedCredits, MIN_RATE, type Planned, prereqGroups, simulate, take } from './logic';
 
@@ -60,7 +60,7 @@ export function GradesScreen() {
           </Card>
         )}
         {!!siniflar.length && <List.Subheader>{donemler[0]?.akademikDonemAdi} · dönem içi</List.Subheader>}
-        {siniflar.map((s) => (
+        <ListGroup>{siniflar.map((s) => (
           <Lazy<DonemIciNot> key={s.sinifId} title={`${s.bransKodu} ${s.dersKodu} · ${s.dersAdiTR}`} description={shortDays(s.yerZamanBilgiTR)} load={() => kepler.donemIci(s.sinifId)} empty="Not girilmemiş."
             header={sessions(s.yerZamanBilgiTR).map((x, i) => (
               <View key={i} style={styles.session}>
@@ -72,15 +72,15 @@ export function GradesScreen() {
               <List.Item key={i} title={n.degerlendirmeOlcutuAdi} right={() => <Text variant="titleMedium" style={styles.val}>{num(n.not)}</Text>}
                 description={`%${n.degerlendirmeKatkisi} · ort ${num(n.ortalama)}${n.sinifSirasi ? ` · ${n.sinifSirasi}/${n.ogrenciSayisi}` : ''}`} />
             )} />
-        ))}
+        ))}</ListGroup>
         {!!donemler.length && <List.Subheader>Harf notları</List.Subheader>}
-        {donemler.map((d) => (
+        <ListGroup>{donemler.map((d) => (
           <Lazy<HarfNotu> key={d.akademikDonemId} title={d.akademikDonemAdi} load={() => kepler.harfNotlari(d.akademikDonemId)} empty="Not girilmemiş."
             render={(h) => (
               <List.Item key={h.crn} title={`${h.bransKodu} ${h.dersKodu}`} description={h.dersAdiTR}
                 right={() => <Text variant="titleMedium" style={styles.val}>{h.harfNotu || '–'}</Text>} />
             )} />
-        ))}
+        ))}</ListGroup>
         {!donemler.length && !error && <Text style={styles.pad}>{loading ? 'OBS\'ye bağlanılıyor…' : 'Veri yok.'}</Text>}
         <BarSpace />
       </ScrollView>

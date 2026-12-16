@@ -89,7 +89,7 @@ export function FoodScreen() {
             </Card.Content>
           </Card>
         )}
-        {foods.map((f, i) => {
+        <ListGroup>{foods.map((f, i) => {
           const kcal = f.FoodBesinList?.find((b) => /kcal/.test(b.ValueName))?.Amount;
           return (
             <Accordion key={i} title={f.FoodName} description={[typeLabel(f.FoodType ?? ''), kcal && `${kcal} kcal`].filter(Boolean).join(' · ')}
@@ -105,7 +105,7 @@ export function FoodScreen() {
               </View>
             </Accordion>
           );
-        })}
+        })}</ListGroup>
         {!foods.length && !error && <Text style={styles.pad}>{loading ? 'Yükleniyor…' : 'Bu öğün için menü yok.'}</Text>}
         <BarSpace />
       </ScrollView>

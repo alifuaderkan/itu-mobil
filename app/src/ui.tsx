@@ -38,9 +38,10 @@ function Fade({ style, children }: { style?: StyleProp<ViewStyle>; left?: unknow
 }
 
 // List.Accordion whose rows fade in when it opens. Drop-in replacement.
+const transparentBg = { colors: { background: 'transparent' } }; // the surrounding ListGroup tile shows through
 export function Accordion({ children, ...props }: ComponentProps<typeof List.Accordion>) {
   return (
-    <List.Accordion {...props}>
+    <List.Accordion theme={transparentBg} {...props}>
       {Children.map(children, (c) => isValidElement<{ left?: unknown; right?: unknown }>(c)
         ? <Fade left={c.props.left} right={c.props.right}>{c}</Fade> : c)}
     </List.Accordion>

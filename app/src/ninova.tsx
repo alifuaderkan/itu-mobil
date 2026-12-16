@@ -1,9 +1,9 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { Alert, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { Banner, Button, Checkbox, Chip, Dialog, HelperText, List, Menu, Portal, Searchbar, SegmentedButtons, Text, TextInput } from 'react-native-paper';
+import { Banner, Button, Checkbox, Chip, Dialog, HelperText, List, Menu, Portal, Searchbar, SegmentedButtons, Text, TextInput, useTheme } from 'react-native-paper';
 import { type BoardThread, zipNinovaFiles, type Course, downloadSubmitted, type Duyuru, getThread, ituLive, listBoard, listCourses, listFiles, newThread, type NinovaFile, type Odev, openNinovaFile, openResourceFile, type Post, replyThread, uploadSubmission } from './api';
 import { cleanText, courseCounts, fmtDate, organize, parseDate, pruneSeen, seedSeen, type Seen, type SortMode, SORTS, take } from './logic';
-import { Accordion, BarSpace, Header, Lazy, LinkText, useRun } from './ui';
+import { Accordion, BarSpace, Header, Lazy, LinkText, ListGroup, useRun } from './ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -130,15 +130,15 @@ export function NinovaFiles({ run }: { run: Run }) {
   );
 
   // Current classes grouped on top, past ones below (like the official app). No IsActive info → one flat list.
-  if (!active.size) return <>{courses.map(card)}</>;
+  if (!active.size) return <ListGroup>{courses.map(card)}</ListGroup>;
   const current = courses.filter((c) => active.has(c.path));
   const past = courses.filter((c) => !active.has(c.path));
   return (
     <>
       {!!current.length && <List.Subheader>Bu Dönem</List.Subheader>}
-      {current.map(card)}
+      <ListGroup>{current.map(card)}</ListGroup>
       {!!past.length && <List.Subheader>Geçmiş Dönemler</List.Subheader>}
-      {past.map(card)}
+      <ListGroup>{past.map(card)}</ListGroup>
     </>
   );
 }
@@ -232,7 +232,7 @@ export function NinovaBoard({ refreshKey }: { refreshKey: number }) {
         ) : groups.map((g) => (
           <View key={g.title ?? 'all'}>
             {g.title && <List.Subheader>{g.title}</List.Subheader>}
-            {g.items.map((t) => <ThreadItem key={t.href} t={t} isNew={t.isNew} onSeen={markSeen} />)}
+            <ListGroup>{g.items.map((t) => <ThreadItem key={t.href} t={t} isNew={t.isNew} onSeen={markSeen} />)}</ListGroup>
           </View>
         ))}
       {composing && <NewThreadDialog onClose={(sent) => { setComposing(false); if (sent) load(); }} />}
@@ -241,6 +241,7 @@ export function NinovaBoard({ refreshKey }: { refreshKey: number }) {
 }
 
 function ThreadItem({ t, isNew, onSeen }: { t: BoardThread; isNew: boolean; onSeen: (href: string, ts: number) => void }) {
+  const theme = useTheme();
   const [posts, setPosts] = useState<Post[] | string | null>(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -262,14 +263,14 @@ function ThreadItem({ t, isNew, onSeen }: { t: BoardThread; isNew: boolean; onSe
       {posts === null ? <Text style={ninovaBoardStyles.pad}>Yükleniyor…</Text>
         : typeof posts === 'string' ? <Text style={ninovaBoardStyles.pad}>{posts}</Text>
         : posts.map((p, i) => (
-          <View key={i} style={ninovaBoardStyles.post}>
-            <Text variant="labelMedium">{p.author} · {p.date}</Text>
+          <View key={i} style={[ninovaBoardStyles.post, ninovaBoardStyles.bubble, { backgroundColor: theme.colors.elevation.level3 }]}>
+            <Text variant="labelMedium" style={{ color: theme.colors.primary }}>{p.author} · {p.date}</Text>
             <LinkText>{p.text}</LinkText>
           </View>
         ))}
       {Array.isArray(posts) && (
         <View style={ninovaBoardStyles.post}>
-          <TextInput mode="outlined" multiline placeholder="Cevap yaz (tüm sınıf görür)" value={text} onChangeText={setText} />
+          <TextInput mode="outlined" multiline numberOfLines={3} style={ninovaBoardStyles.reply} label="Cevap yaz" placeholder="Tüm sınıf görür" value={text} onChangeText={setText} />
           {err && <HelperText type="error">{err}</HelperText>}
           <Button mode="contained" icon="send" style={ninovaBoardStyles.send} loading={busy} disabled={busy || !text.trim()} onPress={send}>Gönder</Button>
         </View>
@@ -317,7 +318,9 @@ function NewThreadDialog({ onClose }: { onClose: (sent: boolean) => void }) {
 }
 
 const ninovaBoardStyles = StyleSheet.create({
-  post: { paddingHorizontal: 24, paddingBottom: 14, gap: 4 },
+  post: { marginHorizontal: 12, marginBottom: 8, gap: 8 },
+  bubble: { padding: 14, borderRadius: 16, gap: 4 },
+  reply: { minHeight: 96 },
   pad: { padding: 24, textAlign: 'center', opacity: 0.7 },
   search: { marginHorizontal: 16, marginTop: 12 },
   bar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 6 },
@@ -373,13 +376,13 @@ export function NinovaScreen() {
       ]} />
       <ScrollView refreshControl={<RefreshControl refreshing={loading} onRefresh={() => { load(); setRefreshKey((k) => k + 1); }} />}>
         {error && <Banner visible actions={[{ label: 'Tekrar dene', onPress: load }]}>{error}</Banner>}
-        {tab === 'odev' && (odevler.length ? odevler.map((o) => <OdevItem key={o.OdevId} o={o} run={run} />) : empty('Ödev yok.'))}
-        {tab === 'duyuru' && (duyurular.length ? duyurular.map((d) => (
+        {tab === 'odev' && (odevler.length ? <ListGroup>{odevler.map((o) => <OdevItem key={o.OdevId} o={o} run={run} />)}</ListGroup> : empty('Ödev yok.'))}
+        {tab === 'duyuru' && (duyurular.length ? <ListGroup>{duyurular.map((d) => (
           <Accordion key={d.DuyuruId} title={d.DuyuruBaslik} description={`${d.DersKodu} · ${fmtDate(d.DuyuruTarihi)}`}
             left={(p) => <List.Icon {...p} icon="bullhorn-outline" />}>
             <LinkText style={ninovaStyles.body}>{`${cleanText(d.DuyuruAciklama)}\n\n— ${d.YetkiliAdSoyad}`}</LinkText>
           </Accordion>
-        )) : empty('Duyuru yok.'))}
+        ))}</ListGroup> : empty('Duyuru yok.'))}
         {tab === 'dosya' && <NinovaFiles run={run} />}
         {tab === 'mesaj' && <NinovaBoard refreshKey={refreshKey} />}
         <BarSpace />
