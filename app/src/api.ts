@@ -327,6 +327,7 @@ export type YurtData = {
   dekontlar: Table | null;     // Onay Bekleyen Dekontlar
   izinler: Table | null;       // İzinler
   izinTalepleri: Table | null; // İzin Talepleri
+  poolId: string | null;       // assignmentPoolId of the leave-request form (null = the portal offers none)
 };
 
 // The first table whose header row contains any of the keywords.
@@ -357,7 +358,52 @@ export async function getYurt(): Promise<YurtData> {
     ...parseMali(mali),
     izinler: pick(it, 'İzin Tipi', 'İzin Başlangıç'),
     izinTalepleri: pick(it, 'Talep Oluşturma'),
+    poolId: /izin-talebi-olustur\.aspx\?assignmentPoolId=(\d+)/.exec(izin)?.[1] ?? null,
   };
+}
+
+// Leave request (izin talebi). Types are the portal's dropdown values; 3 Raporlu needs a report file, 5 İdari İzin takes an optional one.
+export const IZIN_TYPES = [['2', 'Evci İzni'], ['3', 'Raporlu'], ['5', 'İdari İzin'], ['4', 'Yoklama İzni']] as const;
+const izinURL = (poolId: string) => `${portalBASE}/apps/yurt/basvuru/izin-talebi-olustur.aspx?assignmentPoolId=${encodeURIComponent(poolId)}`;
+const izinList = () => page(`${portalBASE}/apps/yurt/yurt-bilgileri/izin-bilgileri.aspx`).then((p) => p.res.text());
+const pendingIds = (html: string) => [...html.matchAll(/cancelVacationDemand\('(\d+)'/g)].map((m) => m[1]);
+const postForm = (url: string, f: Record<string, string>, file?: { uri: string; name: string; mimeType?: string }) => {
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(f)) fd.append(k, v);
+  if (file) fd.append('fileUploadSaglikBelgesi', { uri: file.uri, name: file.name, type: file.mimeType ?? 'application/octet-stream' } as any); // RN file part
+  return page(url, { method: 'POST', body: fd, headers: { Origin: portalBASE, Referer: url } }).then((p) => p.res.text());
+};
+// Captured 12-16: picking the type autoposts (the server resets the dates and adds the file input), then "Kaydet" posts the
+// form. The Telerik date pickers are read from their *_ClientState JSON, not the visible text: without it the portal silently
+// files today's date. The portal does NOT validate an empty description (it creates the request anyway), so the UI must.
+// Dates are d.M.yyyy. Success = a new pending request ("Geri Çek" button) shows up in the list.
+export async function createIzin(poolId: string, r: { type: string; desc: string; start: string; end: string; file?: { uri: string; name: string; mimeType?: string } }) {
+  await ensureSession();
+  const url = izinURL(poolId);
+  const before = pendingIds(await izinList());
+  const iso = (d: string) => d.split('.').reverse().map((x, i) => (i ? x.padStart(2, '0') : x)).join('-'); // d.M.yyyy → yyyy-MM-dd
+  const dates = (k: 'Start' | 'End', d: string) => ({
+    [`RadDatePicker${k}Date`]: iso(d), [`RadDatePicker${k}Date$dateInput`]: d,
+    [`RadDatePicker${k}Date_dateInput_ClientState`]: JSON.stringify({ enabled: true, emptyMessage: '', validationText: `${iso(d)}-00-00-00`, valueAsString: `${iso(d)}-00-00-00`, minDateStr: '1980-01-01-00-00-00', maxDateStr: '2099-12-30-00-00-00', lastSetTextBoxValue: d }),
+  });
+  const base = { DropDownListVacationTypes: r.type, TextBoxDescription: r.desc, ...dates('Start', r.start), ...dates('End', r.end) };
+  const step = await postForm(url, { ...hiddenFields(await (await page(url)).res.text()), ...base, __EVENTTARGET: 'DropDownListVacationTypes' });
+  if (!/btnCreateDormSubDemand/.test(step)) throw new Error('Portal izin formunu açmadı');
+  const sent = await postForm(url, { ...hiddenFields(step), ...base, __EVENTTARGET: '', btnCreateDormSubDemand: 'Kaydet' }, r.file).then(() => null, (e) => e);
+  const now = await izinList().then(pendingIds, () => { throw new Error('Gönderim doğrulanamadı, Yurt ekranını yenileyip bak'); });
+  if (now.some((id) => !before.includes(id))) return;
+  throw new Error(sent ? 'Bağlantı koptu, talep gönderilmedi' : 'Portal talebi kabul etmedi (tarih ve belgeyi kontrol et)');
+}
+
+// "İzin Talebini Geri Çek": the row's id comes from its button; the portal shows a confirm page ("Evet, Sil") and the row vanishes.
+export async function cancelIzin(poolId: string, id: string) {
+  await ensureSession();
+  const url = `${portalBASE}/apps/yurt/basvuru/izin-talebi-geri-cek.aspx?assignmentPoolId=${encodeURIComponent(poolId)}&SubDemandObjectId=${encodeURIComponent(id)}`;
+  const html = await (await page(url)).res.text();
+  if (!/id="btnEvet"/.test(html) || /btnEvet"[^>]*disabled/.test(html)) throw new Error('Bu talep artık geri çekilemez, Yurt ekranını yenile');
+  const sent = await postForm(url, { ...hiddenFields(html), __EVENTTARGET: '', btnEvet: 'Evet, Sil' }).then(() => null, (e) => e);
+  const left = await izinList().then(pendingIds, () => { throw new Error('Durum doğrulanamadı, Yurt ekranını yenileyip bak'); });
+  if (left.includes(id)) throw new Error(sent ? 'Bağlantı koptu, talep geri çekilmedi' : 'Portal talebi geri çekmedi');
 }
 
 // The uploaded dekont of a debt (the portal's "Belge Detayı" link), saved and handed to the share/open sheet.

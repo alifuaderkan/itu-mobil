@@ -106,3 +106,8 @@ Kendi hesabımızla canlı yakalamadan çıkarılan akış. **Not: mobil `servic
 - `GetDailyFoodMenuByDate(Day=YYYY-MM-DD, MenuTemplateKeyId)`: 0 öğle, 1 akşam, 2 vegan öğle, 3 vegan akşam; ~1 ay ileri. `TotalBesinList` tatlı-salata-meyve-içecek grubundaki **tüm** seçenekleri toplar (oysa biri alınır).
 - `GetShuttleInformation`: öğrenci/personel `Rota1/Rota2` saat dizileri (`"9:30"`, `"-"`, `"7:30-9:30 arası sürekli ring"` gibi serbest metin). `GetShuttlePositionList`: canlı araç konumları.
 - Radyo "şu an çalıyor": `http://eskiweb.radyo.itu.edu.tr/mobil.php` (kanal başına bir `<h1>`, sıra Klasik/Jazz/Rock; portlar 8097/8090/8095).
+
+## Portal yurt: izin talebi (2026-12-16)
+- `apps/yurt/basvuru/izin-talebi-olustur.aspx?assignmentPoolId=N` (RadWindow modal; the 12-14 HTTP 500 is fixed). Flow: type dropdown autopost (`DropDownListVacationTypes`: 2 Evci, 3 Raporlu, 4 Yoklama, 5 İdari; resets dates, 3/5 add `fileUploadSaglikBelgesi`) → POST with `btnCreateDormSubDemand=Kaydet`.
+- Telerik date pickers are read from `RadDatePicker{Start,End}Date_dateInput_ClientState` JSON (`valueAsString: yyyy-MM-dd-00-00-00`); posting only the visible text silently files today's date.
+- The server does not validate an empty description. Withdraw: `izin-talebi-geri-cek.aspx?assignmentPoolId=N&SubDemandObjectId=ID` + POST `btnEvet=Evet, Sil` (ID from the row's `cancelVacationDemand('ID')`); the row disappears.

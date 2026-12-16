@@ -32,7 +32,7 @@ Resmî uygulama mobil Ninova'da salt-okunur, notlar için tarayıcıya gönderir
 | Ders ve sınıf dosyaları | ⚠️ | ✅ |
 | Kepler notları (dönem içi + harf, sınıf ortalaması/sıralama) | Web | ✅ |
 | Kampüs Kart bakiye + para yükleme | ❌ | ✅ |
-| Yurt borçları + dekont yükleme | ❌ | ✅ |
+| Yurt borçları + dekont yükleme, izin talebi oluşturma/geri çekme | ❌ | ✅ |
 | Devamsızlık, final takvimi, mezuniyete kalan | Web | ✅ |
 | GPA simülatörü, boş sınıflar, önşartlar | ❌ | ✅ |
 | Yeni not / ödev / duyuru bildirimi, teslim hatırlatması | Kısmen | ✅ |
@@ -62,7 +62,7 @@ Resmî uygulama mobil Ninova'da salt-okunur, notlar için tarayıcıya gönderir
 - 🚪 **Boş sınıflar** — seçtiğin binada şu an ders olmayan derslikler ve ne zamana kadar boş oldukları.
 - 🔗 **Önşartlar** — ders kodunu yaz, önşartları minimum notlarıyla gör ("biri yeterli" / "gerekli" grupları), dokunup o derse geç; dersi verince hangi derslerin açıldığını da gör.
 - 💳 **Kampüs Kart** — yemekhane bakiyesi ana sayfanın en üstünde; bankanın 3D Secure sayfasıyla para yükleme (kart bilgilerin uygulamadan geçmez); kütüphane cezası, spor tesisi ödemeleri.
-- 🛏️ **Yurt** — aylık borçlar, her borcun dekontu yüklendi mi, onay bekleyen dekontlar ve izinler (portalla birebir); dekontu olmayan borca fotoğraf/PDF olarak dekont yükleme.
+- 🛏️ **Yurt** — aylık borçlar, her borcun dekontu yüklendi mi, onay bekleyen dekontlar ve izinler (portalla birebir); dekontu olmayan borca fotoğraf/PDF olarak dekont yükleme; izin talebi oluşturma (evci, raporlu, idari, yoklama) ve bekleyen talebi geri çekme.
 - 🍽️ **Yemekhane** — 1 ay ileriye öğle/akşam/vegan menü, kalori ve makrolar, alerjenler, yemeğe özel ikonlar; toplam kalori seçtiğin tatlı/salata/içeceğe göre hesaplanır.
 - 🚌 **Ring** — sıradaki sefer, tam sefer çizelgesi ve araçların canlı konumu: rotaya oturan, konumlar arasında akıcı ilerleyen işaretler ve sonraki durağa varış süresi.
 - 🔔 **Bildirimler** — İTÜ bildirimleri (tam metin, okundu / tümünü okundu), arka planda yeni not-ödev-duyuru kontrolü, teslimden 1 gün önce hatırlatma.

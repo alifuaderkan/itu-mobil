@@ -1,9 +1,9 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { Appbar, Banner, Button, Card, Chip, Dialog, List, Portal, Searchbar, SegmentedButtons, Text, TouchableRipple, useTheme } from 'react-native-paper';
+import { Appbar, Banner, Button, Card, Chip, Dialog, List, Portal, Searchbar, SegmentedButtons, Text, TextInput, TouchableRipple, useTheme } from 'react-native-paper';
 import { Accordion, BarSpace, Header, Hero, LeafletMap, LinkText, ListGroup, LoadScroll, Pill, type Tone, useLoad, useRun, useTone } from './ui';
-import { type Besin, buildings, type DailyMenu, emptyRooms, getYurt, ituLive, type Marker as M, page, type ShuttleInfo, type DebtDekont, openDekont, type Table as yurtTable, uploadDekont } from './api';
+import { cancelIzin, createIzin, IZIN_TYPES, type Besin, buildings, type DailyMenu, emptyRooms, getYurt, ituLive, type Marker as M, page, type ShuttleInfo, type DebtDekont, openDekont, type Table as yurtTable, uploadDekont } from './api';
 import { buildNet, type CalRow, cleanText, fmtDate, fmtEta, foodIcon, glide, nextStops, parseCalendar, type RouteData, track, type Tracked, type TrackState } from './logic';
 import ringRoute from './ringRoute.json';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -684,7 +684,7 @@ const helpStyles = StyleSheet.create({ flex: { flex: 1 }, search: { margin: 12 }
 // Columns that are just action links on the web page (no value to show here).
 const SKIP = new Set(['Dekont Yükleme', 'Detay']);
 
-function Section({ title, table, dekont, onUpload, onView }: { title: string; table: yurtTable | null; dekont?: DebtDekont[]; onUpload?: (key: string, row: string[]) => void; onView?: (doc: string) => void }) {
+function Section({ title, table, dekont, onUpload, onView, onCancel }: { title: string; table: yurtTable | null; dekont?: DebtDekont[]; onUpload?: (key: string, row: string[]) => void; onView?: (doc: string) => void; onCancel?: (id: string, row: string[]) => void }) {
   if (!table?.rows.length) return null;
   const cols = table.headers.map((h, i) => [h, i] as const).filter(([h]) => !SKIP.has(h));
   return (
@@ -692,6 +692,7 @@ function Section({ title, table, dekont, onUpload, onView }: { title: string; ta
       <List.Subheader>{title}</List.Subheader>
       {table.rows.map((row, ri) => {
         const dk = dekont?.[ri];
+        const pending = onCancel && /cancelVacationDemand\('(\d+)'/.exec(table.raw[ri])?.[1];
         return (
           <Card key={ri} style={yurtStyles.card} mode="contained">
             <Card.Content>
@@ -706,6 +707,9 @@ function Section({ title, table, dekont, onUpload, onView }: { title: string; ta
             {onUpload && dk?.field && !dk.doc && (
               <Card.Actions><Button icon="file-upload-outline" onPress={() => onUpload(dk.key, cols.map(([, i]) => row[i]))}>Dekont yükle</Button></Card.Actions>
             )}
+            {pending && (
+              <Card.Actions><Button icon="calendar-remove" onPress={() => onCancel!(pending, row)}>Talebi geri çek</Button></Card.Actions>
+            )}
             {onView && dk?.doc && (
               <Card.Actions><Button icon="file-eye-outline" onPress={() => onView(dk.doc!)}>Dekontu gör</Button></Card.Actions>
             )}
@@ -716,9 +720,41 @@ function Section({ title, table, dekont, onUpload, onView }: { title: string; ta
   );
 }
 
+// "İzin Talebi Oluştur": type, dates (d.M.yyyy, today by default), description; Raporlu needs a file, İdari İzin may add one.
+function IzinDialog({ onClose, onSend }: { onClose: () => void; onSend: (r: Parameters<typeof createIzin>[1]) => void }) {
+  const n = new Date(), today = `${n.getDate()}.${String(n.getMonth() + 1).padStart(2, '0')}.${n.getFullYear()}`;
+  const [type, setType] = useState('2'), [desc, setDesc] = useState(''), [start, setStart] = useState(today), [end, setEnd] = useState(today);
+  const [file, setFile] = useState<DocumentPicker.DocumentPickerAsset | null>(null);
+  const day = (s: string) => { const [d, m, y] = s.split('.').map(Number); const t = new Date(y, m - 1, d); return /^\d{1,2}\.\d{1,2}\.\d{4}$/.test(s) && t.getDate() === d ? +t : NaN; };
+  const okDate = (s: string) => !isNaN(day(s));
+  const ok = okDate(start) && okDate(end) && day(end) >= day(start) && desc.trim() && (type !== '3' || file);
+  return (
+    <Dialog visible onDismiss={onClose}>
+      <Dialog.Title>İzin talebi oluştur</Dialog.Title>
+      <Dialog.ScrollArea><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={yurtStyles.form}>
+        <View style={yurtStyles.chips}>{IZIN_TYPES.map(([v, l]) => <Chip key={v} selected={type === v} onPress={() => setType(v)}>{l}</Chip>)}</View>
+        <TextInput mode="outlined" label="Başlangıç (GG.AA.YYYY)" value={start} onChangeText={setStart} error={!okDate(start)} />
+        <TextInput mode="outlined" label="Bitiş (GG.AA.YYYY)" value={end} onChangeText={setEnd} error={!okDate(end) || day(end) < day(start)} />
+        <TextInput mode="outlined" label="Açıklama (neden ve kalacağın adres)" value={desc} onChangeText={setDesc} multiline numberOfLines={4} />
+        {(type === '3' || type === '5') && (
+          <Button icon="paperclip" mode="outlined" onPress={async () => {
+            const p = await DocumentPicker.getDocumentAsync({ type: ['image/*', 'application/pdf'], copyToCacheDirectory: true });
+            if (!p.canceled) setFile(p.assets[0]);
+          }}>{file?.name ?? (type === '3' ? 'Rapor yükle (zorunlu)' : 'Belge yükle (isteğe bağlı)')}</Button>
+        )}
+      </ScrollView></Dialog.ScrollArea>
+      <Dialog.Actions>
+        <Button onPress={onClose}>Vazgeç</Button>
+        <Button disabled={!ok} onPress={() => onSend({ type, desc: desc.trim(), start, end, file: type === '2' || type === '4' ? undefined : file ?? undefined })}>Gönder</Button>
+      </Dialog.Actions>
+    </Dialog>
+  );
+}
+
 export function YurtScreen() {
   const y = useLoad(() => getYurt());
   const { run, snackbar } = useRun();
+  const [izin, setIzin] = useState(false);
   const d = y.data;
   const empty = d && !d.borclar?.rows.length && !d.dekontlar?.rows.length && !d.izinler?.rows.length && !d.izinTalepleri?.rows.length;
   const upload = async (key: string, row: string[]) => {
@@ -744,8 +780,18 @@ export function YurtScreen() {
           <Text variant="bodySmall" style={yurtStyles.note}>Borç ve dekont bilgileri sisteme geç aktarılabilir. Dekontun onaylanana kadar borç "Ödenmedi" görünür; sorun varsa Yurt Müdürlüğü ile görüş.</Text>
         )}
         <Section title="İzinler" table={d?.izinler ?? null} />
-        <Section title="İzin Talepleri" table={d?.izinTalepleri ?? null} />
+        <Section title="İzin Talepleri" table={d?.izinTalepleri ?? null} onCancel={(id, row) => Alert.alert('Talebi geri çek', row.filter(Boolean).join(' · '), [
+          { text: 'Vazgeç', style: 'cancel' },
+          { text: 'Geri çek', style: 'destructive', onPress: () => run('İzin talebi', () => cancelIzin(d!.poolId!, id).finally(y.reload), 'geri çekiliyor…', 'Talep geri çekildi ✓') },
+        ])} />
+        {d?.poolId && <Button icon="calendar-plus" mode="contained-tonal" style={yurtStyles.card} onPress={() => setIzin(true)}>İzin talebi oluştur</Button>}
       </LoadScroll>
+      {izin && d?.poolId && (
+        <Portal><IzinDialog onClose={() => setIzin(false)} onSend={(r) => {
+          setIzin(false);
+          run('İzin talebi', () => createIzin(d.poolId!, r).finally(y.reload), 'gönderiliyor…', 'Talep gönderildi ✓');
+        }} /></Portal>
+      )}
       {snackbar}
     </View>
   );
@@ -756,4 +802,6 @@ const yurtStyles = StyleSheet.create({
   card: { marginHorizontal: 12, marginBottom: 8 },
   label: { opacity: 0.6 },
   note: { marginHorizontal: 16, marginVertical: 8, opacity: 0.7 },
+  form: { gap: 10, paddingVertical: 8 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
 });
