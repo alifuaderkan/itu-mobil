@@ -1,8 +1,8 @@
-import { ActivityIndicator, BottomNavigation, Button, Drawer, HelperText, Icon, MD3DarkTheme, MD3LightTheme, PaperProvider, Snackbar, Text, TextInput, useTheme } from 'react-native-paper';
+import { ActivityIndicator, BottomNavigation, Button, HelperText, Icon, MD3DarkTheme, MD3LightTheme, PaperProvider, Snackbar, Text, TextInput, useTheme } from 'react-native-paper';
 import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, KeyboardAvoidingView, ScrollView, StyleSheet, useColorScheme, View } from 'react-native';
 import { ituLive, type LoginSession, pruneCache, restore, signIn, signOut } from './api';
-import { HomeScreen, KampusKartScreen, ProfileScreen } from './home';
+import { HomeScreen, KampusKartScreen, ProfileScreen, ServicesSheet } from './home';
 import { NinovaScreen } from './ninova';
 import { AttendanceScreen, fetchKepler, ExamSeatScreen, FinalsScreen, GpaScreen, GradesScreen, GraduationScreen, PrereqScreen } from './kepler';
 import { CalendarScreen, DirectoryScreen, EmergencyScreen, FoodScreen, HelpScreen, LinksScreen, MapScreen, PharmacyScreen, RadioScreen, RoomsScreen, ShuttleScreen, YurtScreen } from './campus';
@@ -10,7 +10,6 @@ import { NotificationsScreen, setNotifications } from './notifications';
 import * as Updates from 'expo-updates';
 import { checkUpdate, cleanupApks, type Release, SettingsProvider, SettingsScreen, UpdateDialog, useSettings } from './settings';
 import Animated from 'react-native-reanimated';
-import { Drawer as DrawerLayout } from 'react-native-drawer-layout';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BarInset, DrawerCtx, EMPHASIZED_RN, type Hue, hueOf, Kitty, ModuleIcon, screenEnter } from './ui';
 import { hash32, prefetch } from './logic';
@@ -156,7 +155,7 @@ export function MainTabs({ session, onSignOut }: { session: LoginSession; onSign
   const back = useRef(false); // direction of the next screen change, for the AOSP open/close shift
   const go = (k: string) => { back.current = false; if (tabs.includes(current)) setLastTab(current); setCurrent(k); setOpen(false); };
   const ctx: Ctx = { session, setUnread, onSignOut, go, gno, unread };
-  // Android back: close the drawer, or leave a drawer-only module for the last bottom tab.
+  // Android back: close the services sheet, or leave a sheet-only module for the last bottom tab.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (open) { setOpen(false); return true; }
@@ -168,24 +167,7 @@ export function MainTabs({ session, onSignOut }: { session: LoginSession; onSign
 
   return (
     <DrawerCtx.Provider value={() => setOpen(true)}>
-      <DrawerLayout open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)} drawerPosition="right" swipeEdgeWidth={48}
-        drawerStyle={{ backgroundColor: theme.colors.surface, width: 300 }}
-        renderDrawerContent={() => (
-          <ScrollView contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom }}>
-            {kitty && <View style={mainTabsStyles.name}><Icon source="cat" size={40} color={theme.colors.primary} /></View>}
-            <Text variant="titleMedium" style={mainTabsStyles.name}>{session.FirstName} {session.LastName}</Text>
-            <Text variant="bodySmall" style={mainTabsStyles.unit}>{session.ITUNumber}</Text>
-            {[...new Set(MODULES.map((m) => m.group))].map((g) => (
-            <Drawer.Section key={g} title={g || undefined} showDivider={false}>
-              {MODULES.filter((m) => m.group === g).map((m) => (
-                <Drawer.Item key={m.key} label={m.title} icon={(p) => <Icon source={current === m.key ? m.iconActive ?? m.icon : m.icon} size={p.size} color={hueOf(m.hue, theme).primary} />}
-                  active={current === m.key} onPress={() => go(m.key)}
-                  right={m.key === 'notif' && unread ? () => <Text>{unread}</Text> : undefined} />
-              ))}
-            </Drawer.Section>
-            ))}
-          </ScrollView>
-        )}>
+      <View style={mainTabsStyles.flex}>
         {/* Bottom-bar switches animate inside BottomNavigation; leaving or entering the bar (drawer modules) re-keys this view. */}
         <Animated.View key={tabIndex >= 0 ? 'tabs' : current} entering={screenEnter(back.current)}
           style={[mainTabsStyles.flex, { backgroundColor: theme.colors.background }]}>
@@ -202,7 +184,8 @@ export function MainTabs({ session, onSignOut }: { session: LoginSession; onSign
               renderScene={({ route }) => <BarInset.Provider value={BAR_H + BAR_GAP * 2 + insets.bottom}><ModuleIcon.Provider value={{ icon: byKey[route.key].iconActive ?? byKey[route.key].icon, hue: byKey[route.key].hue }}>{byKey[route.key].render(ctx)}</ModuleIcon.Provider></BarInset.Provider>} />
           ) : <ModuleIcon.Provider value={{ icon: byKey[current].iconActive ?? byKey[current].icon, hue: byKey[current].hue }}>{byKey[current].render(ctx)}</ModuleIcon.Provider>}
         </Animated.View>
-      </DrawerLayout>
+        <ServicesSheet open={open} onClose={() => setOpen(false)} go={go} who={`${session.FirstName} ${session.LastName} · ${session.ITUNumber}`} />
+      </View>
       <UpdateDialog release={update} onClose={() => setUpdate(null)} />
       <Snackbar visible={isUpdatePending && !otaLater} onDismiss={() => setOtaLater(true)} duration={Number.MAX_SAFE_INTEGER}
         wrapperStyle={{ bottom: BAR_H + BAR_GAP + insets.bottom }}

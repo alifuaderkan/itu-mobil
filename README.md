@@ -68,7 +68,7 @@ Resmî uygulama mobil Ninova'da salt-okunur, notlar için tarayıcıya gönderir
 - 🔔 **Bildirimler** — İTÜ bildirimleri (tam metin, okundu / tümünü okundu), arka planda yeni not-ödev-duyuru kontrolü, teslimden 1 gün önce hatırlatma.
 - 🗺️ **Harita**, 📻 **İTÜ Radyo** (şu an çalan parça ile), 🔎 **Rehber**, 💊 **Nöbetçi eczane**, ❓ **Yardım (SSS)**, 🚨 **Acil durum telefonları**, 🔗 İTÜ bağlantıları.
 - ⬆️ **Uygulama içi güncelleme** — küçük değişiklikler ~2 MB'lık imzalı güncelleme olarak açılışta kendiliğinden gelir; büyük sürümler GitHub Releases'ten indirilip kurulur.
-- 🎨 Material 3 Expressive: kutu (bento) düzeninde ana sayfa — en yakın teslim, GNO, bildirimler tek bakışta; yüzen alt menü, her modülün kendi canlı rengi (duvar kağıdı rengiyle uyumlanır), açık/koyu tema, kaydırmalı yan menü, alt menüyü seç ve sırala, çevrimdışıyken son veriler.
+- 🎨 Material 3 Expressive: kutu (bento) düzeninde, blokları açıp kapatıp sıralayabildiğin ana sayfa (kart, teslim, GNO, bildirim, yemek, ödevler, kısayollar) ve alttan kayan "Tüm hizmetler" sayfası; yüzen alt menü, her modülün kendi canlı rengi (duvar kağıdı rengiyle uyumlanır), açık/koyu tema, kaydırmalı yan menü, alt menüyü seç ve sırala, çevrimdışıyken son veriler.
 
 ## Kurulum
 
@@ -93,7 +93,7 @@ node scripts/test.mjs   # saf mantık testleri: ayrıştırıcı, ikon, GPA, bo�
 
 ```
 app/src/                   her işlev tek dosya (KISS)
-├─ app.tsx                 iskelet: giriş, yan menü + seçilebilir alt menü, modül listesi, tema
+├─ app.tsx                 iskelet: giriş, "Tüm hizmetler" alt sayfası (yan menü yerine) + seçilebilir alt menü, modül listesi, tema
 ├─ api.ts                  İTÜ servisleri: mobil API (58 metot, çevrimdışı önbellek), giriş + SecureStore,
 │                          girisv3 SSO, Ninova, Kepler, Kampüs Kart, portal, itu-helper verisi
 ├─ logic.ts                saf kod (RN'siz, testli): HTML ayrıştırıcılar, GPA, devamsızlık, yemek ikonları…

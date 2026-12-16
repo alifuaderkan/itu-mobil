@@ -22,9 +22,11 @@ export const HOME_BLOCKS: [key: string, title: string, icon: string][] = [
   ['kart', 'Kampüs Kart bakiyesi', 'credit-card-outline'], ['teslim', 'En yakın teslim', 'clipboard-clock-outline'],
   ['gno', 'GNO', 'school-outline'], ['bildirim', 'Bildirim sayısı', 'bell-outline'],
   ['yemek', 'Yemek menüsü', 'silverware-fork-knife'], ['hizmetler', 'Tüm hizmetler butonu', 'view-grid-outline'],
+  ['odevler', 'Yaklaşan ödevler listesi', 'clipboard-list-outline'], ['kisayol', 'Kısayollar', 'star-outline'],
 ];
-export type Settings = { tabs: string[]; theme: ThemePref; notify: boolean; dynamicColor: boolean; home: string[] };
-export const DEFAULTS: Settings = { tabs: ['home', 'ninova', 'kepler', 'food', 'notif'], theme: 'system', notify: true, dynamicColor: true, home: ['kart', 'teslim', 'yemek', 'hizmetler'] };
+export type Settings = { tabs: string[]; theme: ThemePref; notify: boolean; dynamicColor: boolean; home: string[]; shortcuts: string[] };
+export const MAX_SHORTCUTS = 8;
+export const DEFAULTS: Settings = { tabs: ['home', 'ninova', 'kepler', 'food', 'notif'], theme: 'system', notify: true, dynamicColor: true, home: ['kart', 'teslim', 'yemek', 'hizmetler'], shortcuts: ['ninova', 'kepler', 'food', 'yurt'] };
 export const MAX_TABS = 5; // Material 3 bottom bar limit
 const KEY = 'itu.settings';
 
@@ -155,6 +157,7 @@ export function SettingsScreen({ onSignOut }: { onSignOut: () => void }) {
     [next[i], next[i + d]] = [next[i + d], next[i]];
     update({ tabs: next });
   };
+  const shortcuts = settings.shortcuts.filter((k) => byKey[k]);
   const home = settings.home.filter((k) => HOME_BLOCKS.some((b) => b[0] === k));
   const toggleHome = (key: string) => update({ home: home.includes(key) ? home.filter((k) => k !== key) : [...home, key] });
   const moveHome = (i: number, d: -1 | 1) => {
@@ -223,7 +226,19 @@ export function SettingsScreen({ onSignOut }: { onSignOut: () => void }) {
             );
           })}
         </ListGroup>
-        <Button style={styles.pad} onPress={() => update({ home: DEFAULTS.home })}>Ana ekranı varsayılana döndür</Button>
+        <Text style={styles.hint}>Kısayollar bloğunda görünecek hizmetler ({shortcuts.length}/{MAX_SHORTCUTS}). Blok kapalıysa ana ekranda görünmez.</Text>
+        <ListGroup title="Kısayollar">
+          {MODULES.filter((m) => m.key !== 'home').map((m) => {
+            const on = shortcuts.includes(m.key);
+            const flip = () => update({ shortcuts: on ? shortcuts.filter((k) => k !== m.key) : [...shortcuts, m.key] });
+            return (
+              <List.Item key={m.key} title={m.title} left={(p) => <List.Icon {...p} icon={m.icon} color={hueOf(m.hue, theme).primary} />}
+                disabled={!on && shortcuts.length >= MAX_SHORTCUTS} onPress={flip}
+                right={() => <Checkbox status={on ? 'checked' : 'unchecked'} disabled={!on && shortcuts.length >= MAX_SHORTCUTS} onPress={flip} />} />
+            );
+          })}
+        </ListGroup>
+        <Button style={styles.pad} onPress={() => update({ home: DEFAULTS.home, shortcuts: DEFAULTS.shortcuts })}>Ana ekranı varsayılana döndür</Button>
         <ListGroup title="Uygulama">
           <List.Item key="upd" title="Güncellemeleri denetle" description={canUpdate() ? `Sürüm: build ${currentBuild()}${otaLabel()}${upd ? ` · ${upd}` : ''}` : 'Expo Go içinde güncelleme yok'}
             left={(p) => <List.Icon {...p} icon="update" />} onPress={canUpdate() ? check : undefined} />

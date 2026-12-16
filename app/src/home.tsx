@@ -1,11 +1,11 @@
-import { type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
-import { Avatar, Banner, Button, Card, Dialog, HelperText, Icon, IconButton, List, Modal, Portal, Text, TextInput, useTheme } from 'react-native-paper';
+import { type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { Alert, Animated as RNAnimated, Dimensions, Easing as RNEasing, Pressable, RefreshControl, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
+import { Avatar, Banner, Button, Card, Dialog, HelperText, Icon, IconButton, List, Portal, Text, TextInput, useTheme } from 'react-native-paper';
 import type { WebViewProps } from 'react-native-webview';
 import { ituLive, kartHome, KK, type LoginSession, NO_COOKIE_MODAL, type Odev, topUpRequest } from './api';
 import { fmtDate, foodIcon, type Kart, parseDate, parseTL } from './logic';
 import { BarSpace, DrawerCtx, Header, Kitty, ListGroup, LoadScroll, useHue, useLoad, WebModal } from './ui';
-import { MODULES } from './app';
+import { byKey, MODULES } from './app';
 import { useSettings } from './settings';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -162,7 +162,6 @@ export function HomeScreen({ session, go, gno, unread }: Props) {
   const nv = useHue('orange'), kp = useHue('indigo'), nt = useHue('pink'), fd = useHue('amber');
 
   const settings = useSettings().settings;
-  const [servicesOpen, setServicesOpen] = useState(false);
   const blocks: Record<string, ReactNode> = {
     kart: <KartCard key="kart" />,
     teslim: (
@@ -205,7 +204,29 @@ export function HomeScreen({ session, go, gno, unread }: Props) {
           </View>
         </Pressable>
     ),
-    hizmetler: <ServicesButton key="hizmetler" onPress={() => setServicesOpen(true)} />,
+    odevler: upcoming.length ? (
+      <View key="odevler" style={[homeStyles.card, { backgroundColor: c.elevation.level2 }]}>
+        <Text variant="titleMedium" style={[homeStyles.bold, { color: c.onSurface }]}>Yaklaşan ödevler</Text>
+        {upcoming.slice(0, 5).map(({ o, d }) => (
+          <Pressable key={o.OdevId} onPress={() => go('ninova')} style={homeStyles.laterRow} accessibilityRole="button">
+            <Text variant="bodyMedium" numberOfLines={1} style={[homeStyles.flex, { color: c.onSurface }]}>{o.DersKodu} · {o.OdevBaslik}</Text>
+            <Text variant="labelLarge" style={{ color: c.primary }}>{left(d).big} {left(d).unit}</Text>
+          </Pressable>
+        ))}
+      </View>
+    ) : null,
+    kisayol: (
+      <View key="kisayol" style={homeStyles.chips}>
+        {settings.shortcuts.filter((k) => byKey[k]).map((k) => (
+          <Pressable key={k} onPress={() => go(k)} accessibilityRole="button" accessibilityLabel={byKey[k].title}
+            style={[homeStyles.chip, { backgroundColor: c.secondaryContainer }]}>
+            <Icon source={byKey[k].icon} size={18} color={c.onSecondaryContainer} />
+            <Text variant="labelLarge" style={{ color: c.onSecondaryContainer }}>{byKey[k].title}</Text>
+          </Pressable>
+        ))}
+      </View>
+    ),
+    hizmetler: <ServicesButton key="hizmetler" onPress={openDrawer} />,
   };
   // Tiles that sit next to each other form one row (teslim tall on the left, the small ones stacked beside it).
   const tileKeys = ['teslim', 'gno', 'bildirim'];
@@ -239,7 +260,6 @@ export function HomeScreen({ session, go, gno, unread }: Props) {
         {rows}
         <BarSpace />
       </ScrollView>
-      <ServicesSheet open={servicesOpen} onClose={() => setServicesOpen(false)} go={(k) => { setServicesOpen(false); go(k); }} />
     </View>
   );
 }
@@ -294,15 +314,32 @@ function GroupRow({ title, mods, onPress }: { title: string; mods: typeof MODULE
   );
 }
 
-function ServicesSheet({ open, onClose, go }: { open: boolean; onClose: () => void; go: (key: string) => void }) {
+// Slides up over the screen and back down with AOSP's emphasized curves (decelerate in 450 ms, accelerate out 250 ms).
+// Opened by the home button and the header's menu button (the old side drawer is gone).
+export function ServicesSheet({ open, onClose, go, who }: { open: boolean; onClose: () => void; go: (key: string) => void; who: string }) {
   const c = useTheme().colors, insets = useSafeAreaInsets();
   const [group, setGroup] = useState<string | null>(null);
+  const [mounted, setMounted] = useState(open);
+  const h = Dimensions.get('window').height;
+  const p = useRef(new RNAnimated.Value(0)).current;
+  useEffect(() => {
+    if (open) {
+      setMounted(true);
+      RNAnimated.timing(p, { toValue: 1, duration: 450, easing: RNEasing.bezier(0.05, 0.7, 0.1, 1), useNativeDriver: true }).start();
+    } else {
+      RNAnimated.timing(p, { toValue: 0, duration: 250, easing: RNEasing.bezier(0.3, 0, 0.8, 0.15), useNativeDriver: true })
+        .start(({ finished }) => { if (finished) { setMounted(false); setGroup(null); } });
+    }
+  }, [open, p]);
+  if (!mounted) return null;
   const groups = servicesGroups(), current = groups.find((g) => g[0] === group);
-  const close = () => { setGroup(null); onClose(); };
   return (
     <Portal>
-      <Modal visible={open} onDismiss={close} style={homeStyles.sheetWrap}
-        contentContainerStyle={[homeStyles.sheet, { backgroundColor: c.elevation.level2, paddingBottom: insets.bottom + 16 }]}>
+      <RNAnimated.View style={[StyleSheet.absoluteFill, { backgroundColor: '#000', opacity: p.interpolate({ inputRange: [0, 1], outputRange: [0, 0.5] }) }]}>
+        <Pressable style={homeStyles.flex} onPress={onClose} accessibilityLabel="Kapat" />
+      </RNAnimated.View>
+      <RNAnimated.View style={[homeStyles.sheet, { backgroundColor: c.elevation.level2, paddingBottom: insets.bottom + 16,
+        transform: [{ translateY: p.interpolate({ inputRange: [0, 1], outputRange: [h, 0] }) }] }]}>
         <View style={homeStyles.grab} />
         {current ? (
           <>
@@ -311,18 +348,21 @@ function ServicesSheet({ open, onClose, go }: { open: boolean; onClose: () => vo
               <View><Text variant="labelMedium" style={{ color: c.onSurfaceVariant }}>Tüm hizmetler</Text><Text variant="headlineSmall" style={homeStyles.bold}>{current[0]}</Text></View>
             </View>
             <ScrollView contentContainerStyle={homeStyles.serviceGrid}>
-              {current[1].map((m) => <ServiceTile key={m.key} m={m} onPress={() => { setGroup(null); go(m.key); }} />)}
+              {current[1].map((m) => <ServiceTile key={m.key} m={m} onPress={() => go(m.key)} />)}
             </ScrollView>
           </>
         ) : (
           <>
             <Text variant="headlineSmall" style={[homeStyles.bold, homeStyles.sheetTitle]}>Tüm hizmetler</Text>
+            <Text variant="bodySmall" style={[homeStyles.who, { color: c.onSurfaceVariant }]}>{who}</Text>
             <ScrollView contentContainerStyle={homeStyles.groupList}>
+              {/* Home and Bildirimler have no group (they live in the bottom bar); keep them one tap away here too. */}
+              <View style={homeStyles.serviceGrid}>{MODULES.filter((m) => !m.group).map((m) => <ServiceTile key={m.key} m={m} onPress={() => go(m.key)} />)}</View>
               {groups.map(([g, mods]) => <GroupRow key={g} title={g} mods={mods} onPress={() => setGroup(g)} />)}
             </ScrollView>
           </>
         )}
-      </Modal>
+      </RNAnimated.View>
     </Portal>
   );
 }
@@ -339,8 +379,8 @@ function Tile({ bg, fg, label, style, onPress, children }: { bg: string; fg: str
 
 const homeStyles = StyleSheet.create({
   services: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, height: 64, borderRadius: 16 },
-  sheetWrap: { justifyContent: 'flex-end' },
-  sheet: { maxHeight: '80%', borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 16, paddingTop: 10 },
+  who: { marginBottom: 10 },
+  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '85%', borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 16, paddingTop: 10 },
   grab: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: '#888', opacity: 0.5, marginBottom: 12 },
   sheetTitle: { marginBottom: 10 },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
@@ -364,7 +404,7 @@ const homeStyles = StyleSheet.create({
   tileHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   num: { fontSize: 34, fontWeight: '800', letterSpacing: -0.5, marginTop: 4 },
   unit: { fontSize: 18, fontWeight: '600' },
-  card: { borderRadius: 16 },
+  card: { borderRadius: 16, padding: 16, gap: 10 },
   food: { padding: 20, gap: 12 },
   bold: { fontWeight: '800' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
