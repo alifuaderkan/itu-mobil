@@ -1,10 +1,12 @@
 import { type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
-import { Avatar, Banner, Button, Card, Dialog, HelperText, Icon, IconButton, List, Portal, Text, TextInput, useTheme } from 'react-native-paper';
+import { Avatar, Banner, Button, Card, Dialog, HelperText, Icon, IconButton, List, Modal, Portal, Text, TextInput, useTheme } from 'react-native-paper';
 import type { WebViewProps } from 'react-native-webview';
 import { ituLive, kartHome, KK, type LoginSession, NO_COOKIE_MODAL, type Odev, topUpRequest } from './api';
 import { fmtDate, foodIcon, type Kart, parseDate, parseTL } from './logic';
 import { BarSpace, DrawerCtx, Header, Kitty, ListGroup, LoadScroll, useHue, useLoad, WebModal } from './ui';
+import { MODULES } from './app';
+import { useSettings } from './settings';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // ─── KartCard ────────────────────────────────────────────────────────────────────────────────────────────
@@ -159,6 +161,69 @@ export function HomeScreen({ session, go, gno, unread }: Props) {
   const kitty = useContext(Kitty);
   const nv = useHue('orange'), kp = useHue('indigo'), nt = useHue('pink'), fd = useHue('amber');
 
+  const settings = useSettings().settings;
+  const [servicesOpen, setServicesOpen] = useState(false);
+  const blocks: Record<string, ReactNode> = {
+    kart: <KartCard key="kart" />,
+    teslim: (
+    <Tile key="teslim" bg={nv.primaryContainer} fg={nv.onPrimaryContainer} style={homeStyles.tall} onPress={() => go('ninova')} label="En yakın teslim">
+      {next ? (
+        <>
+          <Text style={[homeStyles.num, { color: nv.onPrimaryContainer }]}>{left(next.d).big}<Text style={homeStyles.unit}> {left(next.d).unit}</Text></Text>
+          <Text variant="titleSmall" numberOfLines={1} style={{ color: nv.onPrimaryContainer }}>{next.o.DersKodu} · {next.o.OdevBaslik}</Text>
+          {/* The tall tile has room for what's after the first deadline. */}
+          <View style={homeStyles.later}>
+            {later.slice(0, 3).map(({ o, d }) => (
+              <View key={o.OdevId} style={homeStyles.laterRow}>
+                <Text variant="bodySmall" numberOfLines={1} style={[homeStyles.flex, { color: nv.onPrimaryContainer }]}>{o.DersKodu}</Text>
+                <Text variant="labelMedium" style={{ color: nv.onPrimaryContainer }}>{left(d).big} {left(d).unit}</Text>
+              </View>
+            ))}
+          </View>
+        </>
+      ) : <Text variant="titleMedium" style={{ color: nv.onPrimaryContainer, marginTop: 'auto' }}>{loading ? '…' : 'Teslim yok'}</Text>}
+    </Tile>
+    ),
+    gno: (
+            <Tile key="gno" bg={kp.primaryContainer} fg={kp.onPrimaryContainer} style={homeStyles.blob} onPress={() => go('kepler')} label="GNO">
+              <Text style={[homeStyles.num, { color: kp.onPrimaryContainer }]}>{gno == null ? '–' : gno.toFixed(2).replace('.', ',')}</Text>
+            </Tile>
+    ),
+    bildirim: (
+            <Tile key="bildirim" bg={nt.primaryContainer} fg={nt.onPrimaryContainer} onPress={() => go('notif')} label="Bildirim">
+              <Text style={[homeStyles.num, { color: nt.onPrimaryContainer }]}>{unread}</Text>
+            </Tile>
+    ),
+    yemek: (
+        <Pressable key="yemek" onPress={() => go('food')} accessibilityRole="button" accessibilityLabel="Yemek menüsü"
+          style={[homeStyles.card, homeStyles.food, { backgroundColor: c.elevation.level2 }]}>
+          <Text variant="titleLarge" style={[homeStyles.bold, { color: c.onSurface }]}>{food?.Baslik ?? 'Günün menüsü'}</Text>
+          <View style={homeStyles.chips}>
+            {food?.Yemek.length ? food.Yemek.map((y, i) => (
+              <View key={i} style={[homeStyles.chip, { backgroundColor: fd.primaryContainer }]}><Icon source={foodIcon('', y)} size={18} color={fd.onPrimaryContainer} /><Text variant="labelLarge" style={{ color: fd.onPrimaryContainer }}>{y}</Text></View>
+            )) : <Text style={{ color: c.onSurfaceVariant }}>{loading ? 'Yükleniyor…' : 'Menü bulunamadı.'}</Text>}
+          </View>
+        </Pressable>
+    ),
+    hizmetler: <ServicesButton key="hizmetler" onPress={() => setServicesOpen(true)} />,
+  };
+  // Tiles that sit next to each other form one row (teslim tall on the left, the small ones stacked beside it).
+  const tileKeys = ['teslim', 'gno', 'bildirim'];
+  const order = settings.home.filter((k) => k in blocks);
+  const rows: ReactNode[] = [];
+  order.forEach((k, i) => {
+    if (!tileKeys.includes(k)) { rows.push(blocks[k]); return; }
+    if (tileKeys.includes(order[i - 1])) return; // already in the row opened by the group's first tile
+    const group = []; for (let j = i; tileKeys.includes(order[j]); j++) group.push(order[j]);
+    const small = group.filter((g) => g !== 'teslim');
+    rows.push(
+      <View key={`row-${k}`} style={homeStyles.row}>
+        {group.includes('teslim') && blocks.teslim}
+        {group.includes('teslim') ? small.length > 0 && <View style={homeStyles.col}>{small.map((g) => blocks[g])}</View> : small.map((g) => blocks[g])}
+      </View>,
+    );
+  });
+
   return (
     <View style={[homeStyles.flex, { paddingTop: insets.top }]}>
       <ScrollView contentContainerStyle={homeStyles.body} refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}>
@@ -171,48 +236,94 @@ export function HomeScreen({ session, go, gno, unread }: Props) {
         </View>
 
         {error && <Banner visible actions={[{ label: 'Tekrar dene', onPress: load }]}>{error}</Banner>}
-        <KartCard />
-
-        <View style={homeStyles.row}>
-          <Tile bg={nv.primaryContainer} fg={nv.onPrimaryContainer} style={homeStyles.tall} onPress={() => go('ninova')} label="En yakın teslim">
-            {next ? (
-              <>
-                <Text style={[homeStyles.num, { color: nv.onPrimaryContainer }]}>{left(next.d).big}<Text style={homeStyles.unit}> {left(next.d).unit}</Text></Text>
-                <Text variant="titleSmall" numberOfLines={1} style={{ color: nv.onPrimaryContainer }}>{next.o.DersKodu} · {next.o.OdevBaslik}</Text>
-                {/* The tall tile has room for what's after the first deadline. */}
-                <View style={homeStyles.later}>
-                  {later.slice(0, 3).map(({ o, d }) => (
-                    <View key={o.OdevId} style={homeStyles.laterRow}>
-                      <Text variant="bodySmall" numberOfLines={1} style={[homeStyles.flex, { color: nv.onPrimaryContainer }]}>{o.DersKodu}</Text>
-                      <Text variant="labelMedium" style={{ color: nv.onPrimaryContainer }}>{left(d).big} {left(d).unit}</Text>
-                    </View>
-                  ))}
-                </View>
-              </>
-            ) : <Text variant="titleMedium" style={{ color: nv.onPrimaryContainer, marginTop: 'auto' }}>{loading ? '…' : 'Teslim yok'}</Text>}
-          </Tile>
-          <View style={homeStyles.col}>
-            <Tile bg={kp.primaryContainer} fg={kp.onPrimaryContainer} style={homeStyles.blob} onPress={() => go('kepler')} label="GNO">
-              <Text style={[homeStyles.num, { color: kp.onPrimaryContainer }]}>{gno == null ? '–' : gno.toFixed(2).replace('.', ',')}</Text>
-            </Tile>
-            <Tile bg={nt.primaryContainer} fg={nt.onPrimaryContainer} onPress={() => go('notif')} label="Bildirim">
-              <Text style={[homeStyles.num, { color: nt.onPrimaryContainer }]}>{unread}</Text>
-            </Tile>
-          </View>
-        </View>
-
-        <Pressable onPress={() => go('food')} accessibilityRole="button" accessibilityLabel="Yemek menüsü"
-          style={[homeStyles.card, homeStyles.food, { backgroundColor: c.elevation.level2 }]}>
-          <Text variant="titleLarge" style={[homeStyles.bold, { color: c.onSurface }]}>{food?.Baslik ?? 'Günün menüsü'}</Text>
-          <View style={homeStyles.chips}>
-            {food?.Yemek.length ? food.Yemek.map((y, i) => (
-              <View key={i} style={[homeStyles.chip, { backgroundColor: fd.primaryContainer }]}><Icon source={foodIcon('', y)} size={18} color={fd.onPrimaryContainer} /><Text variant="labelLarge" style={{ color: fd.onPrimaryContainer }}>{y}</Text></View>
-            )) : <Text style={{ color: c.onSurfaceVariant }}>{loading ? 'Yükleniyor…' : 'Menü bulunamadı.'}</Text>}
-          </View>
-        </Pressable>
+        {rows}
         <BarSpace />
       </ScrollView>
+      <ServicesSheet open={servicesOpen} onClose={() => setServicesOpen(false)} go={(k) => { setServicesOpen(false); go(k); }} />
     </View>
+  );
+}
+
+// ─── Tüm hizmetler ───────────────────────────────────────────────────────────────────────────────────────
+// Home button → bottom sheet: groups (tree level 1) → a group's modules as tiles (level 2). Groups come from MODULES.
+function ServicesButton({ onPress }: { onPress: () => void }) {
+  const c = useTheme().colors;
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel="Tüm hizmetler" android_ripple={{ foreground: true }}
+      style={[homeStyles.services, { backgroundColor: c.primaryContainer }]}>
+      <Icon source="view-grid-outline" size={28} color={c.onPrimaryContainer} />
+      <View style={homeStyles.flex}>
+        <Text variant="titleMedium" style={[homeStyles.bold, { color: c.onPrimaryContainer }]}>Tüm hizmetler</Text>
+        <Text variant="bodySmall" style={{ color: c.onPrimaryContainer, opacity: 0.8 }}>{servicesGroups().reduce((n, g) => n + g[1].length, 0)} hizmet · {servicesGroups().length} grup</Text>
+      </View>
+      <Icon source="chevron-right" size={24} color={c.onPrimaryContainer} />
+    </Pressable>
+  );
+}
+
+const servicesGroups = () => {
+  const g = new Map<string, typeof MODULES>();
+  for (const m of MODULES) if (m.group) g.set(m.group, [...(g.get(m.group) ?? []), m]);
+  return [...g.entries()];
+};
+
+function ServiceTile({ m, onPress }: { m: (typeof MODULES)[number]; onPress: () => void }) {
+  const h = useHue(m.hue), c = useTheme().colors;
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={m.title} android_ripple={{ foreground: true }}
+      style={[homeStyles.serviceTile, { backgroundColor: c.elevation.level3 }]}>
+      <Icon source={m.icon} size={28} color={h.primary} />
+      <Text variant="titleSmall" style={{ color: c.onSurface }}>{m.title}</Text>
+    </Pressable>
+  );
+}
+
+function GroupRow({ title, mods, onPress }: { title: string; mods: typeof MODULES; onPress: () => void }) {
+  const h = useHue(mods[0].hue), c = useTheme().colors;
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" android_ripple={{ foreground: true }}
+      style={[homeStyles.groupRow, { backgroundColor: c.elevation.level3 }]}>
+      <View style={[homeStyles.groupIcon, { backgroundColor: h.primaryContainer }]}><Icon source={mods[0].icon} size={22} color={h.onPrimaryContainer} /></View>
+      <View style={homeStyles.flex}>
+        <Text variant="titleMedium" style={{ color: c.onSurface }}>{title}</Text>
+        <Text variant="bodySmall" numberOfLines={1} style={{ color: c.onSurfaceVariant }}>{mods.map((m) => m.title).join(', ')}</Text>
+      </View>
+      <Text variant="labelLarge" style={{ color: c.onSurfaceVariant }}>{mods.length}</Text>
+      <Icon source="chevron-right" size={20} color={c.onSurfaceVariant} />
+    </Pressable>
+  );
+}
+
+function ServicesSheet({ open, onClose, go }: { open: boolean; onClose: () => void; go: (key: string) => void }) {
+  const c = useTheme().colors, insets = useSafeAreaInsets();
+  const [group, setGroup] = useState<string | null>(null);
+  const groups = servicesGroups(), current = groups.find((g) => g[0] === group);
+  const close = () => { setGroup(null); onClose(); };
+  return (
+    <Portal>
+      <Modal visible={open} onDismiss={close} style={homeStyles.sheetWrap}
+        contentContainerStyle={[homeStyles.sheet, { backgroundColor: c.elevation.level2, paddingBottom: insets.bottom + 16 }]}>
+        <View style={homeStyles.grab} />
+        {current ? (
+          <>
+            <View style={homeStyles.sheetHead}>
+              <IconButton icon="arrow-left" mode="contained-tonal" onPress={() => setGroup(null)} accessibilityLabel="Gruplara dön" />
+              <View><Text variant="labelMedium" style={{ color: c.onSurfaceVariant }}>Tüm hizmetler</Text><Text variant="headlineSmall" style={homeStyles.bold}>{current[0]}</Text></View>
+            </View>
+            <ScrollView contentContainerStyle={homeStyles.serviceGrid}>
+              {current[1].map((m) => <ServiceTile key={m.key} m={m} onPress={() => { setGroup(null); go(m.key); }} />)}
+            </ScrollView>
+          </>
+        ) : (
+          <>
+            <Text variant="headlineSmall" style={[homeStyles.bold, homeStyles.sheetTitle]}>Tüm hizmetler</Text>
+            <ScrollView contentContainerStyle={homeStyles.groupList}>
+              {groups.map(([g, mods]) => <GroupRow key={g} title={g} mods={mods} onPress={() => setGroup(g)} />)}
+            </ScrollView>
+          </>
+        )}
+      </Modal>
+    </Portal>
   );
 }
 
@@ -227,6 +338,17 @@ function Tile({ bg, fg, label, style, onPress, children }: { bg: string; fg: str
 }
 
 const homeStyles = StyleSheet.create({
+  services: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, height: 64, borderRadius: 16 },
+  sheetWrap: { justifyContent: 'flex-end' },
+  sheet: { maxHeight: '80%', borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 16, paddingTop: 10 },
+  grab: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: '#888', opacity: 0.5, marginBottom: 12 },
+  sheetTitle: { marginBottom: 10 },
+  sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+  groupList: { gap: 4, paddingBottom: 8 },
+  groupRow: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 12, borderRadius: 12 },
+  groupIcon: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  serviceGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: 8 },
+  serviceTile: { width: '48.5%', height: 104, borderRadius: 16, padding: 14, justifyContent: 'space-between' },
   flex: { flex: 1 },
   body: { padding: 16, gap: 10, paddingBottom: 24 },
   head: { flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: 4, paddingTop: 8, paddingBottom: 6 },

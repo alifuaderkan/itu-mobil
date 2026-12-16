@@ -17,8 +17,14 @@ import { isDynamicThemeSupported } from '@pchmn/expo-material3-theme';
 // User prefs (bottom-bar modules, theme), persisted in AsyncStorage.
 
 export type ThemePref = 'system' | 'light' | 'dark';
-export type Settings = { tabs: string[]; theme: ThemePref; notify: boolean; dynamicColor: boolean };
-export const DEFAULTS: Settings = { tabs: ['home', 'ninova', 'kepler', 'food', 'notif'], theme: 'system', notify: true, dynamicColor: true };
+// Home screen blocks the user can show, hide and reorder (Ayarlar › Ana ekran düzeni).
+export const HOME_BLOCKS: [key: string, title: string, icon: string][] = [
+  ['kart', 'Kampüs Kart bakiyesi', 'credit-card-outline'], ['teslim', 'En yakın teslim', 'clipboard-clock-outline'],
+  ['gno', 'GNO', 'school-outline'], ['bildirim', 'Bildirim sayısı', 'bell-outline'],
+  ['yemek', 'Yemek menüsü', 'silverware-fork-knife'], ['hizmetler', 'Tüm hizmetler butonu', 'view-grid-outline'],
+];
+export type Settings = { tabs: string[]; theme: ThemePref; notify: boolean; dynamicColor: boolean; home: string[] };
+export const DEFAULTS: Settings = { tabs: ['home', 'ninova', 'kepler', 'food', 'notif'], theme: 'system', notify: true, dynamicColor: true, home: ['kart', 'teslim', 'yemek', 'hizmetler'] };
 export const MAX_TABS = 5; // Material 3 bottom bar limit
 const KEY = 'itu.settings';
 
@@ -149,6 +155,14 @@ export function SettingsScreen({ onSignOut }: { onSignOut: () => void }) {
     [next[i], next[i + d]] = [next[i + d], next[i]];
     update({ tabs: next });
   };
+  const home = settings.home.filter((k) => HOME_BLOCKS.some((b) => b[0] === k));
+  const toggleHome = (key: string) => update({ home: home.includes(key) ? home.filter((k) => k !== key) : [...home, key] });
+  const moveHome = (i: number, d: -1 | 1) => {
+    const next = [...home];
+    [next[i], next[i + d]] = [next[i + d], next[i]];
+    update({ home: next });
+  };
+  const homeRow = (key: string) => HOME_BLOCKS.find((b) => b[0] === key)!;
   return (
     <View style={styles.flex}>
       <Header title="Ayarlar" />
@@ -193,6 +207,23 @@ export function SettingsScreen({ onSignOut }: { onSignOut: () => void }) {
           })}
         </ListGroup>
         <Button style={styles.pad} onPress={() => update({ tabs: DEFAULTS.tabs })}>Varsayılana dön</Button>
+        <Text style={styles.hint}>Açık olanlar ana ekranda bu sırayla görünür; sırayı oklarla değiştir.</Text>
+        <ListGroup title="Ana ekran düzeni">
+          {[...home, ...HOME_BLOCKS.map((b) => b[0]).filter((k) => !home.includes(k))].map((k) => {
+            const [, title, icon] = homeRow(k), on = home.includes(k), i = home.indexOf(k);
+            return (
+              <List.Item key={k} title={title} left={(p) => <List.Icon {...p} icon={icon} />} onPress={() => toggleHome(k)}
+                right={() => (
+                  <View style={styles.arrows}>
+                    {on && <IconButton icon="arrow-up" disabled={i === 0} onPress={() => moveHome(i, -1)} accessibilityLabel={`${title} yukarı`} />}
+                    {on && <IconButton icon="arrow-down" disabled={i === home.length - 1} onPress={() => moveHome(i, 1)} accessibilityLabel={`${title} aşağı`} />}
+                    <Checkbox status={on ? 'checked' : 'unchecked'} onPress={() => toggleHome(k)} />
+                  </View>
+                )} />
+            );
+          })}
+        </ListGroup>
+        <Button style={styles.pad} onPress={() => update({ home: DEFAULTS.home })}>Ana ekranı varsayılana döndür</Button>
         <ListGroup title="Uygulama">
           <List.Item key="upd" title="Güncellemeleri denetle" description={canUpdate() ? `Sürüm: build ${currentBuild()}${otaLabel()}${upd ? ` · ${upd}` : ''}` : 'Expo Go içinde güncelleme yok'}
             left={(p) => <List.Icon {...p} icon="update" />} onPress={canUpdate() ? check : undefined} />
