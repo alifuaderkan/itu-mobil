@@ -106,14 +106,16 @@ console.log('gpa ok');
 const assert = strict;
 const { attendance } = logic;
 
-// Live 12-16: katilim = attended / held so far; term total = 13 × busiest week (2+2 h → 52).
+// Live 12-16: katilim = attended / held so far; term total = 14 × busiest week (2+2 h → 56).
 const wk = (...days) => ({ hafta: 1, yoklamaSinifZamanListe: days.map((n) => ({ yoklamaSaatListesi: Array(n).fill({}) })) });
-assert.deepEqual(attendance('26 / 30 (%86.7)', [wk(3), wk(3)]), { rate: 26 / 30 * 100, attended: 26, total: 39, held: 30, absent: 4, left: 7 });
-assert.deepEqual(attendance('0 / 36 (%0.0)', [wk(2, 2)]), { rate: 0, attended: 0, total: 52, held: 36, absent: 36, left: -21 });
+assert.deepEqual(attendance('26 / 30 (%86.7)', [wk(3), wk(3)]), { rate: 26 / 30 * 100, attended: 26, total: 42, held: 30, absent: 4, left: 8 });
+assert.deepEqual(attendance('0 / 36 (%0.0)', [wk(2, 2)]), { rate: 0, attended: 0, total: 56, held: 36, absent: 36, left: -20 });
 assert.equal(attendance('30 / 33 (%90.9)', []).total, 33);                    // no week list: total never below held
 assert.equal(attendance('0 / 0', null).rate, 100);                            // nothing held yet: no divide-by-zero
 assert.equal(attendance('', [wk(2)]), null);
-assert.deepEqual(attendance('47 / 55 (%85.5)', [wk(3, 2)]), { rate: 47 / 55 * 100, attended: 47, total: 65, held: 55, absent: 8, left: 11 }); // live MAT 103E
+assert.deepEqual(attendance('47 / 55 (%85.5)', [wk(3, 2)]), { rate: 47 / 55 * 100, attended: 47, total: 70, held: 55, absent: 8, left: 13 }); // live MAT 103E
+// Add-drop week 1 not counted: list starts at hafta 2 → 13 weeks × 3 h = 39.
+assert.equal(attendance('30 / 33', [{ ...wk(3), hafta: 2 }, { ...wk(3), hafta: 12 }]).total, 39);
 console.log('attendance ok');
 }
 

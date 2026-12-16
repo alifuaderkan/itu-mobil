@@ -325,16 +325,18 @@ export type YoklamaHafta = { hafta: number; yoklamaSinifZamanListe: { yoklamaSaa
 // shortcut: assumes İTÜ's common %70 attendance rule (30% of term hours may be missed); some courses require more —
 // upgrade if Kepler ever exposes the per-course limit.
 export const MIN_RATE = 70;
-// shortcut: Kepler gives no term total or dates; 2026-27 Güz has 13 teaching weeks (OBS says so) × the busiest recorded
-// week's hours. Update each term if the calendar changes.
-export const TERM_WEEKS = 13;
+// İTÜ terms are 14 weeks. Some courses skip add-drop weeks in attendance; their list then starts at a later hafta,
+// so those weeks drop out of the total. shortcut: assumes hafta numbers follow the calendar (not renumbered from 1).
+export const TERM_WEEKS = 14;
 
 export function attendance(katilim: string | null | undefined, haftalar: YoklamaHafta[] | null | undefined): Att | null {
   const m = /(\d+)\s*\/\s*(\d+)/.exec(katilim ?? '');
   if (!m) return null;
   const attended = +m[1], held = +m[2];
   const perWeek = Math.max(0, ...(haftalar ?? []).map((h) => h.yoklamaSinifZamanListe.reduce((n, z) => n + z.yoklamaSaatListesi.length, 0)));
-  const total = Math.max(held, perWeek * TERM_WEEKS);
+  const first = Math.min(...(haftalar ?? []).map((h) => h.hafta), 1e9);
+  const weeks = TERM_WEEKS - (first <= TERM_WEEKS ? first - 1 : 0);
+  const total = Math.max(held, perWeek * weeks);
   const absent = Math.max(0, held - attended);
   return { rate: held ? (attended / held) * 100 : 100, attended, total, held, absent, left: Math.floor(total * (1 - MIN_RATE / 100)) - absent };
 }
