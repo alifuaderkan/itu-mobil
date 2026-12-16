@@ -2,9 +2,9 @@ import { type ReactNode, useCallback, useContext, useEffect, useRef, useState } 
 import { Alert, Animated as RNAnimated, Dimensions, Easing as RNEasing, Pressable, RefreshControl, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
 import { Avatar, Banner, Button, Card, Dialog, HelperText, Icon, IconButton, List, Portal, Text, TextInput, useTheme } from 'react-native-paper';
 import type { WebViewProps } from 'react-native-webview';
-import { getYurt, ituLive, kartHome, KK, type LoginSession, NO_COOKIE_MODAL, type Odev, topUpRequest } from './api';
+import { fresh, getYurt, ituLive, kartView, KK, type LoginSession, NO_COOKIE_MODAL, type Odev, topUpRequest } from './api';
 import { fmtDate, foodIcon, todayLessons, type Kart, parseDate, parseTL } from './logic';
-import { BarSpace, DrawerCtx, Header, Kitty, ListGroup, LoadScroll, useHue, useLoad, WebModal } from './ui';
+import { BarSpace, DrawerCtx, Header, Kitty, ListGroup, LoadScroll, type LoadMode, Roll, useHue, useLoad, useQuiet, WebModal } from './ui';
 import { byKey, MODULES } from './app';
 import { daysLabel, fetchKepler, fetchAttendance, fetchFinals, pct, room, time } from './kepler';
 import { daysLeft, fetchCalendar, nextIdx } from './campus';
@@ -27,8 +27,9 @@ export function KartCard() {
   const [web, setWeb] = useState<WebViewProps['source'] | null>(null);
   const [sawBank, setSawBank] = useState(false);
 
-  const load = useCallback(() => { setError(null); kartHome().then(setKart, (e) => setError(e?.message ?? 'Kampüs Kart yüklenemedi')); }, []);
+  const load = useCallback(() => { setError(null); kartView().then(setKart, (e) => setError(e?.message ?? 'Kampüs Kart yüklenemedi')); }, []);
   useEffect(load, [load]);
+  useQuiet(load); // newer balance found in the background: the digits roll
 
   const tl = parseTL(amount);
   const start = async () => {
@@ -60,7 +61,7 @@ export function KartCard() {
         </View>
         <View style={styles.row}>
           <View style={styles.flex}>
-            {kart ? <Text variant="displaySmall" style={[on, styles.big]}>{main?.[1] ?? '—'}</Text>
+            {kart ? <Roll variant="displaySmall" style={[on, styles.big]}>{main?.[1] ?? '—'}</Roll>
               : <Text style={on}>{error ?? 'Yükleniyor…'}</Text>}
           </View>
           {!kart && !!error ? <Button textColor={fg} onPress={load}>Tekrar dene</Button>
@@ -278,10 +279,11 @@ export function HomeScreen({ session, go, gno, unread }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async () => {
-    setLoading(true); setError(null);
+  const load = useCallback(async (mode?: LoadMode) => {
+    if (mode !== 'quiet') setLoading(true);
+    setError(null);
     // Independent calls: one failing section shouldn't blank the others.
-    const [f, o] = await Promise.allSettled([todayMenu(), ituLive.getUpcomingAssignments()]);
+    const [f, o] = await fresh(mode === 'force', () => Promise.allSettled([todayMenu(), ituLive.getUpcomingAssignments()]));
     if (f.status === 'fulfilled') setFood(f.value);
     if (o.status === 'fulfilled') setOdevler(o.value.OdevList ?? []);
     if ([f, o].every((r) => r.status === 'rejected')) setError('Bağlantı hatası');
@@ -289,6 +291,7 @@ export function HomeScreen({ session, go, gno, unread }: Props) {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+  useQuiet(load);
 
   const upcoming = odevler.map((o) => ({ o, d: parseDate(o.OdevTeslimBitis) })).filter((x) => x.d.getTime() > Date.now())
     .sort((a, b) => a.d.getTime() - b.d.getTime());
@@ -323,12 +326,12 @@ export function HomeScreen({ session, go, gno, unread }: Props) {
     ),
     gno: (
             <Tile key="gno" bg={kp.primaryContainer} fg={kp.onPrimaryContainer} style={homeStyles.blob} onPress={() => go('kepler')} label="GNO">
-              <Text style={[homeStyles.num, { color: kp.onPrimaryContainer }]}>{gno == null ? '–' : gno.toFixed(2).replace('.', ',')}</Text>
+              <Roll style={[homeStyles.num, { color: kp.onPrimaryContainer }]}>{gno == null ? '–' : gno.toFixed(2).replace('.', ',')}</Roll>
             </Tile>
     ),
     bildirim: (
             <Tile key="bildirim" bg={nt.primaryContainer} fg={nt.onPrimaryContainer} onPress={() => go('notif')} label="Bildirim">
-              <Text style={[homeStyles.num, { color: nt.onPrimaryContainer }]}>{unread}</Text>
+              <Roll style={[homeStyles.num, { color: nt.onPrimaryContainer }]}>{unread}</Roll>
             </Tile>
     ),
     yemek: (
@@ -392,7 +395,7 @@ export function HomeScreen({ session, go, gno, unread }: Props) {
 
   return (
     <View style={[homeStyles.flex, { paddingTop: insets.top }]}>
-      <ScrollView contentContainerStyle={homeStyles.body} refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}>
+      <ScrollView contentContainerStyle={homeStyles.body} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => load('force')} />}>
         <View style={homeStyles.head}>
           <View style={homeStyles.flex}>
             <Text variant="labelLarge" style={{ color: c.primary, letterSpacing: 0.6 }}>{today}</Text>
@@ -401,7 +404,7 @@ export function HomeScreen({ session, go, gno, unread }: Props) {
           <IconButton icon={kitty ? 'cat' : 'menu'} mode="contained-tonal" size={26} style={homeStyles.menu} onPress={openDrawer} accessibilityLabel="Menü" />
         </View>
 
-        {error && <Banner visible actions={[{ label: 'Tekrar dene', onPress: load }]}>{error}</Banner>}
+        {error && <Banner visible actions={[{ label: 'Tekrar dene', onPress: () => load('force') }]}>{error}</Banner>}
         {rows}
         <BarSpace />
       </ScrollView>
@@ -451,7 +454,7 @@ function GroupRow({ title, mods, onPress }: { title: string; mods: typeof MODULE
       <View style={[homeStyles.groupIcon, { backgroundColor: h.primaryContainer }]}><Icon source={mods[0].icon} size={22} color={h.onPrimaryContainer} /></View>
       <View style={homeStyles.flex}>
         <Text variant="titleMedium" style={{ color: c.onSurface }}>{title}</Text>
-        <Text variant="bodySmall" numberOfLines={1} style={{ color: c.onSurfaceVariant }}>{mods.map((m) => m.title).join(', ')}</Text>
+        <Text variant="bodySmall" style={{ color: c.onSurfaceVariant }}>{mods.map((m) => m.title).join(', ')}</Text>
       </View>
       <Text variant="labelLarge" style={{ color: c.onSurfaceVariant }}>{mods.length}</Text>
       <Icon source="chevron-right" size={20} color={c.onSurfaceVariant} />

@@ -17,8 +17,6 @@ concurrency:
   group: apk
   cancel-in-progress: false # every push gets its own release
 env:
-  CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
-  CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
   CF_KV_NAMESPACE: 15055d044ff8454ab7d8fa564d82e190
   OTA_BASE: https://itu-ota.alifuaderkan.workers.dev
 jobs:
@@ -41,15 +39,23 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
       - run: npm ci
+      # Every push is a release: stop before shipping a type error or a broken parser.
+      - run: npx tsc --noEmit
+      - run: node scripts/test.mjs
       # Sign-out relies on this RN internal to wipe web sessions (src/api.ts); stop if an upgrade removed it.
       - run: grep -q 'clearCookies(callback' node_modules/react-native/Libraries/Network/RCTNetworking.android.js
       # Native fingerprint (fingerprint.config.js); an APK for it exists ⇔ KV key apk:<fingerprint> was set below.
       - name: Runtime version
         id: rt
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
         run: |
           rt=$(npx expo-updates runtimeversion:resolve --platform android | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).runtimeVersion))')
           code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $CF_API_TOKEN" \
             "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/storage/kv/namespaces/$CF_KV_NAMESPACE/values/apk%3A$rt")
+          # Only 404 means "no APK for this runtime"; a 401/429/5xx must stop here, not trigger a full APK release.
+          case "$code" in 200|404) ;; *) echo "::error::Cloudflare KV answered HTTP $code"; exit 1;; esac
           ota=false; if [ "$code" = 200 ] && [ "${{ inputs.apk }}" != true ]; then ota=true; fi
           echo "runtime $rt · apk marker HTTP $code · ota=$ota"
           echo "v=$rt" >> "$GITHUB_OUTPUT"; echo "ota=$ota" >> "$GITHUB_OUTPUT"
@@ -57,12 +63,14 @@ jobs:
 
       - name: OTA update
         if: steps.rt.outputs.ota == 'true'
+        env:
+          OTA_SIGNING_KEY: ${{ secrets.OTA_SIGNING_KEY }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
         run: |
           npx expo export --platform android --output-dir dist
           npx expo config --json --type public > dist/expoConfig.json
           node scripts/ota-publish.mjs dist dist/expoConfig.json ${{ steps.rt.outputs.v }}
-        env:
-          OTA_SIGNING_KEY: ${{ secrets.OTA_SIGNING_KEY }}
 
       - if: steps.rt.outputs.ota != 'true'
         run: npx expo prebuild --platform android --no-install
@@ -103,6 +111,9 @@ jobs:
           make_latest: true
       - name: Mark APK runtime
         if: steps.rt.outputs.ota != 'true'
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
         run: |
           curl -sf -X PUT -H "Authorization: Bearer $CF_API_TOKEN" --data "${{ github.run_number }}" \
             "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/storage/kv/namespaces/$CF_KV_NAMESPACE/values/apk%3A${{ steps.rt.outputs.v }}"

@@ -1,18 +1,19 @@
 import { ActivityIndicator, BottomNavigation, Button, HelperText, Icon, MD3DarkTheme, MD3LightTheme, PaperProvider, Snackbar, Text, TextInput, useTheme } from 'react-native-paper';
 import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, KeyboardAvoidingView, ScrollView, StyleSheet, useColorScheme, View } from 'react-native';
-import { ituLive, type LoginSession, pruneCache, restore, signIn, signOut } from './api';
+import { getYurt, ituLive, kartView, type LoginSession, pruneCache, purgeCache, restore, warmNinovaFiles, signIn, signOut } from './api';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { HomeScreen, KampusKartScreen, ProfileScreen, ServicesSheet } from './home';
 import { NinovaScreen } from './ninova';
 import { AttendanceScreen, fetchKepler, ExamSeatScreen, FinalsScreen, GpaScreen, GradesScreen, GraduationScreen, PrereqScreen } from './kepler';
 import { CalendarScreen, DirectoryScreen, EmergencyScreen, FoodScreen, HelpScreen, LinksScreen, MapScreen, PharmacyScreen, RadioScreen, RoomsScreen, ShuttleScreen, YurtScreen } from './campus';
 import { NotificationsScreen, setNotifications } from './notifications';
 import * as Updates from 'expo-updates';
-import { checkUpdate, cleanupApks, type Release, SettingsProvider, SettingsScreen, UpdateDialog, useSettings } from './settings';
+import { checkUpdate, type Release, SettingsProvider, SettingsScreen, UpdateDialog, useSettings } from './settings';
 import Animated from 'react-native-reanimated';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BarInset, DrawerCtx, EMPHASIZED_RN, type Hue, hueOf, Kitty, ModuleIcon, screenEnter } from './ui';
-import { hash32, prefetch } from './logic';
+import { bumpUsage, hash32, prefetch, rankedUsage, type Usage } from './logic';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { createMaterial3Theme, type Material3Scheme, useMaterial3Theme } from '@pchmn/expo-material3-theme';
 import { StatusBar } from 'expo-status-bar';
@@ -130,17 +131,38 @@ export function MainTabs({ session, onSignOut }: { session: LoginSession; onSign
   const [current, setCurrent] = useState(settings.tabs[0] ?? 'home');
   const [unread, setUnread] = useState(0);
   const [gno, setGno] = useState<number | null>(null);
-  // Start the slow loads now so the tabs open with data; the notification call also feeds the unread dot.
+  // Start the slow loads now so the tabs open with data. Order = what this user opens most (learned in `usage`): their
+  // favourite screens are fetched first, the rest follow a little later. All of it lands in the cache, so screens open ready.
+  const usage = useRef<Usage>({}), usageLoaded = useRef(false);
+  const learn = (k: string) => { usage.current = bumpUsage(usage.current, k); AsyncStorage.setItem('usage', JSON.stringify(usage.current)).catch(() => {}); };
   useEffect(() => {
-    prefetch('notif', () => ituLive.getNotifications()).then((r) => setUnread(r.CountUnread ?? 0), () => {});
-    prefetch('ninova', () => ituLive.getNinovaFeed()).catch(() => {});
-    prefetch('kepler', fetchKepler).then((r) => setGno(r.st?.genelNotOrtalamasi ?? null), () => {});
+    const day = new Date(), iso = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+    const jobs: Record<string, () => unknown> = {
+      notif: () => prefetch('notif', () => ituLive.getNotifications()).then((r) => setUnread(r.CountUnread ?? 0), () => {}),
+      ninova: () => { prefetch('ninova', () => ituLive.getNinovaFeed()).catch(() => {}); return warmNinovaFiles(); },
+      kepler: () => prefetch('kepler', fetchKepler).then((r) => setGno(r.st?.genelNotOrtalamasi ?? null), () => {}),
+      food: () => ituLive.getDailyMenu(iso, day.getHours() >= 14 ? 1 : 0),
+      yurt: () => getYurt(),
+      kart: () => kartView(),
+      home: () => Promise.all([kartView(), ituLive.getUpcomingAssignments(), ituLive.getDailyMenu(iso, day.getHours() >= 14 ? 1 : 0)]),
+    };
+    AsyncStorage.getItem('usage').then((v) => { usage.current = v ? JSON.parse(v) : {}; }, () => {}).then(() => {
+      usageLoaded.current = true;
+      // Always warm the unread dot and GNO tile; then favourites first, then everything else.
+      learn(current); // the screen we started on
+      const order = [...new Set([...rankedUsage(usage.current), 'notif', 'kepler', 'ninova', ...Object.keys(jobs)])].filter((k) => jobs[k]);
+      order.forEach((k, i) => setTimeout(() => { try { Promise.resolve(jobs[k]()).catch(() => {}); } catch {} }, i < 3 ? 0 : (i - 2) * 1500));
+    });
     pruneCache().catch(() => {});
   }, []);
+  // Learn: every screen the user lands on counts (the start screen too).
+  useEffect(() => {
+    if (usageLoaded.current) learn(current);
+  }, [current]);
   // Register the background check once per start (also records what's already there, so nothing old fires).
   useEffect(() => { setNotifications(settings.notify).catch(() => {}); }, []);
   const [update, setUpdate] = useState<Release | null>(null);
-  useEffect(() => { cleanupApks(); checkUpdate().then(setUpdate, () => {}); }, []);
+  useEffect(() => { purgeCache(); checkUpdate().then(setUpdate, () => {}); }, []);
   // An OTA downloaded in the background otherwise only applies on the next cold start; offer it now.
   const { isUpdatePending } = Updates.useUpdates();
   const [otaLater, setOtaLater] = useState(false);
@@ -204,7 +226,8 @@ export function App() {
   // Material You: the phone's wallpaper palette on Android 12+, else a palette generated from ITU blue.
   const { theme: m3 } = useMaterial3Theme({ fallbackSourceColor: ITU_SEED });
 
-  useEffect(() => { restore().then(setSession, () => setSession(null)); }, []);
+  const [rejected, setRejected] = useState(false); // saved password refused: cached screens would show old data silently
+  useEffect(() => { restore(() => setRejected(true)).then(setSession, () => setSession(null)); }, []);
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
@@ -221,11 +244,12 @@ export function App() {
       <Kitty.Provider value={kitty}>
       <PaperProvider theme={{ ...theme, roundness: 6 }}>
         <StatusBar style={dark ? 'light' : 'dark'} />
+        <Snackbar visible={rejected && !!session} onDismiss={() => setRejected(false)} duration={Number.MAX_SAFE_INTEGER} wrapperStyle={{ bottom: 100 }}>Şifre değişmiş olabilir: Ayarlar → Çıkış yap, sonra tekrar giriş yap</Snackbar>
         {session === undefined ? (
           <View style={{ flex: 1, justifyContent: 'center' }}><ActivityIndicator /></View>
         ) : (
           <Animated.View key={session ? 'main' : 'login'} entering={screenEnter(!session)} style={{ flex: 1 }}>
-            {session ? <MainTabs session={session} onSignOut={() => signOut().then(() => setSession(null))} />
+            {session ? <MainTabs session={session} onSignOut={() => Promise.all([signOut(), setNotifications(false).catch(() => {})]).then(() => { setRejected(false); setSession(null); })} />
               : <LoginScreen onDone={setSession} />}
           </Animated.View>
         )}

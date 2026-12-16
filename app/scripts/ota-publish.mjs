@@ -69,6 +69,26 @@ for (let cursor = ''; ;) {
 }
 const missing = [...new Map(all.map((a) => [a.entry.key, a])).values()].filter((a) => !have.has(`a:${a.entry.key}`));
 for (const a of missing) await put(`a:${a.entry.key}`, a.bytes, { contentType: a.entry.contentType });
+// Asset keys still in use: every runtime's current manifest (incl. the one about to be replaced, so a phone mid-download
+// of the previous update still finds its files). Read before the manifest is overwritten.
+async function assetKeysInUse() {
+  const names = [];
+  for (let cursor = ''; ;) {
+    const j = await cf(`/keys?prefix=m:&limit=1000${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
+    j.result.forEach((k) => names.push(k.name));
+    cursor = j.result_info?.cursor;
+    if (!cursor) break;
+  }
+  const keep = new Set();
+  for (const n of names) {
+    const r = await fetch(`${api}/values/${encodeURIComponent(n)}`, { headers: auth });
+    if (!r.ok) throw new Error(`KV GET ${n} → ${r.status}`);
+    const m = await r.json();
+    for (const a of [m.launchAsset, ...(m.assets ?? [])]) if (a?.key) keep.add(`a:${a.key}`);
+  }
+  return keep;
+}
+const keep = await assetKeysInUse();
 // Manifest last, so no client ever sees an update whose files aren't there yet. The worker serves these exact bytes.
 const body = JSON.stringify(manifest);
 await put(`m:${runtime}`, Buffer.from(body), { sig: sign(body) });
@@ -76,3 +96,8 @@ await put(`m:${runtime}`, Buffer.from(body), { sig: sign(body) });
 const none = JSON.stringify({ type: 'noUpdateAvailable' });
 await put('d:none', Buffer.from(none), { sig: sign(none) });
 console.log(`uploaded ${missing.length} new files + manifest`);
+// KV free plan holds 1 GB and every JS change adds a bundle: drop assets no manifest points to any more.
+for (const a of all) keep.add(`a:${a.entry.key}`);
+const stale = [...have].filter((k) => !keep.has(k));
+for (let i = 0; i < stale.length; i += 10000) await cf('/bulk', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(stale.slice(i, i + 10000)) });
+console.log(`removed ${stale.length} unused files`);

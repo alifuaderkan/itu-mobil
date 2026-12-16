@@ -2,8 +2,8 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Appbar, Banner, Button, Card, Chip, Dialog, List, Portal, Searchbar, SegmentedButtons, Text, TextInput, TouchableRipple, useTheme } from 'react-native-paper';
-import { Accordion, BarSpace, Header, Hero, LeafletMap, LinkText, ListGroup, LoadScroll, Pill, type Tone, useLoad, useRun, useTone, WebModal } from './ui';
-import { cancelIzin, createIzin, IZIN_TYPES, type Besin, buildings, type DailyMenu, emptyRooms, getYurt, ituLive, type Marker as M, page, type ShuttleInfo, type DebtDekont, openDekont, type Table as yurtTable, uploadDekont } from './api';
+import { Accordion, BarSpace, Header, Hero, LeafletMap, LinkText, ListGroup, LoadScroll, Pill, type LoadMode, type Tone, useLoad, useQuiet, useRun, useTone, WebModal } from './ui';
+import { fresh, cancelIzin, createIzin, IZIN_TYPES, type Besin, buildings, type DailyMenu, emptyRooms, getYurt, ituLive, type Marker as M, page, type ShuttleInfo, type DebtDekont, openDekont, type Table as yurtTable, uploadDekont } from './api';
 import { buildNet, type CalRow, cleanText, fmtDate, fmtEta, foodIcon, glide, nextStops, parseCalendar, type RouteData, track, type Tracked, type TrackState } from './logic';
 import ringRoute from './ringRoute.json';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -41,14 +41,16 @@ export function FoodScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true); setError(null);
-    try { setMenu(await ituLive.getDailyMenu(iso(days[day]), (+meal + (vegan ? 2 : 0)) as 0 | 1 | 2 | 3)); }
+  const load = useCallback(async (mode?: LoadMode) => {
+    if (mode !== 'quiet') setLoading(true);
+    setError(null);
+    try { setMenu(await fresh(mode === 'force', () => ituLive.getDailyMenu(iso(days[day]), (+meal + (vegan ? 2 : 0)) as 0 | 1 | 2 | 3))); }
     catch (e: any) { setMenu(null); setError(e?.message ?? 'Menü yüklenemedi'); }
     setLoading(false);
   }, [day, meal, vegan]);
 
   useEffect(() => { load(); }, [load]);
+  useQuiet(load);
 
   const foods = menu?.FoodList ?? [];
   const choices = foods.filter(isChoice);
@@ -69,8 +71,8 @@ export function FoodScreen() {
         ]} />
         <Chip selected={vegan} showSelectedOverlay icon="leaf" onPress={() => setVegan(!vegan)}>Vegan</Chip>
       </View>
-      <ScrollView refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}>
-        {error && <Banner visible actions={[{ label: 'Tekrar dene', onPress: load }]}>{error}</Banner>}
+      <ScrollView refreshControl={<RefreshControl refreshing={loading} onRefresh={() => load('force')} />}>
+        {error && <Banner visible actions={[{ label: 'Tekrar dene', onPress: () => load('force') }]}>{error}</Banner>}
         {!!foods.length && (
           <Card style={styles.card} mode="contained"
             theme={{ colors: { surfaceVariant: theme.colors.secondaryContainer, onSurface: theme.colors.onSecondaryContainer } }}>
@@ -213,7 +215,7 @@ export function ShuttleScreen() {
   return (
     <View style={shuttleStyles.flex}>
       <Header title="Ring" subtitle={`${vehicles.length} araç takipte`}>
-        {view === 'map' && <Appbar.Action icon="refresh" onPress={pos.reload} disabled={pos.loading} accessibilityLabel="Konumları yenile" />}
+        {view === 'map' && <Appbar.Action icon="refresh" onPress={() => pos.reload(true)} disabled={pos.loading} accessibilityLabel="Konumları yenile" />}
       </Header>
       <SegmentedButtons style={shuttleStyles.seg} value={view} onValueChange={(v) => setView(v as 'times' | 'map')} buttons={[
         { value: 'times', label: 'Sefer saatleri', icon: 'clock-outline' }, { value: 'map', label: 'Canlı harita', icon: 'map-marker-radius' }]} />

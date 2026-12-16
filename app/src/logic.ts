@@ -35,6 +35,17 @@ export function take<T>(key: string): Promise<T> | undefined {
   return p;
 }
 
+// ─── usage ───────────────────────────────────────────────────────────────────────────────────────────────
+// What the user opens most. Every visit adds 1 and older visits fade a little (x0.98), so habits that change are followed.
+export type Usage = Record<string, number>;
+export function bumpUsage(u: Usage, key: string): Usage {
+  const n: Usage = {};
+  for (const k in u) n[k] = u[k] * 0.98;
+  n[key] = (n[key] ?? 0) + 1;
+  return n;
+}
+export const rankedUsage = (u: Usage) => Object.entries(u).sort((a, b) => b[1] - a[1]).map(([k]) => k);
+
 // ─── html ────────────────────────────────────────────────────────────────────────────────────────────────
 // Pure HTML helpers for ITU's server-rendered pages (no RN imports, so they can be unit-checked in Node).
 
@@ -804,3 +815,30 @@ export function todayLessons(classes: { code: string; name: string; yerZaman: st
     return { ...l, state } as Lesson;
   });
 }
+
+// The girisv3 password form may only be posted to https on an ITU host, whatever redirects led to the page.
+export const loginTargetOk = (action: string) => {
+  try { const u = new URL(action); return u.protocol === 'https:' && /(^|\.)itu\.edu\.tr$/.test(u.hostname); } catch { return false; }
+};
+
+// ─── web login steps (girisv3) ───────────────────────────────────────────────────────────────────────────────
+// What to do with the page the SSO walk just fetched: fill the password form, follow a meta/JS redirect, post an
+// auto-submit form (only hidden inputs), or nothing (null = unknown page, give up).
+export type LoginStep = { step: 'password' | 'post'; action: string } | { step: 'hop'; url: string };
+export function loginStep(html: string, base: string): LoginStep | null {
+  const act = /<form[^>]*action="([^"]*)"/.exec(html)?.[1];
+  const action = act ? new URL(unescapeHtml(act), base).href : base;
+  if (/tbPassword/.test(html)) return { step: 'password', action };
+  const hop = /http-equiv="refresh"[^>]*url=([^"']+)/i.exec(html) ?? /location(?:\.href)?\s*=\s*['"]([^'"]+)['"]/.exec(html);
+  if (hop) return { step: 'hop', url: new URL(hop[1], base).href };
+  if (act && !/type="(text|password)"/i.test(html)) return { step: 'post', action };
+  return null;
+}
+
+// ─── dorm leave request: Telerik date picker fields ──────────────────────────────────────────────────────────
+// `d` is d.M.yyyy. The portal reads the *_ClientState JSON, not the visible text; without it it files today's date.
+export const izinIso = (d: string) => d.split('.').reverse().map((x, i) => (i ? x.padStart(2, '0') : x)).join('-'); // → yyyy-MM-dd
+export const izinDates = (k: 'Start' | 'End', d: string) => ({
+  [`RadDatePicker${k}Date`]: izinIso(d), [`RadDatePicker${k}Date$dateInput`]: d,
+  [`RadDatePicker${k}Date_dateInput_ClientState`]: JSON.stringify({ enabled: true, emptyMessage: '', validationText: `${izinIso(d)}-00-00-00`, valueAsString: `${izinIso(d)}-00-00-00`, minDateStr: '1980-01-01-00-00-00', maxDateStr: '2099-12-30-00-00-00', lastSetTextBoxValue: d }),
+});

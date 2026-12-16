@@ -12,8 +12,11 @@ New code goes into the existing file for its function; add a file only for a gen
 - `index.ts` → `src/app.tsx` (`App`: GestureHandlerRootView → SettingsProvider → LoginScreen | MainTabs; `MODULES` registry; theme). Also imports `src/notifications.tsx` at startup for the background task definition.
 - `src/api.ts` — every network call to ITU:
   - mobile API `GET https://mobil.itu.edu.tr/v2/service/service.aspx?method=<Name>&<sorted params>` → JSON, `StatusCode` 0 = ok. Anonymous calls use `Token=public@itu.edu.tr&SecurityId=public`. Reads cached in AsyncStorage (`api:*`) as offline fallback; writes/logins never.
+  - Cache = stale-while-revalidate everywhere: `ItuClient.call` (reads) and `cached(key, fn)` (web scrapes, `c:*` keys) return the stored copy at once and refresh in the background; when the data differs they notify `swr.listeners` (`useQuiet`/`useLoad`/`Lazy` re-read silently) and the UI animates the diff (`useRowFx` for lists, `Roll` for numbers). Pull-to-refresh bypasses it (`fresh`). Live data (`LIVE` regex: Ring positions, notifications, balance) asks the network first. App start prefetches in order of what the user opens most (`usage`, `bumpUsage`).
   - auth: `LoginSessionEncoded` (base64 creds + per-device SecurityId) → Token; creds in SecureStore; silent re-login on start; sign-out wipes creds, cache and notification state.
   - girisv3 SSO walker for web sites (Ninova, Kepler, Kampüs Kart): plain HTTP form post, native cookie jar, real-browser UA, HTML-unescaped hidden values.
+    Logins run one at a time (shared cookie jar), same-host callers share one; every request has a 15 s header timeout (FormData uploads excepted). Page decisions (`loginStep`) live in logic.ts and are tested.
+  - Cache dir files (shared dekonts/zips, picked files) are deleted after a day at start (`purgeCache`) and all at sign-out; `swr.epoch` stops a pre-sign-out refresh from writing back.
   - Ninova (upload, files), Kepler (JWT from `/ogrenci/auth/jwt`), Kampüs Kart (balance, top-up POST handed to a WebView), portal yurt (read + dekont upload keyed by assessment id, verified by re-reading the page), itu-helper data (1-day cache).
 - `src/logic.ts` — pure code with NO imports (node tests transpile it directly; deps like fflate are passed in as parameters): HTML parsers, GPA, attendance, board view, food icons, notification diff, itu-helper parsing, prefetch cache, utils. Keep RN/Expo out of it.
 - `src/ui.tsx` — shared UI: `Header` (module icon via `ModuleIcon` context, button that opens the "Tüm hizmetler" sheet, formerly the side drawer), `ListGroup`, `BarSpace`, motion, tones, `useLoad`/`LoadScroll`, `WebModal` (Paper Portal, not RN Modal: Android Modals don't resize for the keyboard; downloads disabled by `patches/react-native-webview+*.patch`), `LeafletMap` (OSM in a WebView, no Google Maps key).
@@ -27,7 +30,8 @@ New code goes into the existing file for its function; add a file only for a gen
 - Phone testing from a remote box: `scripts/dev-tunnel.sh` (Cloudflare quick tunnel + Metro; prints the `exps://` URL for Expo Go).
 
 ## Updates
-Push to `main` = release. CI fingerprints native code: unchanged → signed expo-updates OTA to the Cloudflare Worker (`ota/`, KV); changed → full APK release `build-N`. OTA signing key only in secret `OTA_SIGNING_KEY`; app verifies with `app/certs/certificate.pem`.
+Push to `main` = release; CI runs `tsc` and `scripts/test.mjs` first and stops on failure. Plain HTTP is allowed only for the radio hosts (`app.config.js` network security config).
+CI fingerprints native code: unchanged → signed expo-updates OTA to the Cloudflare Worker (`ota/`, KV); changed → full APK release `build-N`. OTA signing key only in secret `OTA_SIGNING_KEY`; app verifies with `app/certs/certificate.pem`.
 
 ## APK signing
 Release is signed with the key in repo secret `ANDROID_KEYSTORE_B64` (alias `androiddebugkey`, password `android`), copied over the Expo template's `debug.keystore`; `app.config.js` sets versionCode = CI run number so each APK installs over the last. Never commit a keystore. Forks without the secret build with a throwaway debug key.

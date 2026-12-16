@@ -18,6 +18,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "dev.itumaterial.app",
+      "allowBackup": false,
       "permissions": [
         "android.permission.REQUEST_INSTALL_PACKAGES"
       ]
@@ -30,14 +31,6 @@
       "expo-sharing",
       "expo-audio",
       "expo-background-task",
-      [
-        "expo-build-properties",
-        {
-          "android": {
-            "usesCleartextTraffic": true
-          }
-        }
-      ],
       [
         "expo-splash-screen",
         {

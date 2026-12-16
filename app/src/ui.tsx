@@ -1,11 +1,11 @@
-import Animated, { Easing, FadeIn, Keyframe, LinearTransition } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, FadeInDown, FadeOut, Keyframe, LinearTransition } from 'react-native-reanimated';
 import { Children, type ComponentProps, createContext, isValidElement, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated as RNAnimated, BackHandler, Dimensions, KeyboardAvoidingView, Linking, RefreshControl, Easing as RNEasing, ScrollView, StyleProp, StyleSheet, TextStyle, View, ViewStyle } from 'react-native';
 import { Appbar, Button, Card, Icon, IconButton, List, Portal, ProgressBar, Snackbar, Text, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { splitLinks } from './logic';
 import { WebView, type WebViewProps } from 'react-native-webview';
-import { UA } from './api';
+import { fresh, swr, UA } from './api';
 import { createMaterial3Theme, type Material3Scheme } from '@pchmn/expo-material3-theme';
 import { argbFromHex, Blend, hexFromArgb } from '@material/material-color-utilities';
 
@@ -43,7 +43,8 @@ const transparentBg = { colors: { background: 'transparent' } }; // the surround
 export function Accordion({ children, flush, ...props }: ComponentProps<typeof List.Accordion> & { flush?: boolean }) {
   return (
     <List.Accordion theme={transparentBg} {...props}>
-      {Children.map(children, (c) => isValidElement<{ left?: unknown; right?: unknown }>(c)
+      {/* Long lists skip the per-row fade: dozens of simultaneous entering animations drop frames. */}
+      {Children.count(children) > 12 ? children : Children.map(children, (c) => isValidElement<{ left?: unknown; right?: unknown }>(c)
         ? <Fade left={flush || c.props.left} right={c.props.right}>{c}</Fade> : c)}
     </List.Accordion>
   );
@@ -106,15 +107,57 @@ export function Header({ title, subtitle, children }: { title: string; subtitle?
 // Android 16-style grouped list: rows in one tonal block, big outer corners, small inner ones, 2px gaps.
 // Children keep their keys, so reordering slides (LinearTransition).
 const slide = LinearTransition.duration(300).easing(EMPHASIZED);
-export function ListGroup({ title, children }: { title?: string; children: ReactNode }) {
+
+// Diff animation for keyed lists: a row that shows up after the list was first drawn (fresh data differed from the cache)
+// fades in from above, a row that disappears fades out, and the rest slide to their new places. Rows present at the first
+// draw stay still. Used by ListGroup and the Ninova file lists, so every list in the app behaves the same.
+const rowIn = FadeInDown.duration(350).easing(EMPHASIZED), rowOut = FadeOut.duration(220);
+export function useRowFx(keys: string[]) {
+  const known = useRef<Set<string> | null>(null);
+  const sig = keys.join('\n'), prev = useRef(sig);
+  const changed = prev.current !== sig;
+  useEffect(() => { prev.current = sig; if (keys.length) known.current = new Set(keys); });
+  return (k: string) => ({ entering: known.current && !known.current.has(k) ? rowIn : undefined, exiting: rowOut, layout: changed ? slide : undefined });
+}
+
+// A value whose characters roll when it changes (new balance, new GNO): the old character slides up out, the new one
+// comes in from below. The first draw doesn't animate.
+export function Roll({ children, style, variant }: { children: string | number; style?: StyleProp<TextStyle>; variant?: ComponentProps<typeof Text>['variant'] }) {
+  const theme = useTheme();
+  const shown = useRef(false);
+  useEffect(() => { shown.current = true; }, []);
+  const size = (StyleSheet.flatten(style)?.fontSize ?? (variant && (theme.fonts as any)[variant]?.fontSize) ?? 16) as number;
+  const [inK, outK] = useMemo(() => [
+    new Keyframe({ 0: { opacity: 0, transform: [{ translateY: size }] }, 100: { opacity: 1, transform: [{ translateY: 0 }], easing: EMPHASIZED } }).duration(450),
+    new Keyframe({ 0: { opacity: 1, transform: [{ translateY: 0 }] }, 100: { opacity: 0, transform: [{ translateY: -size }], easing: EMPHASIZED } }).duration(450),
+  ], [size]);
+  const chars = String(children).split('');
+  return (
+    <View style={styles.roll} accessible accessibilityLabel={String(children)}>
+      {chars.map((ch, i) => (
+        // keyed from the right, so the units digit stays the units digit when a number grows
+        <View key={chars.length - i} style={styles.rollChar}>
+          <Text variant={variant} style={[style, { opacity: 0 }]}>{ch}</Text>
+          <Animated.View key={ch} entering={shown.current ? inK : undefined} exiting={outK} style={StyleSheet.absoluteFill}>
+            <Text variant={variant} style={style}>{ch}</Text>
+          </Animated.View>
+        </View>
+      ))}
+    </View>
+  );
+}
+// reorder: rows slide when their order changes. Off by default: a layout animation per row made long lists (files, grades)
+// stutter on every re-render.
+export function ListGroup({ title, children, reorder }: { title?: string; children: ReactNode; reorder?: boolean }) {
   const { colors: c } = useTheme();
   const kitty = useContext(Kitty);
   const rows = Children.toArray(children).filter(isValidElement);
+  const fx = useRowFx(rows.map((r) => String(r.key)));
   return (
     <View style={styles.group}>
       {!!title && <Text variant="labelLarge" style={[styles.groupTitle, { color: c.primary }]}>{kitty ? '🐾 ' : ''}{title}</Text>}
       {rows.map((r, i) => (
-        <Animated.View key={r.key} layout={slide} style={[styles.row, { backgroundColor: c.elevation.level1 },
+        <Animated.View key={r.key} {...fx(String(r.key))} layout={reorder ? slide : fx(String(r.key)).layout} style={[styles.row, { backgroundColor: c.elevation.level1 },
           i === 0 && styles.first, i === rows.length - 1 && styles.last]}>{r}</Animated.View>
       ))}
     </View>
@@ -123,6 +166,7 @@ export function ListGroup({ title, children }: { title?: string; children: React
 
 const BIG = 16, SMALL = 4;
 const styles = StyleSheet.create({
+  roll: { flexDirection: 'row' }, rollChar: { overflow: 'hidden' },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingBottom: 12 },
   badge: { width: 48, height: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   titles: { flex: 1 },
@@ -190,13 +234,13 @@ export function Hero({ icon, title, value, suffix, side, onPress, hint, children
         <View style={toneStyles.heroHead}><Icon source={icon} size={22} color={fg} /><Text variant="titleMedium" style={{ color: fg }}>{title}</Text></View>
         <View style={toneStyles.heroRow}>
           <View style={toneStyles.heroValue}>
-            <Text variant="displayMedium" style={{ color: fg }}>{value}</Text>
+            {typeof value === 'string' || typeof value === 'number' ? <Roll variant="displayMedium" style={{ color: fg }}>{value}</Roll> : <Text variant="displayMedium" style={{ color: fg }}>{value}</Text>}
             {!!suffix && <Text variant="titleMedium" style={{ color: fg, opacity: 0.7 }}>{suffix}</Text>}
           </View>
           {side && (
             <View style={toneStyles.side}>
               <Text variant="labelMedium" style={{ color: fg, opacity: 0.8 }}>{side.label}</Text>
-              <Text variant="headlineSmall" style={{ color: fg }}>{side.value}</Text>
+              {typeof side.value === 'string' || typeof side.value === 'number' ? <Roll variant="headlineSmall" style={{ color: fg }}>{side.value}</Roll> : <Text variant="headlineSmall" style={{ color: fg }}>{side.value}</Text>}
             </View>
           )}
         </View>
@@ -240,6 +284,13 @@ export function Lazy<T>({ title, description, icon, header, load, render, empty 
   load: () => Promise<T[]>; render: (x: T, i: number) => ReactNode;
 }) {
   const [rows, setRows] = useState<T[] | string | null>(null);
+  const loaded = useRef(false);
+  loaded.current = Array.isArray(rows);
+  useEffect(() => { // background refresh landed: swap the rows in place (new ones animate, see FileList)
+    const f = () => { if (loaded.current) load().then(setRows, () => {}); };
+    swr.listeners.add(f);
+    return () => { swr.listeners.delete(f); };
+  }, []);
   return (
     <Accordion flush={flush} title={title} description={description} left={icon ? (p) => <List.Icon {...p} icon={icon} /> : undefined}
       onPress={() => rows === null && load().then(setRows, (e) => setRows(e?.message ?? 'Yüklenemedi'))}>
@@ -297,8 +348,8 @@ export type Pin = { lat: number; lng: number; title: string; subtitle?: string; 
 
 const html = (dark: boolean, center: [number, number], zoom: number, accent: string) => `<!doctype html><html><head>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <style>html,body,#m{height:100%;margin:0;background:${dark ? '#1c1b1f' : '#eee'}}
 ${dark ? '.leaflet-tile{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9)}' : ''}
 .pin{width:14px;height:14px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 3px #0008}
@@ -349,24 +400,41 @@ export function LeafletMap({ pins, line, center, zoom = 15, style, onOpen }: {
   );
 }
 
+// Re-runs a screen's own loader silently (no spinner) whenever a background refresh found newer cached data.
+export type LoadMode = 'force' | 'quiet' | undefined;
+export function useQuiet(load: (mode?: LoadMode) => unknown) {
+  useEffect(() => {
+    const f = () => { load('quiet'); };
+    swr.listeners.add(f);
+    return () => { swr.listeners.delete(f); };
+  }, [load]);
+}
+
 // ─── useLoad ─────────────────────────────────────────────────────────────────────────────────────────────
 // Load-once data with pull-to-refresh and an error banner.
 export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (force?: boolean) => {
     setLoading(true); setError(null);
-    try { setData(await fn()); } catch (e: any) { setError(e?.message ?? 'Yüklenemedi'); }
+    try { setData(await fresh(force === true, fn)); } catch (e: any) { setError(e?.message ?? 'Yüklenemedi'); }
     setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
   useEffect(() => { reload(); }, [reload]);
+  // A background refresh found newer data: re-read from the cache without any spinner.
+  useEffect(() => {
+    const f = () => { fn().then(setData, () => {}); };
+    swr.listeners.add(f);
+    return () => { swr.listeners.delete(f); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
   return { data, loading, error, reload };
 }
 
 export function LoadScroll({ state, empty, children }: {
-  state: { loading: boolean; error: string | null; reload: () => void }; empty?: string | false; children?: ReactNode;
+  state: { loading: boolean; error: string | null; reload: (force?: boolean) => void }; empty?: string | false; children?: ReactNode;
 }) {
   const loaded = useRef(false); // fade the content in once, when the first load lands; refreshes don't re-animate
   if (!state.loading) loaded.current = true;
@@ -374,7 +442,7 @@ export function LoadScroll({ state, empty, children }: {
     // Edge-to-edge (RN 0.88) Android no longer shrinks the window for the keyboard; padding lifts the list above it so
     // focused inputs (GPA rows, searches) can scroll into view. It only pads the overlap, so a resized window isn't doubled.
     <KeyboardAvoidingView style={useLoadStyles.flex} behavior="padding">
-    <ScrollView refreshControl={<RefreshControl refreshing={state.loading} onRefresh={state.reload} />} keyboardShouldPersistTaps="handled">
+    <ScrollView refreshControl={<RefreshControl refreshing={state.loading} onRefresh={() => state.reload(true)} />} keyboardShouldPersistTaps="handled">
       {state.error && <ErrorCard message={state.error} onRetry={state.reload} />}
       {state.loading && !loaded.current ? <Skeleton /> : (
         <Animated.View key={loaded.current ? 'ready' : 'loading'} entering={loaded.current ? contentIn : undefined}>{children}</Animated.View>

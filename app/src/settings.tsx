@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 import * as Application from 'expo-application';
 import * as IntentLauncher from 'expo-intent-launcher';
-import { Directory, File, Paths } from 'expo-file-system';
+import { File, Paths } from 'expo-file-system';
 import { getContentUriAsync } from 'expo-file-system/legacy';
 import * as Network from 'expo-network';
 import { Alert, Linking, ScrollView, StyleSheet, View } from 'react-native';
@@ -28,7 +28,7 @@ export const HOME_BLOCKS: [key: string, title: string, icon: string][] = [
 ];
 export type Settings = { tabs: string[]; theme: ThemePref; notify: boolean; dynamicColor: boolean; home: string[]; shortcuts: string[] };
 export const MAX_SHORTCUTS = 8;
-export const DEFAULTS: Settings = { tabs: ['home', 'ninova', 'kepler', 'food', 'notif'], theme: 'system', notify: true, dynamicColor: true, home: ['kart', 'teslim', 'yemek', 'hizmetler'], shortcuts: ['ninova', 'kepler', 'food', 'yurt'] };
+export const DEFAULTS: Settings = { tabs: ['home', 'ninova', 'kepler', 'food', 'notif'], theme: 'system', notify: true, dynamicColor: true, home: ['kart', 'teslim', 'yemek'], shortcuts: [] };
 export const MAX_TABS = 5; // Material 3 bottom bar limit
 const KEY = 'itu.settings';
 
@@ -83,20 +83,12 @@ export async function checkUpdate(): Promise<Release | null> {
 
 export async function installUpdate(rel: Release) {
   const file = new File(Paths.cache, `itu-material-${rel.build}.apk`);
-  if (!file.exists) await File.downloadFileAsync(rel.apk, file, { idempotent: true });
+  // A download cut short leaves a truncated file; reuse it only when it has the published size.
+  if (!file.exists || (rel.size && file.size !== rel.size)) await File.downloadFileAsync(rel.apk, file, { idempotent: true });
   const uri = await getContentUriAsync(file.uri);
   await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
     data: uri, type: 'application/vnd.android.package-archive', flags: 1, // FLAG_GRANT_READ_URI_PERMISSION
   });
-}
-
-// Delete downloaded APKs already installed (build ≤ ours). We can't delete right after launching the installer (it's
-// still reading the file, and install replaces our process), so we clean up on the next start, running the new build.
-export function cleanupApks() {
-  for (const f of new Directory(Paths.cache).list()) {
-    const build = Number(/^itu-material-(\d+)\.apk$/.exec(f.name)?.[1]);
-    if (build && build <= currentBuild()) try { f.delete(); } catch {}
-  }
 }
 
 // ─── UpdateDialog ────────────────────────────────────────────────────────────────────────────────────────
@@ -140,6 +132,54 @@ export function UpdateDialog({ release, onClose }: { release: Release | null; on
 }
 
 // ─── SettingsScreen ──────────────────────────────────────────────────────────────────────────────────────
+type Item = { key: string; title: string; icon: string; color?: string };
+
+// One tidy list for "pick some, order them": chosen rows first (with ↑↓), the rest below. Shared by the bottom bar and
+// the home blocks. `max` caps the chosen count, `min` keeps at least that many.
+function OrderList({ items, on, onChange, max = Infinity, min = 0 }: { items: Item[]; on: string[]; onChange: (next: string[]) => void; max?: number; min?: number }) {
+  const chosen = on.filter((k) => items.some((i) => i.key === k));
+  const rows = [...chosen.map((k) => items.find((i) => i.key === k)!), ...items.filter((i) => !chosen.includes(i.key))];
+  const flip = (k: string) => {
+    if (chosen.includes(k)) { if (chosen.length > min) onChange(chosen.filter((x) => x !== k)); }
+    else if (chosen.length < max) onChange([...chosen, k]);
+  };
+  const move = (i: number, d: -1 | 1) => { const n = [...chosen]; [n[i], n[i + d]] = [n[i + d], n[i]]; onChange(n); };
+  return (
+    <ListGroup reorder>
+      {rows.map((it) => {
+        const i = chosen.indexOf(it.key), isOn = i >= 0, full = !isOn && chosen.length >= max;
+        return (
+          <List.Item key={it.key} title={it.title} disabled={full} onPress={() => flip(it.key)} style={full ? styles.dim : undefined}
+            left={(p) => <List.Icon {...p} icon={it.icon} color={it.color} />}
+            right={() => (
+              <View style={styles.arrows}>
+                {isOn && <IconButton icon="arrow-up" size={20} disabled={i === 0} onPress={() => move(i, -1)} accessibilityLabel={`${it.title} yukarı`} />}
+                {isOn && <IconButton icon="arrow-down" size={20} disabled={i === chosen.length - 1} onPress={() => move(i, 1)} accessibilityLabel={`${it.title} aşağı`} />}
+                <Checkbox status={isOn ? 'checked' : 'unchecked'} disabled={full} onPress={() => flip(it.key)} />
+              </View>
+            )} />
+        );
+      })}
+    </ListGroup>
+  );
+}
+
+// Section = title + one-line explanation + its content, so every block of the screen looks the same.
+function Section({ title, hint, children, reset }: { title: string; hint?: string; children: ReactNode; reset?: () => void }) {
+  return (
+    <View style={styles.section}>
+      <View style={styles.sectionHead}>
+        <View style={styles.flex}>
+          <Text variant="titleMedium" style={styles.sectionTitle}>{title}</Text>
+          {!!hint && <Text variant="bodySmall" style={styles.hint}>{hint}</Text>}
+        </View>
+        {reset && <Button compact onPress={reset}>Sıfırla</Button>}
+      </View>
+      {children}
+    </View>
+  );
+}
+
 export function SettingsScreen({ onSignOut }: { onSignOut: () => void }) {
   const theme = useTheme();
   const { settings, update } = useSettings();
@@ -150,107 +190,69 @@ export function SettingsScreen({ onSignOut }: { onSignOut: () => void }) {
     setUpd('Denetleniyor…');
     try { const r = await checkUpdate(); setRelease(r); setUpd(r ? null : 'Güncelsin'); } catch { setUpd('Denetlenemedi'); }
   };
-  const toggle = (key: string) => {
-    if (tabs.includes(key)) { if (tabs.length > 2) update({ tabs: tabs.filter((k) => k !== key) }); }
-    else if (tabs.length < MAX_TABS) update({ tabs: [...tabs, key] }); // new tab goes last; reorder below
-  };
-  const move = (i: number, d: -1 | 1) => {
-    const next = [...tabs];
-    [next[i], next[i + d]] = [next[i + d], next[i]];
-    update({ tabs: next });
-  };
   const shortcuts = settings.shortcuts.filter((k) => byKey[k]);
   const home = settings.home.filter((k) => HOME_BLOCKS.some((b) => b[0] === k));
-  const toggleHome = (key: string) => update({ home: home.includes(key) ? home.filter((k) => k !== key) : [...home, key] });
-  const moveHome = (i: number, d: -1 | 1) => {
-    const next = [...home];
-    [next[i], next[i + d]] = [next[i + d], next[i]];
-    update({ home: next });
-  };
-  const homeRow = (key: string) => HOME_BLOCKS.find((b) => b[0] === key)!;
+  const mods = MODULES.filter((m) => m.key !== 'settings');
   return (
     <View style={styles.flex}>
       <Header title="Ayarlar" />
       <ScrollView>
-        <ListGroup title="Görünüm">
-          <SegmentedButtons key="theme" style={styles.seg} value={settings.theme} onValueChange={(v) => update({ theme: v as ThemePref })} buttons={[
-            { value: 'system', label: 'Sistem', icon: 'theme-light-dark' },
-            { value: 'light', label: 'Açık', icon: 'white-balance-sunny' },
-            { value: 'dark', label: 'Koyu', icon: 'weather-night' }]} />
-          <List.Item key="dyn" title="Dinamik renk" descriptionNumberOfLines={2}
-            description={isDynamicThemeSupported ? 'Telefonunun duvar kağıdı renklerini kullan (Material You)' : 'Bu cihazda Material You yok; İTÜ mavisi tonları kullanılır'}
-            left={(p) => <List.Icon {...p} icon="palette-outline" />}
-            right={() => <Switch value={settings.dynamicColor} onValueChange={(v) => update({ dynamicColor: v })} />} />
-        </ListGroup>
-        <ListGroup title="Bildirimler">
-          <List.Item key="notify" title="Bildirim gönder" description="Yeni not, ödev, duyuru ve teslimden 1 gün önce hatırlatma (~30 dk'da bir kontrol)"
-            descriptionNumberOfLines={3} left={(p) => <List.Icon {...p} icon="bell-ring-outline" />}
-            right={() => <Switch value={settings.notify} onValueChange={async (v) => update({ notify: await setNotifications(v) })} />} />
-        </ListGroup>
-        <ListGroup title="Alt menü sırası">
-          {tabs.filter((k) => byKey[k]).map((k, i) => (
-            <List.Item key={k} title={`${i + 1}. ${byKey[k].title}`} left={(p) => <List.Icon {...p} icon={byKey[k].icon} color={hueOf(byKey[k].hue, theme).primary} />}
-              right={() => (
-                <View style={styles.arrows}>
-                  <IconButton icon="arrow-up" disabled={i === 0} onPress={() => move(i, -1)} accessibilityLabel={`${byKey[k].title} yukarı`} />
-                  <IconButton icon="arrow-down" disabled={i === tabs.length - 1} onPress={() => move(i, 1)} accessibilityLabel={`${byKey[k].title} aşağı`} />
-                </View>
-              )} />
-          ))}
-        </ListGroup>
-        <Text style={styles.hint}>Alt menüde {tabs.length}/{MAX_TABS} · 2 ile {MAX_TABS} arası modül seç. Hepsi yan menüde her zaman var.</Text>
-        {/* Picked ones first, in bar order; the rest keep the drawer order. */}
-        <ListGroup title="Alt menüde gösterilenler">
-          {[...tabs.filter((k) => byKey[k]).map((k) => byKey[k]), ...MODULES.filter((m) => !tabs.includes(m.key))]
-            .filter((m) => m.key !== 'settings').map((m) => {
-            const on = tabs.includes(m.key);
-            return (
-              <List.Item key={m.key} title={m.title} left={(p) => <List.Icon {...p} icon={m.icon} />}
-                disabled={!on && tabs.length >= MAX_TABS} onPress={() => toggle(m.key)}
-                right={() => <Checkbox status={on ? 'checked' : 'unchecked'} disabled={!on && tabs.length >= MAX_TABS} onPress={() => toggle(m.key)} />} />
-            );
-          })}
-        </ListGroup>
-        <Button style={styles.pad} onPress={() => update({ tabs: DEFAULTS.tabs })}>Varsayılana dön</Button>
-        <Text style={styles.hint}>Açık olanlar ana ekranda bu sırayla görünür; sırayı oklarla değiştir.</Text>
-        <ListGroup title="Ana ekran düzeni">
-          {[...home, ...HOME_BLOCKS.map((b) => b[0]).filter((k) => !home.includes(k))].map((k) => {
-            const [, title, icon] = homeRow(k), on = home.includes(k), i = home.indexOf(k);
-            return (
-              <List.Item key={k} title={title} left={(p) => <List.Icon {...p} icon={icon} />} onPress={() => toggleHome(k)}
-                right={() => (
-                  <View style={styles.arrows}>
-                    {on && <IconButton icon="arrow-up" disabled={i === 0} onPress={() => moveHome(i, -1)} accessibilityLabel={`${title} yukarı`} />}
-                    {on && <IconButton icon="arrow-down" disabled={i === home.length - 1} onPress={() => moveHome(i, 1)} accessibilityLabel={`${title} aşağı`} />}
-                    <Checkbox status={on ? 'checked' : 'unchecked'} onPress={() => toggleHome(k)} />
-                  </View>
-                )} />
-            );
-          })}
-        </ListGroup>
-        <Text style={styles.hint}>Kısayollar bloğunda görünecek hizmetler ({shortcuts.length}/{MAX_SHORTCUTS}). Blok kapalıysa ana ekranda görünmez.</Text>
-        <ListGroup title="Kısayollar">
-          {MODULES.filter((m) => m.key !== 'home').map((m) => {
-            const on = shortcuts.includes(m.key);
-            const flip = () => update({ shortcuts: on ? shortcuts.filter((k) => k !== m.key) : [...shortcuts, m.key] });
-            return (
-              <List.Item key={m.key} title={m.title} left={(p) => <List.Icon {...p} icon={m.icon} color={hueOf(m.hue, theme).primary} />}
-                disabled={!on && shortcuts.length >= MAX_SHORTCUTS} onPress={flip}
-                right={() => <Checkbox status={on ? 'checked' : 'unchecked'} disabled={!on && shortcuts.length >= MAX_SHORTCUTS} onPress={flip} />} />
-            );
-          })}
-        </ListGroup>
-        <Button style={styles.pad} onPress={() => update({ home: DEFAULTS.home, shortcuts: DEFAULTS.shortcuts })}>Ana ekranı varsayılana döndür</Button>
-        <ListGroup title="Uygulama">
-          <List.Item key="upd" title="Güncellemeleri denetle" description={canUpdate() ? `Sürüm: build ${currentBuild()}${otaLabel()}${upd ? ` · ${upd}` : ''}` : 'Expo Go içinde güncelleme yok'}
-            left={(p) => <List.Icon {...p} icon="update" />} onPress={canUpdate() ? check : undefined} />
-        </ListGroup>
+        <Section title="Görünüm">
+          <ListGroup>
+            <SegmentedButtons key="theme" style={styles.seg} value={settings.theme} onValueChange={(v) => update({ theme: v as ThemePref })} buttons={[
+              { value: 'system', label: 'Sistem', icon: 'theme-light-dark' },
+              { value: 'light', label: 'Açık', icon: 'white-balance-sunny' },
+              { value: 'dark', label: 'Koyu', icon: 'weather-night' }]} />
+            <List.Item key="dyn" title="Dinamik renk" descriptionNumberOfLines={2}
+              description={isDynamicThemeSupported ? 'Duvar kağıdı renklerini kullan (Material You)' : 'Bu cihazda Material You yok; İTÜ mavisi kullanılır'}
+              left={(p) => <List.Icon {...p} icon="palette-outline" />}
+              right={() => <Switch value={settings.dynamicColor} onValueChange={(v) => update({ dynamicColor: v })} />} />
+          </ListGroup>
+        </Section>
+
+        <Section title="Bildirimler">
+          <ListGroup>
+            <List.Item key="notify" title="Bildirim gönder" description="Yeni not, ödev, duyuru ve teslimden 1 gün önce hatırlatma"
+              descriptionNumberOfLines={3} left={(p) => <List.Icon {...p} icon="bell-ring-outline" />}
+              right={() => <Switch value={settings.notify} onValueChange={async (v) => update({ notify: await setNotifications(v) })} />} />
+          </ListGroup>
+        </Section>
+
+        <Section title="Alt menü" hint={`${tabs.length}/${MAX_TABS} seçili · en az 2. Seçilmeyenler "Tüm hizmetler"de durur.`} reset={() => update({ tabs: DEFAULTS.tabs })}>
+          <OrderList items={mods.map((m) => ({ key: m.key, title: m.title, icon: m.icon, color: hueOf(m.hue, theme).primary }))}
+            on={tabs} onChange={(t) => update({ tabs: t })} max={MAX_TABS} min={2} />
+        </Section>
+
+        <Section title="Ana ekran" hint="Açık olanlar bu sırayla görünür." reset={() => update({ home: DEFAULTS.home, shortcuts: DEFAULTS.shortcuts })}>
+          <OrderList items={HOME_BLOCKS.map(([key, title, icon]) => ({ key, title, icon }))} on={home} onChange={(h) => update({ home: h })} />
+        </Section>
+
+        {home.includes('kisayol') && (
+          <Section title="Kısayollar" hint={`Kısayollar bloğundaki hizmetler (${shortcuts.length}/${MAX_SHORTCUTS}).`}>
+            <OrderList items={MODULES.filter((m) => m.key !== 'home').map((m) => ({ key: m.key, title: m.title, icon: m.icon, color: hueOf(m.hue, theme).primary }))}
+              on={shortcuts} onChange={(s) => update({ shortcuts: s })} max={MAX_SHORTCUTS} />
+          </Section>
+        )}
+
+        <Section title="Uygulama">
+          <ListGroup>
+            <List.Item key="upd" title="Güncellemeleri denetle" descriptionNumberOfLines={2}
+              description={canUpdate() ? `build ${currentBuild()}${otaLabel()}${upd ? ` · ${upd}` : ''}` : 'Expo Go içinde güncelleme yok'}
+              left={(p) => <List.Icon {...p} icon="update" />} onPress={canUpdate() ? check : undefined} />
+            <List.Item key="out" title="Çıkış yap" titleStyle={{ color: theme.colors.error }} left={(p) => <List.Icon {...p} icon="logout" color={theme.colors.error} />} onPress={onSignOut} />
+          </ListGroup>
+        </Section>
         <UpdateDialog release={release} onClose={() => setRelease(null)} />
-        <Button style={styles.pad} mode="outlined" icon="logout" onPress={onSignOut}>Çıkış yap</Button>
         <BarSpace />
       </ScrollView>
     </View>
   );
 }
 
-const styles = StyleSheet.create({ flex: { flex: 1 }, pad: { marginHorizontal: 16, marginVertical: 8 }, hint: { paddingHorizontal: 24, opacity: 0.7 }, seg: { margin: 12 }, arrows: { flexDirection: 'row' } });
+const styles = StyleSheet.create({
+  flex: { flex: 1 }, seg: { margin: 12 }, arrows: { flexDirection: 'row', alignItems: 'center' }, dim: { opacity: 0.5 },
+  section: { marginTop: 8 },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', paddingLeft: 24, paddingRight: 8 },
+  sectionTitle: { fontWeight: '600' },
+  hint: { opacity: 0.7, paddingBottom: 4 },
+});

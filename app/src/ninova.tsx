@@ -1,10 +1,11 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { Alert, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Banner, Button, Checkbox, Chip, Dialog, HelperText, List, Menu, Portal, Searchbar, SegmentedButtons, Text, TextInput, useTheme } from 'react-native-paper';
-import { type BoardThread, zipNinovaFiles, type Course, downloadSubmitted, type Duyuru, getThread, ituLive, listBoard, listCourses, listFiles, newThread, type NinovaFile, type Odev, openNinovaFile, openResourceFile, type Post, replyThread, uploadSubmission } from './api';
+import { fresh, swr, type BoardThread, zipNinovaFiles, type Course, downloadSubmitted, type Duyuru, getThread, ituLive, listBoard, listCourses, listFiles, newThread, type NinovaFile, type Odev, openNinovaFile, openResourceFile, type Post, replyThread, uploadSubmission } from './api';
 import { cleanText, courseCounts, fmtDate, organize, parseDate, pruneSeen, seedSeen, type Seen, type SortMode, SORTS, take } from './logic';
-import { Accordion, BarSpace, Header, Lazy, LinkText, ListGroup, useRun } from './ui';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Accordion, BarSpace, Header, Lazy, LinkText, ListGroup, type LoadMode, useQuiet, useRowFx, useRun } from './ui';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Animated from 'react-native-reanimated';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // ─── OdevItem ────────────────────────────────────────────────────────────────────────────────────────────
@@ -63,6 +64,12 @@ const withExt = (name: string, ext: string) => (ext && !new RegExp(`\\.${ext}$`,
 // A ?g link: a file opens the share sheet; a folder expands in place.
 function FileRow({ f, run, picked, onPick }: { f: NinovaFile; run: Run; picked: boolean; onPick: () => void }) {
   const [children, setChildren] = useState<NinovaFile[] | null>(null);
+  useEffect(() => { // an open folder follows background refreshes of its listing
+    if (children === null) return;
+    const g = () => { openNinovaFile(f).then((r) => r && setChildren(r), () => {}); };
+    swr.listeners.add(g);
+    return () => { swr.listeners.delete(g); };
+  }, [children === null]);
   const k = f.kind ? KIND[f.kind] : undefined;
   const folder = children !== null || f.kind === 'klasor' || (!f.kind && /klasor|folder/i.test(f.name));
   return (
@@ -85,6 +92,7 @@ function FileRow({ f, run, picked, onPick }: { f: NinovaFile; run: Run; picked: 
 function FileList({ files, run, name }: { files: NinovaFile[]; run: Run; name: string }) {
   const [sel, setSel] = useState<Set<string>>(new Set());
   const toggle = (h: string) => setSel((s) => { const n = new Set(s); n.has(h) ? n.delete(h) : n.add(h); return n; });
+  const fx = useRowFx(files.map((f) => f.href)); // files added/removed by a background refresh animate in/out
   const chosen = files.filter((f) => sel.has(f.href));
   const items = chosen.length ? chosen : files;
   return (
@@ -93,7 +101,7 @@ function FileList({ files, run, name }: { files: NinovaFile[]; run: Run; name: s
         left={(p) => <List.Icon {...p} icon="folder-zip-outline" />}
         right={() => (chosen.length ? <Button onPress={() => setSel(new Set())}>Temizle</Button> : null)}
         onPress={() => run(name, () => zipNinovaFiles(items, name), 'zip hazırlanıyor…')} />
-      {files.map((f) => <FileRow key={f.href} f={f} run={run} picked={sel.has(f.href)} onPick={() => toggle(f.href)} />)}
+      {files.map((f) => <Animated.View key={f.href} {...fx(f.href)}><FileRow f={f} run={run} picked={sel.has(f.href)} onPick={() => toggle(f.href)} /></Animated.View>)}
     </View>
   );
 }
@@ -104,11 +112,14 @@ export function NinovaFiles({ run }: { run: Run }) {
   const [courses, setCourses] = useState<Course[] | string | null>(null);
   const [active, setActive] = useState<Set<string>>(new Set()); // this term's course paths (IsActive)
   useEffect(() => {
-    listCourses().then(setCourses, (e) => setCourses(e?.message ?? 'Dersler yüklenemedi'));
+    const get = () => listCourses().then(setCourses, (e) => setCourses((c) => c ?? e?.message ?? 'Dersler yüklenemedi'));
+    get();
+    swr.listeners.add(get); // a background refresh found a new course
     // Mobile class list carries IsActive; failure just means one flat list.
     ituLive.getClassList().then(
       (r) => setActive(new Set((r.SinifList ?? []).filter((s) => s.IsActive).map((s) => `/Sinif/${s.DersId}.${s.SinifId}`))),
       () => {});
+    return () => { swr.listeners.delete(get); };
   }, []);
   if (courses === null) return <Text style={styles.pad}>Ninova'ya bağlanılıyor…</Text>;
   if (typeof courses === 'string') return <Text style={styles.pad}>{courses}</Text>;
@@ -346,10 +357,11 @@ export function NinovaScreen() {
   const [error, setError] = useState<string | null>(null);
   const { run, snackbar } = useRun();
 
-  const load = useCallback(async () => {
-    setLoading(true); setError(null);
+  const load = useCallback(async (mode?: LoadMode) => {
+    if (mode !== 'quiet') setLoading(true);
+    setError(null);
     try {
-      const r = await (take<Awaited<ReturnType<typeof ituLive.getNinovaFeed>>>('ninova') ?? ituLive.getNinovaFeed());
+      const r = await ((mode === 'force' ? undefined : take<Awaited<ReturnType<typeof ituLive.getNinovaFeed>>>('ninova')) ?? fresh(mode === 'force', () => ituLive.getNinovaFeed()));
       // Newest deadline first; open assignments float to the top.
       const now = Date.now();
       setOdevler([...(r.NinovaOdevListesi ?? [])].sort((a, b) => {
@@ -362,6 +374,7 @@ export function NinovaScreen() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+  useQuiet(load);
 
   const empty = (t: string) => <Text style={ninovaStyles.pad}>{loading ? 'Yükleniyor…' : t}</Text>;
 
@@ -374,8 +387,8 @@ export function NinovaScreen() {
         { value: 'mesaj', label: 'Mesaj', icon: 'forum-outline' },
         { value: 'dosya', label: 'Dosya', icon: 'folder-outline' },
       ]} />
-      <ScrollView refreshControl={<RefreshControl refreshing={loading} onRefresh={() => { load(); setRefreshKey((k) => k + 1); }} />}>
-        {error && <Banner visible actions={[{ label: 'Tekrar dene', onPress: load }]}>{error}</Banner>}
+      <ScrollView refreshControl={<RefreshControl refreshing={loading} onRefresh={() => { load('force'); setRefreshKey((k) => k + 1); }} />}>
+        {error && <Banner visible actions={[{ label: 'Tekrar dene', onPress: () => load('force') }]}>{error}</Banner>}
         {tab === 'odev' && (odevler.length ? <ListGroup>{odevler.map((o) => <OdevItem key={o.OdevId} o={o} run={run} />)}</ListGroup> : empty('Ödev yok.'))}
         {tab === 'duyuru' && (duyurular.length ? <ListGroup>{duyurular.map((d) => (
           <Accordion key={d.DuyuruId} title={d.DuyuruBaslik} description={`${d.DersKodu} · ${fmtDate(d.DuyuruTarihi)}`}

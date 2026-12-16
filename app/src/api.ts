@@ -2,9 +2,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { getRandomBytes } from 'expo-crypto';
 import { unzlibSync, zipSync } from 'fflate';
-import { allowedUrl, extOf, findSeats, freeRooms, hasDigits, hiddenFields, isPdfHead, parseUploadRows, pdfHeadError, pdfLinks, pdfPages, type PickedFile, planUpload, type Seat, type NinovaFile, parseBoard, parseCourses, parseFiles, parseKart, parseTables, parseThread, prettyPrereq, section, selectValues, type DebtDekont, debtDekont, type Table, type Thread, trDate, unescapeHtml, type YoklamaHafta } from './logic';
+import { allowedUrl, izinDates, loginStep, loginTargetOk, extOf, findSeats, freeRooms, hasDigits, hiddenFields, isPdfHead, parseUploadRows, pdfHeadError, pdfLinks, pdfPages, type PickedFile, planUpload, type Seat, type NinovaFile, parseBoard, parseCourses, parseFiles, parseKart, parseTables, parseThread, prettyPrereq, section, selectValues, type DebtDekont, debtDekont, type Table, type Thread, trDate, unescapeHtml, type YoklamaHafta } from './logic';
 import * as Sharing from 'expo-sharing';
-import { File, Paths } from 'expo-file-system';
+import { Directory, File, FileMode, Paths } from 'expo-file-system';
 
 // ─── client ──────────────────────────────────────────────────────────────────────────────────────────────
 // ITU Mobil API client — contract reverse-engineered from app 4.2.0.
@@ -50,11 +50,39 @@ export type DailyMenu = { Baslik: string; Tarih: string; KaloriValue: string; To
   FoodList: { FoodName: string; FoodType: string; FoodSideEffects: string[] | null; FoodBesinList: Besin[] | null }[] | null };
 
 // Writes, logins and one-off lookups (directory searches: other people's data, a new key per query) are never cached.
+// Live data: always asked fresh first (the cache is only the offline fallback).
+const LIVE = /^(GetShuttlePositionList|GetPersonNotificationList|GetCardBalanceList)/;
+// Stale-while-revalidate: a cached read is returned at once and refreshed in the background; when the refresh differs,
+// listeners (useLoad) re-read silently. `force` (pull-to-refresh) skips the cache for the next reads.
+// `epoch` bumps on sign-out: a refresh that started before it must not write the old user's data back after the wipe.
+export const swr = { force: false, epoch: 0, listeners: new Set<() => void>(), pending: new Set<string>() };
+// Same idea for anything that isn't a plain API read (web scrapes): stored under `c:`, shown at once, refreshed quietly.
+export async function cached<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const force = swr.force, k = `c:${key}`, epoch = swr.epoch;
+  const stored = await AsyncStorage.getItem(k).catch(() => null);
+  const refresh = async () => {
+    const d = await fn(), j = JSON.stringify(d);
+    if (j !== stored && epoch === swr.epoch) { AsyncStorage.setItem(k, j).catch(() => {}); if (stored) swr.listeners.forEach((f) => f()); }
+    return d;
+  };
+  if (stored && !force) {
+    if (!swr.pending.has(k)) { swr.pending.add(k); refresh().catch(() => {}).finally(() => swr.pending.delete(k)); }
+    return JSON.parse(stored) as T;
+  }
+  try { return await refresh(); } catch (e) { if (stored) return JSON.parse(stored) as T; throw e; }
+}
+
+// Runs a load with the cache bypassed (pull-to-refresh). Calls start synchronously, so the flag only covers this one.
+export function fresh<T>(on: boolean, f: () => Promise<T>): Promise<T> {
+  swr.force = on;
+  try { return f(); } finally { swr.force = false; }
+}
+
 const NO_CACHE = /^(Login|Update|Delete|Save|Panic|YardimSubmit|YardimReply|NinovaCreateFileSystemToken|SearchPerson)/;
 
 // Offline cache housekeeping at app start: past days' menus are never asked again; searches from older builds go too.
 export async function pruneCache() {
-  const today = new Date().toISOString().slice(0, 10);
+  const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; // local, like the keys
   const keys = await AsyncStorage.getAllKeys();
   await AsyncStorage.removeMany(keys.filter((k) => k.startsWith('api:SearchPerson')
     || (/^api:GetDailyFoodMenuByDate:Day=(\d{4}-\d\d-\d\d)/.exec(k)?.[1] ?? '9') < today));
@@ -81,21 +109,32 @@ export class ItuClient {
     });
     // Offline fallback: reads are cached by method+params (never the token or a login/write call) and served
     // when the network fails, so screens show the last data instead of an error.
+    const force = swr.force, epoch = swr.epoch; // read before any await
     const key = NO_CACHE.test(method) ? null : `api:${method}:${buildQuery(params)}`;
-    let data: T;
-    try {
+    const get = async () => {
       const res = await fetch(`${BASE}?${qs}`, { headers: { 'User-Agent': 'ITUMobil/4.2.0' } });
       if (!res.ok) throw new Error(`${method}: HTTP ${res.status}`);
-      data = (await res.json()) as T;
-    } catch (e) {
-      const cached = key && (await AsyncStorage.getItem(key).catch(() => null));
-      if (cached) return JSON.parse(cached) as T;
-      throw e;
+      return (await res.json()) as T;
+    };
+    const stored = key ? await AsyncStorage.getItem(key).catch(() => null) : null;
+    if (key && stored && !force && !LIVE.test(method)) {
+      if (!swr.pending.has(key)) {
+        swr.pending.add(key);
+        get().then((d) => {
+          if (d.StatusCode || epoch !== swr.epoch) return;
+          const j = JSON.stringify(d);
+          if (j !== stored) { AsyncStorage.setItem(key, j).catch(() => {}); swr.listeners.forEach((f) => f()); }
+        }).catch(() => {}).finally(() => swr.pending.delete(key));
+      }
+      return JSON.parse(stored) as T;
     }
+    let data: T;
+    try { data = await get(); }
+    catch (e) { if (stored) return JSON.parse(stored) as T; throw e; }
     // A dead token comes back as StatusCode 1 "Invalid Token." (live 12-14) with null lists: an error, not "nothing here".
     // StatusCode 1 alone also means "no data" for some methods, so match the message.
     if (data.StatusCode && /invalid token/i.test(data.ResultMessage ?? '')) throw new Error('Oturum geçersiz: Ayarlar → Çıkış yap, sonra tekrar giriş yap');
-    if (key && !data.StatusCode) AsyncStorage.setItem(key, JSON.stringify(data)).catch(() => {});
+    if (key && !data.StatusCode && epoch === swr.epoch) AsyncStorage.setItem(key, JSON.stringify(data)).catch(() => {});
     return data;
   }
 
@@ -106,7 +145,7 @@ export class ItuClient {
       UserName: b64(userName), Password: b64(password), SecurityId: securityId,
       DeviceName: device, DeviceModel: device, OSType: 0,
     });
-    if (!r.Session?.IsAuthenticated) throw new Error(r.ResultMessage || 'Kullanıcı adı veya şifre hatalı');
+    if (!r.Session?.IsAuthenticated) throw Object.assign(new Error(r.ResultMessage || 'Kullanıcı adı veya şifre hatalı'), { rejected: true });
     return r.Session;
   }
 
@@ -183,6 +222,7 @@ export const ituLive = new ItuClient();
 // device has no WebView, so give up after 3 s instead of hanging sign-out.
 function clearCookies() {
   const { default: net } = require('react-native/Libraries/Network/RCTNetworking') as { default: { clearCookies: (cb: () => void) => void } };
+  ninovaAt = 0; // the Ninova session cookie goes too
   return new Promise<void>((r) => { net.clearCookies(() => r()); setTimeout(r, 3000); });
 }
 
@@ -214,7 +254,7 @@ export async function signIn(userName: string, password: string) {
 
 // On app start: open instantly with the saved token, then quietly log in again in the background so the token never
 // gets old (user's call, 12-14: "her girdiğinde çaktırmadan yenilensin"). Offline or a failed refresh keeps the old one.
-export async function restore(): Promise<LoginSession | null> {
+export async function restore(onRejected?: () => void): Promise<LoginSession | null> {
   const [raw, creds, sid] = await Promise.all([
     SecureStore.getItemAsync(K.session), SecureStore.getItemAsync(K.creds), deviceId(),
   ]);
@@ -223,7 +263,8 @@ export async function restore(): Promise<LoginSession | null> {
   const relogin = () => ituLive.login(userName, password, sid).then((s) => apply(s, sid));
   const saved: LoginSession | null = raw ? JSON.parse(raw) : null;
   if (saved) {
-    relogin().catch(() => {});
+    // A refusal (not a network error) means the password changed: cached screens would look fine with old data, so say so.
+    relogin().catch((e) => { if (e?.rejected) onRejected?.(); });
     return apply(saved, sid);
   }
   return relogin().catch(() => null);
@@ -244,10 +285,12 @@ export async function getCreds(): Promise<{ userName: string; password: string }
 }
 
 export async function signOut() {
+  swr.epoch++;
+  purgeCache(true);
   await Promise.all([K.creds, K.session].map((k) => SecureStore.deleteItemAsync(k)));
   // Personal data cached for offline use and the notification state go too.
   const keys = await AsyncStorage.getAllKeys().catch(() => [] as string[]);
-  await AsyncStorage.removeMany(keys.filter((k) => k.startsWith('api:') || k === 'notify.state' || k.startsWith('board.'))).catch(() => {});
+  await AsyncStorage.removeMany(keys.filter((k) => k.startsWith('api:') || k.startsWith('c:') || k === 'notify.state' || k === 'warm.at' || k.startsWith('board.'))).catch(() => {});
   // Web sessions (Ninova, OBS, Kampüs Kart) live in cookies; left behind, the next account would act as this one.
   await clearCookies();
   resetKepler();
@@ -266,16 +309,16 @@ export const formBody = (f: Record<string, string>) =>
   Object.entries(f).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
 
 // RN's fetch never times out: a request on a connection that died while the app was in the background hangs forever
-// (endless "bağlanılıyor…" until pull-to-refresh opens a new one). Body-less requests get 15 s for the headers and one
-// retry; uploads (with a body) don't, a big file on mobile data can take longer and a POST must not be sent twice.
+// (endless "bağlanılıyor…" until pull-to-refresh opens a new one). Every request gets 15 s for the headers; body-less ones
+// also one retry. Only FormData uploads are exempt (a big file on mobile data can take longer), and a POST is never sent twice.
 export async function page(url: string, init: RequestInit = {}) {
-  const go = async () => {
-    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000);
-    try { return await fetch(url, { ...init, signal: ctl.signal, headers: { 'User-Agent': UA, ...(init.headers as object) } }); }
+  const send = async (timeout: boolean) => {
+    const ctl = new AbortController(), t = timeout ? setTimeout(() => ctl.abort(), 15000) : 0;
+    try { return await fetch(url, { ...init, signal: timeout ? ctl.signal : undefined, headers: { 'User-Agent': UA, ...(init.headers as object) } }); }
     finally { clearTimeout(t); }
   };
-  const once = () => (init.body ? fetch(url, { ...init, headers: { 'User-Agent': UA, ...(init.headers as object) } }) : go());
-  const res = await once().catch((e) => { if (init.body) throw e; return go(); })
+  const upload = init.body instanceof FormData;
+  const res = await send(!upload).catch((e) => { if (init.body) throw e; return send(true); })
     .catch(() => { throw new Error('Bağlantı zaman aşımına uğradı, tekrar dene'); });
   return { res, url: res.url };
 }
@@ -284,29 +327,37 @@ const post = (url: string, f: Record<string, string>) =>
   page(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: formBody(f) });
 
 // Open (or reuse) a session on `host`: GET loginUrl, post the girisv3 form once, follow meta/JS/auto-post hops.
-export async function webLogin(loginUrl: string, host: string) {
+// All logins share one cookie jar and one girisv3 session, so they run one at a time (later ones then skip the password
+// form), and callers asking for the same host while it is in progress share that login.
+let loginTail: Promise<unknown> = Promise.resolve();
+const logins = new Map<string, Promise<void>>();
+export function webLogin(loginUrl: string, host: string): Promise<void> {
+  let p = logins.get(host);
+  if (!p) {
+    p = loginTail.catch(() => {}).then(() => walkLogin(loginUrl, host)).finally(() => logins.delete(host));
+    logins.set(host, p); loginTail = p;
+  }
+  return p;
+}
+
+async function walkLogin(loginUrl: string, host: string) {
   let p = await page(loginUrl), posted = false;
   for (let i = 0; i < 8; i++) {
     if (new URL(p.url).host === host) return;
     if (/girisv3.*Error\.aspx/.test(p.url)) throw new Error('ITU girişi hata verdi, tekrar dene');
-    const html = await p.res.text();
-    const act = /<form[^>]*action="([^"]*)"/.exec(html)?.[1];
-    const action = act ? new URL(unescapeHtml(act), p.url).href : p.url;
-    if (/tbPassword/.test(html)) {
+    const html = await p.res.text(), step = loginStep(html, p.url);
+    if (step?.step === 'password') {
       if (posted) throw new Error('ITU girişi reddetti (şifre değişmiş olabilir)');
       // The password only ever goes to an ITU host, whatever hops led here.
-      if (!/(^|\.)itu\.edu\.tr$/.test(new URL(action).host) || !action.startsWith('https:')) throw new Error('Beklenmeyen giriş adresi, şifre gönderilmedi');
+      if (!loginTargetOk(step.action)) throw new Error('Beklenmeyen giriş adresi, şifre gönderilmedi');
       const creds = await getCreds();
       if (!creds) throw new Error('Tekrar giriş yapmalısın');
       posted = true;
-      p = await post(action, { ...hiddenFields(html), ctl00$ContentPlaceHolder1$tbUserName: creds.userName,
+      p = await post(step.action, { ...hiddenFields(html), ctl00$ContentPlaceHolder1$tbUserName: creds.userName,
         ctl00$ContentPlaceHolder1$tbPassword: creds.password, ctl00$ContentPlaceHolder1$btnLogin: 'Giriş / Login' });
-      continue;
-    }
-    const hop = /http-equiv="refresh"[^>]*url=([^"']+)/i.exec(html) ?? /location(?:\.href)?\s*=\s*['"]([^'"]+)['"]/.exec(html);
-    if (hop) { p = await page(new URL(hop[1], p.url).href); continue; }
-    if (act && !/type="(text|password)"/i.test(html)) { p = await post(action, hiddenFields(html)); continue; }
-    break;
+    } else if (step?.step === 'hop') p = await page(step.url);
+    else if (step?.step === 'post') p = await post(step.action, hiddenFields(html));
+    else break;
   }
   throw new Error(`${host} girişi tamamlanamadı`);
 }
@@ -347,7 +398,8 @@ function parseMali(html: string) {
 }
 const getMali = async () => (await page(maliURL)).res.text();
 
-export async function getYurt(): Promise<YurtData> {
+export const getYurt = (): Promise<YurtData> => cached('yurt', getYurtLive);
+async function getYurtLive(): Promise<YurtData> {
   await ensureSession();
   const [mali, izin] = await Promise.all([
     getMali(),
@@ -381,12 +433,7 @@ export async function createIzin(poolId: string, r: { type: string; desc: string
   await ensureSession();
   const url = izinURL(poolId);
   const before = pendingIds(await izinList());
-  const iso = (d: string) => d.split('.').reverse().map((x, i) => (i ? x.padStart(2, '0') : x)).join('-'); // d.M.yyyy → yyyy-MM-dd
-  const dates = (k: 'Start' | 'End', d: string) => ({
-    [`RadDatePicker${k}Date`]: iso(d), [`RadDatePicker${k}Date$dateInput`]: d,
-    [`RadDatePicker${k}Date_dateInput_ClientState`]: JSON.stringify({ enabled: true, emptyMessage: '', validationText: `${iso(d)}-00-00-00`, valueAsString: `${iso(d)}-00-00-00`, minDateStr: '1980-01-01-00-00-00', maxDateStr: '2099-12-30-00-00-00', lastSetTextBoxValue: d }),
-  });
-  const base = { DropDownListVacationTypes: r.type, TextBoxDescription: r.desc, ...dates('Start', r.start), ...dates('End', r.end) };
+  const base = { DropDownListVacationTypes: r.type, TextBoxDescription: r.desc, ...izinDates('Start', r.start), ...izinDates('End', r.end) };
   const step = await postForm(url, { ...hiddenFields(await (await page(url)).res.text()), ...base, __EVENTTARGET: 'DropDownListVacationTypes' });
   if (!/btnCreateDormSubDemand/.test(step)) throw new Error('Portal izin formunu açmadı');
   const sent = await postForm(url, { ...hiddenFields(step), ...base, __EVENTTARGET: '', btnCreateDormSubDemand: 'Kaydet' }, r.file).then(() => null, (e) => e);
@@ -554,6 +601,9 @@ export async function kartHome() {
   return k;
 }
 
+// Cached view for the balance tiles. The antiforgery token is dropped: it's short-lived and only topUpRequest needs it (live).
+export const kartView = () => cached('kart', async () => ({ ...(await kartHome()), form: {} as Record<string, string> }));
+
 // WebView source for "Yemekhane Karta Para Yükleme" with a fresh antiforgery token. amount in TL.
 export async function topUpRequest(amount: number) {
   const { form } = await kartHome();
@@ -585,7 +635,25 @@ export const odevPath = (o: Odev) => {
 };
 
 // Already logged in → Ninova skips girisv3.
-const ensureWebSession = () => webLogin(`${ninovaBASE}/Login.aspx?ReturnUrl=/Kampus1`, 'ninova.itu.edu.tr');
+// Remembered for 5 min: without it every listing GETs the login page first (twice the requests on every app start).
+let ninovaAt = 0;
+const ensureWebSession = async () => {
+  if (Date.now() - ninovaAt < 5 * 60e3) return;
+  await webLogin(`${ninovaBASE}/Login.aspx?ReturnUrl=/Kampus1`, 'ninova.itu.edu.tr');
+  ninovaAt = Date.now();
+};
+
+// Files we downloaded or copied for sharing/uploading (dekonts, homework zips, picked files, APKs) stay in the cache dir.
+// Start-up removes the ones older than a day (a share sheet may still be reading a fresh one); sign-out removes all.
+export function purgeCache(all = false) {
+  const walk = (dir: Directory) => {
+    for (const f of dir.list()) {
+      if (f instanceof Directory) { if (f.name === 'DocumentPicker') walk(f); continue; } // picked upload files live in there
+      try { if (all || Date.now() - (f.info().modificationTime ?? 0) > 864e5) f.delete(); } catch { /* in use: next time */ }
+    }
+  };
+  try { walk(new Directory(Paths.cache)); } catch { /* cache dir unreadable */ }
+}
 
 export async function saveAndShare(name: string, bytes: Uint8Array, mime: string) {
   const f = new File(Paths.cache, name.replace(/[\\/:*?"<>|]/g, '_'));
@@ -598,7 +666,7 @@ export async function saveAndShare(name: string, bytes: Uint8Array, mime: string
 export async function openResourceFile(o: Odev, file: Odev['DosyaList'][number]) {
   const { Token } = await ituLive.call<ApiResult & { Token: string }>('NinovaCreateFileSystemToken', {}, { auth: true });
   const url = `${file.Path.replace(/^http:/, 'https:')}${Token}/odev/${o.OdevId}`;
-  const out = await File.downloadFileAsync(url, new File(Paths.cache, file.DosyaAdi), { idempotent: true });
+  const out = await File.downloadFileAsync(url, new File(Paths.cache, file.DosyaAdi.replace(/[\\/:*?"<>|]/g, '_')), { idempotent: true });
   await Sharing.shareAsync(out.uri, { dialogTitle: file.DosyaAdi });
 }
 
@@ -628,7 +696,10 @@ export async function uploadSubmission(o: Odev, files: PickedFile[]) {
   const plan = planUpload(parseUploadRows(html), files);
   for (const { file } of plan) { // PDF signature check before anything is sent
     if (extOf(file.name) !== 'pdf') continue;
-    const err = pdfHeadError(file.name, (await new File(file.uri).bytes()).subarray(0, 5));
+    const h = new File(file.uri).open(FileMode.ReadOnly); // only the signature, not the whole file
+    let head: Uint8Array;
+    try { head = await h.readBytes(5); } finally { h.close(); }
+    const err = pdfHeadError(file.name, head);
     if (err) throw new Error(err);
   }
   const fd = new FormData();
@@ -648,6 +719,7 @@ async function getPublic(url: string) {
   if (!res.ok) throw new Error(`Sayfa açılmadı (HTTP ${res.status})`);
   if (!allowedUrl(res.url || url)) throw new Error('Bağlantı itu.edu.tr dışına yönlendirdi');
   if (Number(res.headers.get('content-length') ?? 0) > MAX_PDF) throw new Error('Dosya 20 MB sınırını aşıyor');
+  // shortcut: without a content-length the body is read before the cap check; fine for itu.edu.tr, stream if abused.
   const bytes = new Uint8Array(await res.arrayBuffer());
   if (bytes.length > MAX_PDF) throw new Error('Dosya 20 MB sınırını aşıyor');
   return { bytes, url: res.url || url };
@@ -666,14 +738,35 @@ export async function findExamSeat(url: string, no: string): Promise<SeatResult[
 }
 
 // 4. Course files ("Ders Dosyaları"), scraped from the web (mobile NinovaGetirDosyalar returns empty).
-export async function listCourses() {
+// A Ninova page that isn't a real page (maintenance/error text, login) would parse as "no courses/files" and `cached`
+// would store that over the good copy. Every real Ninova page is a WebForms page, so require a <form>.
+async function ninovaHtml(path: string) {
   await ensureWebSession();
-  return parseCourses(await (await page(`${ninovaBASE}/Kampus1`)).res.text());
+  const { res, url } = await page(ninovaBASE + path);
+  const html = await res.text();
+  if (!res.ok || /girisv3|tbPassword/.test(url + html.slice(0, 2000)) || !/<form[\s>]/i.test(html)) throw new Error('Ninova sayfası açılmadı, tekrar dene');
+  return html;
 }
 
-export async function listFiles(path: string) {
-  await ensureWebSession();
-  return parseFiles(await (await page(ninovaBASE + path)).res.text());
+export const listCourses = () => cached('ninova:courses', async () => parseCourses(await ninovaHtml('/Kampus1')));
+
+export const listFiles = (path: string) => cached(`ninova:${path}`, async () => parseFiles(await ninovaHtml(path)));
+
+// After sign-in, quietly list every course's files so the Dosya tab opens instantly; new files then slide in.
+// Sequential on purpose: one Ninova session, no hammering. Failures are ignored (the tab loads on demand).
+export async function warmNinovaFiles() {
+  // Once a day: the cache refreshes quietly whenever a folder is opened, so walking every folder at each start is wasted requests.
+  const at = Number(await AsyncStorage.getItem('warm.at').catch(() => null));
+  if (Date.now() - at < DAY) return;
+  for (const c of await listCourses()) {
+    for (const d of ['DersDosyalari', 'SinifDosyalari']) {
+      const walk = async (rows: NinovaFile[], depth: number) => {
+        for (const f of rows) if (f.kind === 'klasor' && depth < 3) await walk(await folderRows(f).catch(() => []), depth + 1);
+      };
+      await walk(await listFiles(`${c.path}/${d}`).catch(() => []), 0);
+    }
+  }
+  AsyncStorage.setItem('warm.at', String(Date.now())).catch(() => {});
 }
 
 // A ?g link is either a file (attachment) or a folder (HTML listing).
@@ -687,7 +780,7 @@ async function fetchNinovaFile(f: NinovaFile): Promise<Fetched> {
   // plain text/html with no attachment, so only then parse it as a folder. (Before, .html files opened as empty folders.)
   if (/text\/html/.test(type) && !/attachment/i.test(disp)) {
     const html = await res.text();
-    if (/girisv3|tbPassword/.test(res.url + html.slice(0, 2000))) throw new Error('Ninova oturumu açılamadı');
+    if (/girisv3|tbPassword/.test(res.url + html.slice(0, 2000)) || !/<form[\s>]/i.test(html)) throw new Error('Ninova oturumu açılamadı');
     return { rows: parseFiles(html) };
   }
   // Prefer the server's filename (has the real extension, e.g. .html/.pdf); the listing name often has none.
@@ -700,17 +793,25 @@ async function fetchNinovaFile(f: NinovaFile): Promise<Fetched> {
 
 // Files are shared; folders return their rows.
 export async function openNinovaFile(f: NinovaFile): Promise<NinovaFile[] | null> {
+  if (f.kind === 'klasor') return folderRows(f); // known folder: cached, refreshed quietly
   const r = await fetchNinovaFile(f);
   if ('rows' in r) return r.rows;
   await saveAndShare(r.name, r.bytes, r.mime);
   return null;
 }
 
+const folderRows = (f: NinovaFile) => cached(`ninova:${f.href}`, async () => {
+  const r = await fetchNinovaFile(f);
+  if (!('rows' in r)) throw new Error('Klasör açılamadı');
+  return r.rows;
+});
+
 // Selected files and folders (recursively) → one zip → share sheet, like the web's "Tüm Dosyaları İndir (ZIP)".
-// shortcut: held in memory and capped at MAX_ZIP files; stream to disk if whole courses of big files are needed.
-const MAX_ZIP = 300;
+// shortcut: held in memory and capped at MAX_ZIP files / MAX_ZIP_BYTES; stream to disk if whole courses of big files are needed.
+const MAX_ZIP = 300, MAX_ZIP_BYTES = 150 * 1024 * 1024;
 export async function zipNinovaFiles(items: NinovaFile[], zipName: string) {
   const out: Record<string, Uint8Array> = {};
+  let total = 0;
   const add = async (list: NinovaFile[], dir: string) => {
     for (let i = 0; i < list.length; i += 4) await Promise.all(list.slice(i, i + 4).map(async (f) => {
       if (Object.keys(out).length >= MAX_ZIP) throw new Error(`En fazla ${MAX_ZIP} dosya indirilebilir, daha az seç`);
@@ -718,6 +819,7 @@ export async function zipNinovaFiles(items: NinovaFile[], zipName: string) {
       if ('rows' in r) return add(r.rows, `${dir}${f.name.replace(/[\\/:*?"<>|]/g, '_')}/`);
       let n = `${dir}${r.name.replace(/[\\/:*?"<>|]/g, '_')}`;
       for (let k = 2; out[n]; k++) n = n.replace(/(\.[^./]+)?$/, ` (${k})$1`); // same name twice
+      if ((total += r.bytes.length) > MAX_ZIP_BYTES) throw new Error(`Toplam boyut ${MAX_ZIP_BYTES >> 20} MB'ı aşıyor, daha az dosya seç`);
       out[n] = r.bytes;
     }));
   };
@@ -785,11 +887,12 @@ const DAY = 24 * 60 * 60 * 1000;
 async function psv(name: string): Promise<string[][]> {
   const key = `ituhelper:${name}`;
   const cached = await AsyncStorage.getItem(key).catch(() => null);
-  if (cached) {
-    const { t, rows } = JSON.parse(cached);
-    if (Date.now() - t < DAY) return rows;
-  }
-  const text = await (await fetch(`${ituhelperioBASE}/${name}`)).text();
+  const old = cached ? JSON.parse(cached) : null;
+  if (old && Date.now() - old.t < DAY) return old.rows;
+  // A 404/429 page must not be cached as data for a day; keep serving the old copy if there is one.
+  const r = await fetch(`${ituhelperioBASE}/${name}`).catch(() => null);
+  if (!r?.ok) { if (old) return old.rows; throw new Error('Ders verisi indirilemedi, tekrar dene'); }
+  const text = await r.text();
   const rows = text.split('\n').filter(Boolean).map((l) => l.split('|').map((c) => c.trim()));
   AsyncStorage.setItem(key, JSON.stringify({ t: Date.now(), rows })).catch(() => {});
   return rows;

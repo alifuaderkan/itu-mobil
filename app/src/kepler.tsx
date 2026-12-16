@@ -2,8 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { ActivityIndicator, Banner, Button, Card, Chip, HelperText, Icon, IconButton, List, Searchbar, Text, TextInput, useTheme } from 'react-native-paper';
-import { BarSpace, Header, Hero, Lazy, ListGroup, LoadScroll, Meter, Pill, type Tone, useLoad, useTone } from './ui';
-import { findExamSeat, type SeatResult, type AkademikDurum, type CatalogCourse as Course, type Donem, type DonemIciNot, type Final, type HarfNotu, type KayitliSinif, kepler, type MezunDers, saveAndShare, searchCourses, unlocks } from './api';
+import { BarSpace, Header, Hero, Lazy, ListGroup, LoadScroll, Meter, Pill, type LoadMode, type Tone, useLoad, useQuiet, useTone } from './ui';
+import { cached, fresh, findExamSeat, type SeatResult, type AkademikDurum, type CatalogCourse as Course, type Donem, type DonemIciNot, type Final, type HarfNotu, type KayitliSinif, kepler, type MezunDers, saveAndShare, searchCourses, unlocks } from './api';
 import { allowedUrl, type Att, attendance, termWeeks, validNo, GRADE_POINTS, GRADES, gradedCredits, MIN_RATE, type Planned, prereqGroups, simulate, take } from './logic';
 
 // ─── GradesScreen ────────────────────────────────────────────────────────────────────────────────────────
@@ -18,7 +18,8 @@ const shortDays = (s: string) => sessions(s).map((x) => x.time.replace(/^(\S{3})
 const num = (n: number | string | null | undefined) => (n == null ? '–' : String(n));
 
 // Semesters (newest first), GPA of the last graded semester, this term's classes A→Z. Prefetched at app start.
-export async function fetchKepler() {
+export const fetchKepler = () => cached('kepler', fetchKeplerLive);
+async function fetchKeplerLive() {
   const ds = [...await kepler.donemler()].sort((a, b) => b.akademikDonemId - a.akademikDonemId);
   const last = ds.find((d) => d.sonAkademikDurumDonemId) ?? ds[1] ?? ds[0];
   const [st, sc] = await Promise.all([last && kepler.akademikDurum(last.akademikDonemId), ds[0] && kepler.siniflar(ds[0].akademikDonemId)]);
@@ -33,22 +34,24 @@ export function GradesScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true); setError(null);
+  const load = useCallback(async (mode?: LoadMode) => {
+    if (mode !== 'quiet') setLoading(true);
+    setError(null);
     try {
-      const { ds, st, sc } = await (take<Awaited<ReturnType<typeof fetchKepler>>>('kepler') ?? fetchKepler());
+      const { ds, st, sc } = await ((mode === 'force' ? undefined : take<Awaited<ReturnType<typeof fetchKepler>>>('kepler')) ?? fresh(mode === 'force', fetchKepler));
       setDonemler(ds); setDurum(st); setSiniflar(sc);
     } catch (e: any) { setError(e?.message ?? 'Notlar yüklenemedi'); }
     setLoading(false);
   }, []);
 
   useEffect(() => { load(); }, [load]);
+  useQuiet(load);
 
   return (
     <View style={styles.flex}>
       <Header title="Kepler" />
-      <ScrollView refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}>
-        {error && <Banner visible actions={[{ label: 'Tekrar dene', onPress: load }]}>{error}</Banner>}
+      <ScrollView refreshControl={<RefreshControl refreshing={loading} onRefresh={() => load('force')} />}>
+        {error && <Banner visible actions={[{ label: 'Tekrar dene', onPress: () => load('force') }]}>{error}</Banner>}
         {durum && (
           <Card style={styles.card} mode="contained"
             theme={{ colors: { surfaceVariant: theme.colors.secondaryContainer, onSurface: theme.colors.onSecondaryContainer } }}>

@@ -2,9 +2,31 @@
 // build N → 1.<N/10>.<N%10>, e.g. 17 → 1.1.7, 23 → 1.2.3.
 const OTA_URL = 'https://itu-ota.alifuaderkan.workers.dev/manifest';
 
+// Plain HTTP only for the ITU radio (stream + "now playing"), which has no HTTPS; everything else must be HTTPS.
+const { withAndroidManifest, withDangerousMod } = require('expo/config-plugins');
+const fs = require('fs'), path = require('path');
+const NETWORK_CONFIG = `<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+  <base-config cleartextTrafficPermitted="false" />
+  <domain-config cleartextTrafficPermitted="true">
+    <domain includeSubdomains="false">160.75.86.29</domain>
+    <domain includeSubdomains="false">eskiweb.radyo.itu.edu.tr</domain>
+  </domain-config>
+</network-security-config>
+`;
+const radioOnlyCleartext = (config) => withDangerousMod(withAndroidManifest(config, (c) => {
+  c.modResults.manifest.application[0].$['android:networkSecurityConfig'] = '@xml/network_security_config';
+  return c;
+}), ['android', (c) => {
+  const dir = path.join(c.modRequest.platformProjectRoot, 'app/src/main/res/xml');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'network_security_config.xml'), NETWORK_CONFIG);
+  return c;
+}]);
+
 module.exports = ({ config }) => {
   const build = Number(process.env.GITHUB_RUN_NUMBER) || 1;
-  return {
+  return radioOnlyCleartext({
     ...config,
     version: `1.${Math.floor(build / 10)}.${build % 10}`,
     android: { ...config.android, versionCode: build },
@@ -19,5 +41,5 @@ module.exports = ({ config }) => {
       codeSigningCertificate: './certs/certificate.pem',
       codeSigningMetadata: { keyid: 'main', alg: 'rsa-v1_5-sha256' },
     },
-  };
+  });
 };

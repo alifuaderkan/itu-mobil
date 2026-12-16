@@ -288,7 +288,7 @@ console.log('upload ok');
 // ── exam seat: hall-list PDF search on a synthetic PDF (Muhlis Anıl Özkan)
 {
 const assert = strict;
-const { pdfPages, findSeats, hasDigits, validNo, allowedUrl, pdfLinks, contentText } = logic;
+const { pdfPages, findSeats, hasDigits, validNo, allowedUrl, pdfLinks, contentText, loginTargetOk } = logic;
 const inflate = (b) => new Uint8Array(zlib.inflateSync(b));
 const enc = (s) => new TextEncoder().encode(s);
 const cat = (...p) => { const o = new Uint8Array(p.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of p) { o.set(x, i); i += x.length; } return o; };
@@ -318,6 +318,10 @@ assert.ok(validNo('110200037') && !validNo('1102') && !validNo('11020003x'));
 assert.ok(allowedUrl('https://econ.itu.edu.tr/x.pdf') && allowedUrl('https://itu.edu.tr/a'));
 for (const bad of ['http://econ.itu.edu.tr/x.pdf', 'https://evil.com/itu.edu.tr', 'https://itu.edu.tr.evil.com/x', 'https://ninova.itu.edu.tr/x', 'file:///etc/passwd', 'junk'])
   assert.equal(allowedUrl(bad), null, bad);
+// The password form is only ever posted to https on an ITU host.
+assert.ok(loginTargetOk('https://girisv3.itu.edu.tr/Login.aspx') && loginTargetOk('https://itu.edu.tr/x'));
+for (const bad of ['http://girisv3.itu.edu.tr/', 'https://itu.edu.tr.evil.com/', 'https://evilitu.edu.tr/', 'https://evil.com/?itu.edu.tr', 'junk'])
+  assert.ok(!loginTargetOk(bad), bad);
 assert.deepEqual(pdfLinks('<a href="/a/b.pdf?x=1&amp;y=2">1</a><a href="https://evil.com/c.pdf">2</a><a href="d.html">3</a><a href="/a/b.pdf?x=1&y=2">dup</a>', 'https://econ.itu.edu.tr/duyuru/s1'),
   ['https://econ.itu.edu.tr/a/b.pdf?x=1&y=2']);
 console.log('exam seat ok');
@@ -420,4 +424,31 @@ strict.equal(logic.hash32(''), 0x811c9dc5); strict.equal(logic.hash32('a'), 0xe4
   console.log('today lessons ok');
 }
 
+{
+  let u = {};
+  for (const k of ['food', 'food', 'ninova', 'food']) u = logic.bumpUsage(u, k);
+  strict.deepEqual(logic.rankedUsage(u), ['food', 'ninova']);
+  for (let i = 0; i < 200; i++) u = logic.bumpUsage(u, 'kepler'); // habits change: the new favourite overtakes
+  strict.equal(logic.rankedUsage(u)[0], 'kepler');
+  console.log('usage ok');
+}
+
+// girisv3 walk: what to do with each page, and the leave-request date fields.
+{
+  const base = 'https://girisv3.itu.edu.tr/Login.aspx?x=1';
+  strict.deepEqual(logic.loginStep('<form method="post" action="Login.aspx?x=1&amp;y=2"><input name="ctl00$ContentPlaceHolder1$tbPassword" type="password"></form>', base),
+    { step: 'password', action: 'https://girisv3.itu.edu.tr/Login.aspx?x=1&y=2' });
+  strict.deepEqual(logic.loginStep('<meta http-equiv="refresh" content="0; url=/next?a=1">', base), { step: 'hop', url: 'https://girisv3.itu.edu.tr/next?a=1' });
+  strict.deepEqual(logic.loginStep("<script>location.href='https://ninova.itu.edu.tr/x'</script>", base), { step: 'hop', url: 'https://ninova.itu.edu.tr/x' });
+  strict.deepEqual(logic.loginStep('<form action="https://ninova.itu.edu.tr/cb"><input type="hidden" name="a" value="1"></form>', base), { step: 'post', action: 'https://ninova.itu.edu.tr/cb' });
+  strict.equal(logic.loginStep('<form action="/s"><input type="text" name="q"></form>', base), null); // a form that needs typing is not auto-posted
+  strict.equal(logic.loginStep('<p>hello</p>', base), null);
+  strict.equal(logic.izinIso('5.1.2026'), '2026-01-05');
+  strict.equal(logic.izinIso('25.12.2026'), '2026-12-25');
+  const d = logic.izinDates('End', '5.1.2026');
+  strict.equal(d.RadDatePickerEndDate, '2026-01-05');
+  strict.equal(d['RadDatePickerEndDate$dateInput'], '5.1.2026');
+  strict.equal(JSON.parse(d.RadDatePickerEndDate_dateInput_ClientState).valueAsString, '2026-01-05-00-00-00');
+  console.log('login steps + izin dates ok');
+}
 console.log('all logic tests passed');

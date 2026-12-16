@@ -55,7 +55,10 @@ async function collect(withKepler: boolean) {
 }
 
 // Deadline reminders: one per open assignment, 24 h before; rescheduled each run (identifier = OdevId, so no dupes).
+// Reminders whose assignment is gone from the list (deleted by the instructor) are cancelled.
 async function scheduleDeadlines(odevler: any[]) {
+  const live = new Set(odevler.map((o) => `deadline-${o.OdevId}`));
+  for (const n of await Notifications.getAllScheduledNotificationsAsync()) if (n.identifier.startsWith('deadline-') && !live.has(n.identifier)) await Notifications.cancelScheduledNotificationAsync(n.identifier);
   for (const o of odevler) {
     const at = +parseDate(o.OdevTeslimBitis) - DAY;
     if (at <= Date.now()) continue;
@@ -67,7 +70,11 @@ async function scheduleDeadlines(odevler: any[]) {
   }
 }
 
-export async function runCheck() {
+// App start and the background task can fire together; a second run would read the same state and notify twice.
+let running: Promise<void> | null = null;
+export const runCheck = () => running ??= check().finally(() => { running = null; });
+
+async function check() {
   if (!(await loadSaved())) return;
   const raw = await AsyncStorage.getItem(STATE);
   const state = raw ? JSON.parse(raw) : null;
