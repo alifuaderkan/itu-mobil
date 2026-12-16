@@ -100,19 +100,21 @@ const styles = StyleSheet.create({
 
 // ─── AttendanceScreen ────────────────────────────────────────────────────────────────────────────────────
 const toneOf = (a: Att | null): Tone => (!a ? 'muted' : a.left < 0 ? 'bad' : a.left <= 2 ? 'warn' : 'ok');
-const pct = (n: number) => `%${Math.round(n)}`;
+export const pct = (n: number) => `%${Math.round(n)}`;
 
 // This term's classes: attendance rate so far, hours missed, and how many more the %70 rule allows.
+export async function fetchAttendance() {
+  const ds = [...await kepler.donemler()].sort((a, b) => b.akademikDonemId - a.akademikDonemId);
+  const sc = await kepler.siniflar(ds[0].akademikDonemId);
+  const ys = await Promise.all(sc.map((s) => kepler.yoklama(s.sinifId).catch(() => null)));
+  const weeks = termWeeks(ds[0].donemKodu);
+  const rows = sc.map((s, i) => ({ s, a: attendance(ys[i]?.katilim, ys[i]?.yoklamaHaftaListe, weeks) }));
+  // Most at risk first; courses without data last.
+  return rows.sort((x, y) => (x.a?.left ?? 1e9) - (y.a?.left ?? 1e9));
+}
+
 export function AttendanceScreen() {
-  const state = useLoad(async () => {
-    const ds = [...await kepler.donemler()].sort((a, b) => b.akademikDonemId - a.akademikDonemId);
-    const sc = await kepler.siniflar(ds[0].akademikDonemId);
-    const ys = await Promise.all(sc.map((s) => kepler.yoklama(s.sinifId).catch(() => null)));
-    const weeks = termWeeks(ds[0].donemKodu);
-    const rows = sc.map((s, i) => ({ s, a: attendance(ys[i]?.katilim, ys[i]?.yoklamaHaftaListe, weeks) }));
-    // Most at risk first; courses without data last.
-    return rows.sort((x, y) => (x.a?.left ?? 1e9) - (y.a?.left ?? 1e9));
-  });
+  const state = useLoad(fetchAttendance);
   const tone = useTone();
   const rows = state.data ?? [];
   const known = rows.flatMap((r) => (r.a ? [r.a] : []));
@@ -470,22 +472,24 @@ const gpaStyles = StyleSheet.create({
 });
 
 // ─── FinalsScreen ────────────────────────────────────────────────────────────────────────────────────────
-type Exam = { f: Final; start: Date; days: number };
-const time = (d: Date) => d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
-const room = (f: Final) => f.finalMekanList?.map((m) => m.derslikKodu).filter(Boolean).join(', ') || 'Derslik belli değil';
-const daysLabel = (n: number) => (n <= 0 ? 'Bugün' : n === 1 ? 'Yarın' : `${n} gün`);
+export type Exam = { f: Final; start: Date; days: number };
+export const time = (d: Date) => d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+export const room = (f: Final) => f.finalMekanList?.map((m) => m.derslikKodu).filter(Boolean).join(', ') || 'Derslik belli değil';
+export const daysLabel = (n: number) => (n <= 0 ? 'Bugün' : n === 1 ? 'Yarın' : `${n} gün`);
 const finalsToneOf = (n: number): Tone => (n <= 1 ? 'bad' : n <= 3 ? 'warn' : 'info');
 
 // Upcoming finals of the current term (Kepler dates are local time, no offset), soonest first.
+export async function fetchFinals(): Promise<Exam[]> {
+  const ds = [...await kepler.donemler()].sort((a, b) => b.akademikDonemId - a.akademikDonemId);
+  const list = await kepler.finalTakvimi(ds[0].akademikDonemId);
+  const now = Date.now(), today = new Date().setHours(0, 0, 0, 0);
+  return list.filter((f) => new Date(f.bitisTarihi).getTime() >= now)
+    .map((f) => { const start = new Date(f.baslangicTarihi); return { f, start, days: Math.round((new Date(start).setHours(0, 0, 0, 0) - today) / 86400000) }; })
+    .sort((a, b) => a.start.getTime() - b.start.getTime());
+}
+
 export function FinalsScreen() {
-  const state = useLoad(async (): Promise<Exam[]> => {
-    const ds = [...await kepler.donemler()].sort((a, b) => b.akademikDonemId - a.akademikDonemId);
-    const list = await kepler.finalTakvimi(ds[0].akademikDonemId);
-    const now = Date.now(), today = new Date().setHours(0, 0, 0, 0);
-    return list.filter((f) => new Date(f.bitisTarihi).getTime() >= now)
-      .map((f) => { const start = new Date(f.baslangicTarihi); return { f, start, days: Math.round((new Date(start).setHours(0, 0, 0, 0) - today) / 86400000) }; })
-      .sort((a, b) => a.start.getTime() - b.start.getTime());
-  });
+  const state = useLoad(fetchFinals);
   const t = useTheme();
   const rows = state.data ?? [];
   const [next, ...rest] = rows;

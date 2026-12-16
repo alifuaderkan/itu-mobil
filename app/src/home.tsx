@@ -6,6 +6,8 @@ import { ituLive, kartHome, KK, type LoginSession, NO_COOKIE_MODAL, type Odev, t
 import { fmtDate, foodIcon, type Kart, parseDate, parseTL } from './logic';
 import { BarSpace, DrawerCtx, Header, Kitty, ListGroup, LoadScroll, useHue, useLoad, WebModal } from './ui';
 import { byKey, MODULES } from './app';
+import { daysLabel, fetchAttendance, fetchFinals, pct, room, time } from './kepler';
+import { nextIdx } from './campus';
 import { useSettings } from './settings';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -131,6 +133,76 @@ async function todayMenu(): Promise<Food> {
 }
 
 // Bento home: big tonal tiles (Material 3 Expressive shapes) that open their module on tap.
+// ─── optional home blocks: each loads its own data, and only while it is switched on ──────────────────────
+function InfoCard({ icon, title, go, children }: { icon: string; title: string; go: () => void; children: ReactNode }) {
+  const c = useTheme().colors;
+  return (
+    <Pressable onPress={go} accessibilityRole="button" accessibilityLabel={title} android_ripple={{ foreground: true }}
+      style={[homeStyles.card, { backgroundColor: c.elevation.level2 }]}>
+      <View style={homeStyles.laterRow}>
+        <Icon source={icon} size={18} color={c.primary} />
+        <Text variant="labelLarge" style={[homeStyles.flex, { color: c.primary }]}>{title}</Text>
+        <Icon source="chevron-right" size={18} color={c.onSurfaceVariant} />
+      </View>
+      {children}
+    </Pressable>
+  );
+}
+
+function RingBlock({ go }: { go: () => void }) {
+  const s = useLoad(() => ituLive.getShuttleTimes());
+  const info = s.data?.StudentShuttleInformation, c = useTheme().colors;
+  const routes = info ? ([[info.Rota1Title, info.Rota1], [info.Rota2Title, info.Rota2]] as const) : [];
+  return (
+    <InfoCard icon="bus" title="Ring" go={go}>
+      {!info ? <Text style={{ color: c.onSurfaceVariant }}>{s.error ?? 'Yükleniyor…'}</Text> : routes.map(([title, times]) => {
+        const i = nextIdx(times);
+        return (
+          <View key={title} style={homeStyles.laterRow}>
+            <Text variant="bodyMedium" numberOfLines={1} style={[homeStyles.flex, { color: c.onSurface }]}>{title}</Text>
+            <Text variant="titleMedium" style={{ color: c.onSurface }}>{i < 0 ? 'Sefer kalmadı' : times[i]}</Text>
+          </View>
+        );
+      })}
+    </InfoCard>
+  );
+}
+
+function ExamBlock({ go }: { go: () => void }) {
+  const s = useLoad(fetchFinals), c = useTheme().colors, next = s.data?.[0];
+  return (
+    <InfoCard icon="calendar-clock-outline" title="Sıradaki final" go={go}>
+      {next ? (
+        <>
+          <Text variant="headlineSmall" style={[homeStyles.bold, { color: c.onSurface }]}>{daysLabel(next.days)} · {time(next.start)}</Text>
+          <Text variant="bodyMedium" numberOfLines={1} style={{ color: c.onSurface }}>{next.f.dersKodu} · {next.f.dersAdiTR}</Text>
+          <Text variant="bodySmall" style={{ color: c.onSurfaceVariant }}>{room(next.f)}</Text>
+        </>
+      ) : <Text style={{ color: c.onSurfaceVariant }}>{s.error ?? (s.loading ? 'Yükleniyor…' : 'Yaklaşan final sınavı yok.')}</Text>}
+    </InfoCard>
+  );
+}
+
+function AttendanceBlock({ go }: { go: () => void }) {
+  const s = useLoad(fetchAttendance), c = useTheme().colors;
+  const known = (s.data ?? []).flatMap((r) => (r.a ? [r.a] : []));
+  const held = known.reduce((n, a) => n + a.held, 0), attended = known.reduce((n, a) => n + a.attended, 0);
+  const worst = s.data?.[0]?.a ? s.data[0] : null;
+  return (
+    <InfoCard icon="account-check-outline" title="Devamsızlık" go={go}>
+      {known.length ? (
+        <>
+          <Text variant="headlineSmall" style={[homeStyles.bold, { color: c.onSurface }]}>{held ? pct((attended / held) * 100) : '–'} katılım</Text>
+          {worst?.a && <Text variant="bodyMedium" style={{ color: c.onSurface }}>
+            {worst.a.left < 0 ? `${worst.s.bransKodu} ${worst.s.dersKodu} sınırı aştı`
+              : worst.a.left <= 2 ? `En az hak: ${worst.s.bransKodu} ${worst.s.dersKodu} · ${worst.a.left} saat kaldı` : 'Hiçbir derste risk yok'}
+          </Text>}
+        </>
+      ) : <Text style={{ color: c.onSurfaceVariant }}>{s.error ?? (s.loading ? 'Yükleniyor…' : 'Yoklama verisi yok.')}</Text>}
+    </InfoCard>
+  );
+}
+
 export function HomeScreen({ session, go, gno, unread }: Props) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
@@ -226,6 +298,9 @@ export function HomeScreen({ session, go, gno, unread }: Props) {
         ))}
       </View>
     ),
+    ring: <RingBlock key="ring" go={() => go('ring')} />,
+    sinav: <ExamBlock key="sinav" go={() => go('finals')} />,
+    devam: <AttendanceBlock key="devam" go={() => go('attendance')} />,
     hizmetler: <ServicesButton key="hizmetler" onPress={openDrawer} />,
   };
   // Tiles that sit next to each other form one row (teslim tall on the left, the small ones stacked beside it).
