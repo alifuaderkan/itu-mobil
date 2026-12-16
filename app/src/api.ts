@@ -123,6 +123,10 @@ export class ItuClient {
   getNotifications() {
     return this.call<ApiResult & { NotificationList: Notification[]; CountUnread: number }>('GetPersonNotificationList', {}, { auth: true });
   }
+  // The list cuts ContentText at ~160 chars ("..."); this returns the full text.
+  getNotification(id: number) {
+    return this.call<ApiResult & { Notification: Notification }>('GetNotificationByNotificationIdAndPerson', { NotificationId: id }, { auth: true });
+  }
   // Same calls as the official app: NotificationId = NotificationObjectId; "All" takes no extra params.
   markNotificationRead(id: number) {
     return this.call<ApiResult>('UpdateNotificationReadStatus', { NotificationId: id }, { auth: true });
@@ -465,8 +469,11 @@ export const kepler = {
   donemIci: (s: number) => api<{ sinifDonemIciNotListesi: DonemIciNot[] }>(`Sinif/SinifDonemIciNotListesi/${s}`).then((r) => r.sinifDonemIciNotListesi ?? []),
   yoklama: (s: number) => api<{ sinifOgrenciYoklama: Yoklama }>(`sinif/SinifOgrenciYoklama/${s}`).then((r) => r.sinifOgrenciYoklama),
   finalTakvimi: (d: number) => api<{ finalBilgiList: Final[] }>(`takvim/FinalTakvimi?donemId=${d}`).then((r) => r.finalBilgiList ?? []),
-  programlar: () => api<{ ogrenciProgramBilgiListesi: { ogrenciProgramId: number }[] }>('OgrenciProgamListesi/').then((r) => r.ogrenciProgramBilgiListesi ?? []),
+  programlar: () => api<{ ogrenciProgramBilgiListesi: { ogrenciProgramId: number; programAdi: string }[] }>('OgrenciProgamListesi/').then((r) => r.ogrenciProgramBilgiListesi ?? []),
   mezuniyet: (programId: number) => api<{ mezuniyetimeNeKaldiBilgi: Mezuniyet | null }>(`MezuniyetimeNeKaldi/${programId}`).then((r) => r.mezuniyetimeNeKaldiBilgi),
+  // A department change leaves two programs (the portal shows a tab each); the old one may hold the credits.
+  mezuniyetler: async () => (await Promise.all((await kepler.programlar()).map(async (p) => ({ ad: p.programAdi, m: await kepler.mezuniyet(p.ogrenciProgramId) }))))
+    .filter((x): x is { ad: string; m: Mezuniyet } => !!x.m),
   // Transcript preview PDF: { belgeAsByteArray: base64 }.
   transkript: () => api<{ belgeAsByteArray: string }>('Belgeler/TranskriptOnizleme').then((r) => r.belgeAsByteArray),
 };

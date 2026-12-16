@@ -129,6 +129,10 @@ export function NotificationsScreen({ onUnread }: { onUnread: (n: number) => voi
 
   // Optimistic: flip locally, roll back if the server refuses.
   const markRead = (n: Notification) => {
+    if (/(\.\.\.|…)\s*$/.test(n.ContentText ?? '')) ituLive.getNotification(n.NotificationObjectId).then((r) => {
+      const full = r.Notification?.ContentText;
+      if (full) setItems((xs) => xs.map((x) => x.NotificationObjectId === n.NotificationObjectId ? { ...x, ContentText: full } : x));
+    }).catch(() => {}); // keep the short text offline
     if (n.IsRead) return;
     const set = (v: boolean) => {
       setItems((xs) => xs.map((x) => x.NotificationObjectId === n.NotificationObjectId ? { ...x, IsRead: v } : x));

@@ -55,7 +55,7 @@ Resmî uygulama mobil Ninova'da salt-okunur, notlar için tarayıcıya gönderir
 - 🎓 **Kepler** — GNO, dönem ortalaması, dönem içi notlar (ağırlık, sınıf ortalaması, sıralama), dönem dönem harf notları, ders saatleri ve derslikler.
 - 📋 **Devamsızlık** — her dersin katılım yüzdesi ve %70 sınırına göre **kaç saat daha devamsızlık hakkın kaldığı**; en riskli ders en üstte.
 - 📝 **Final takvimi** — yaklaşan finaller tarih, saat, derslik ve kalan günle.
-- 🎓 **Mezuniyet** — tamamlanan / gereken kredi, ders, İngilizce kredi ve staj günü; kalan dersler yarıyıla göre, bu dönem aldıkların işaretli; transkripti PDF olarak aç veya paylaş.
+- 🎓 **Mezuniyet** — tamamlanan / gereken kredi, ders, İngilizce kredi ve staj günü; kalan dersler yarıyıla göre, bu dönem aldıkların işaretli; transkripti PDF olarak aç veya paylaş. Bölüm değiştirdiysen her programın ayrı sekmesi var.
 - 🧮 **GPA simülatörü** — mevcut GNO'nun üstüne planladığın dersleri ve notları ekle, yeni ortalamayı gör.
 - 📅 **Akademik takvim** — İTÜ'nün resmî takvimi; yaklaşan tarihler öne, geçmiş istersen.
 - 🚪 **Boş sınıflar** — seçtiğin binada şu an ders olmayan derslikler ve ne zamana kadar boş oldukları.
@@ -64,7 +64,7 @@ Resmî uygulama mobil Ninova'da salt-okunur, notlar için tarayıcıya gönderir
 - 🛏️ **Yurt** — aylık borçlar, her borcun dekontu yüklendi mi, onay bekleyen dekontlar ve izinler (portalla birebir); dekontu olmayan borca fotoğraf/PDF olarak dekont yükleme.
 - 🍽️ **Yemekhane** — 1 ay ileriye öğle/akşam/vegan menü, kalori ve makrolar, alerjenler, yemeğe özel ikonlar; toplam kalori seçtiğin tatlı/salata/içeceğe göre hesaplanır.
 - 🚌 **Ring** — sıradaki sefer, tam sefer çizelgesi ve araçların canlı konumu.
-- 🔔 **Bildirimler** — İTÜ bildirimleri (okundu / tümünü okundu), arka planda yeni not-ödev-duyuru kontrolü, teslimden 1 gün önce hatırlatma.
+- 🔔 **Bildirimler** — İTÜ bildirimleri (tam metin, okundu / tümünü okundu), arka planda yeni not-ödev-duyuru kontrolü, teslimden 1 gün önce hatırlatma.
 - 🗺️ **Harita**, 📻 **İTÜ Radyo** (şu an çalan parça ile), 🔎 **Rehber**, 💊 **Nöbetçi eczane**, ❓ **Yardım (SSS)**, 🚨 **Acil durum telefonları**, 🔗 İTÜ bağlantıları.
 - ⬆️ **Uygulama içi güncelleme** — küçük değişiklikler ~2 MB'lık imzalı güncelleme olarak açılışta kendiliğinden gelir; büyük sürümler GitHub Releases'ten indirilip kurulur.
 - 🎨 Material 3 Expressive: kutu (bento) düzeninde ana sayfa — en yakın teslim, GNO, bildirimler tek bakışta; yüzen alt menü, her modülün kendi canlı rengi (duvar kağıdı rengiyle uyumlanır), açık/koyu tema, kaydırmalı yan menü, alt menüyü seç ve sırala, çevrimdışıyken son veriler.

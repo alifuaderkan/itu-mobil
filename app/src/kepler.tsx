@@ -285,14 +285,18 @@ function Tile({ label, value, of, ratio }: { label: string; value: string; of?: 
 // (grouped by semester). Plus the transcript preview PDF.
 export function GraduationScreen() {
   const state = useLoad(async () => {
-    const [p] = await kepler.programlar();
-    if (!p) throw new Error('Program bilgisi bulunamadı');
-    return kepler.mezuniyet(p.ogrenciProgramId);
+    const ps = await kepler.mezuniyetler();
+    if (!ps.length) throw new Error('Program bilgisi bulunamadı');
+    return ps;
   });
   const t = useTheme();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const m = state.data;
+  const [pick, setPick] = useState<number | null>(null);
+  const ps = state.data ?? [];
+  // Default to the program with the most credits, not the first (after a department change the first can be empty).
+  const best = ps.reduce((b, x, i) => (x.m.metKrediTotal > ps[b].m.metKrediTotal ? i : b), 0);
+  const m = ps[pick ?? best]?.m;
   const plan = m?.dersPlaniVM ?? {};
   const need = plan.gerekliMezuniyetKredisi;
   const missing = (m?.checkMetMezuniyetList ?? []).filter((c) => !c.isMet);
@@ -312,6 +316,11 @@ export function GraduationScreen() {
       <LoadScroll state={state} empty={!m && !state.loading && 'Veri yok.'}>
         {m && (
           <View style={graduationStyles.body}>
+            {ps.length > 1 && (
+              <View style={graduationStyles.programs}>
+                {ps.map((x, i) => <Chip key={i} selected={i === (pick ?? best)} showSelectedOverlay onPress={() => setPick(i)}>{x.ad}</Chip>)}
+              </View>
+            )}
             <Hero icon="school-outline" title="Mezuniyet kredisi" value={n(m.metKrediTotal)} suffix={need ? `/ ${n(need)}` : undefined}
               side={{ label: 'GNO', value: m.gpa ? m.gpa.toFixed(2).replace('.', ',') : '–' }}>
               {!!need && (
@@ -359,6 +368,7 @@ export function GraduationScreen() {
 }
 
 const graduationStyles = StyleSheet.create({
+  programs: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   flex: { flex: 1 },
   body: { padding: 12, gap: 12 },
   tiles: { flexDirection: 'row', gap: 12 },
@@ -380,8 +390,8 @@ export function GpaScreen() {
   // Cumulative credits come from the graduation check list (see gradedCredits); missing → only the term view works.
   const state = useLoad(async () => {
     const [k, m] = await Promise.all([fetchKepler(),
-      kepler.programlar().then(([p]) => (p ? kepler.mezuniyet(p.ogrenciProgramId) : null)).catch(() => null)]);
-    return { ...k, total: m ? gradedCredits(m.checkMetMezuniyetList ?? []) : 0 };
+      kepler.mezuniyetler().catch(() => [])]);
+    return { ...k, total: Math.max(0, ...m.map((x) => gradedCredits(x.m.checkMetMezuniyetList ?? []))) };
   });
   const t = useTheme();
   const tone = useTone();
