@@ -682,15 +682,17 @@ const helpStyles = StyleSheet.create({ flex: { flex: 1 }, search: { margin: 12 }
 
 // ─── YurtScreen ──────────────────────────────────────────────────────────────────────────────────────────
 // Columns that are just action links on the web page (no value to show here).
+const AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 const SKIP = new Set(['Dekont Yükleme', 'Detay']);
 
-function Section({ title, table, dekont, onUpload, onView, onCancel }: { title: string; table: yurtTable | null; dekont?: DebtDekont[]; onUpload?: (key: string, row: string[]) => void; onView?: (doc: string) => void; onCancel?: (id: string, row: string[]) => void }) {
-  if (!table?.rows.length) return null;
+function Section({ title, table, dekont, onUpload, onView, onCancel, show }: { title: string; table: yurtTable | null; dekont?: DebtDekont[]; onUpload?: (key: string, row: string[]) => void; onView?: (doc: string) => void; onCancel?: (id: string, row: string[]) => void; show?: (ri: number) => boolean }) {
+  if (!table?.rows.some((_, ri) => show?.(ri) ?? true)) return null;
   const cols = table.headers.map((h, i) => [h, i] as const).filter(([h]) => !SKIP.has(h));
   return (
     <View>
       <List.Subheader>{title}</List.Subheader>
       {table.rows.map((row, ri) => {
+        if (show && !show(ri)) return null;
         const dk = dekont?.[ri];
         const pending = onCancel && /cancelVacationDemand\('(\d+)'/.exec(table.raw[ri])?.[1];
         return (
@@ -754,8 +756,24 @@ function IzinDialog({ onClose, onSend }: { onClose: () => void; onSend: (r: Para
 export function YurtScreen() {
   const y = useLoad(() => getYurt());
   const { run, snackbar } = useRun();
-  const [izin, setIzin] = useState(false);
+  const [izin, setIzin] = useState(false), [more, setMore] = useState(false);
   const d = y.data;
+  const pending = (i: number) => /cancelVacationDemand\(/.test(d?.izinTalepleri?.raw[i] ?? '');
+  const uploaded = (i: number) => !!d?.borcDekont[i]?.doc;
+  const view = (doc: string) => run('Dekont', () => openDekont(doc), 'açılıyor…');
+  const cancel = (id: string, row: string[]) => Alert.alert('Talebi geri çek', row.filter(Boolean).join(' · '), [
+    { text: 'Vazgeç', style: 'cancel' },
+    { text: 'Geri çek', style: 'destructive', onPress: () => run('İzin talebi', () => cancelIzin(d!.poolId!, id).finally(y.reload), 'geri çekiliyor…', 'Talep geri çekildi ✓') },
+  ]);
+  // The debt the top button uploads for: among debts still without a dekont, this month's, else the latest (İşlem Tarihi dd.mm.yyyy).
+  const target = (() => {
+    const t = d?.borclar, di = t?.headers.indexOf('İşlem Tarihi') ?? -1;
+    if (!t || di < 0) return null;
+    const open = t.rows.map((row, i) => ({ row, k: d!.borcDekont[i], ym: row[di].split('.').reverse().slice(0, 2).join('-') })).filter((x) => x.k?.field && !x.k.doc);
+    const now = new Date(), cur = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const x = open.find((o) => o.ym === cur) ?? open.sort((a, b) => b.ym.localeCompare(a.ym))[0];
+    return x ? { key: x.k.key, row: x.row, ay: AYLAR[+x.ym.slice(5) - 1] } : null;
+  })();
   const empty = d && !d.borclar?.rows.length && !d.dekontlar?.rows.length && !d.izinler?.rows.length && !d.izinTalepleri?.rows.length;
   const upload = async (key: string, row: string[]) => {
     const pick = await DocumentPicker.getDocumentAsync({ type: ['image/*', 'application/pdf'], copyToCacheDirectory: true });
@@ -771,20 +789,30 @@ export function YurtScreen() {
     <View style={yurtStyles.flex}>
       <Header title="Yurt" />
       <LoadScroll state={y} empty={empty ? 'Yurt kaydı bulunamadı.' : false}>
-        <Section title="Borç Bilgileri" table={d?.borclar ?? null} dekont={d?.borcDekont} onUpload={upload}
-          onView={(doc) => run('Dekont', () => openDekont(doc), 'açılıyor…')} />
-        <Section title="İşlenmiş Dekontlar" table={d?.islenmis ?? null} />
-        <Section title="Onay Bekleyen Dekontlar" table={d?.dekontlar ?? null} />
-        {/* The portal's own warning: dekonts are approved by hand and can sit "Ödenmedi" for a while. */}
-        {!!(d?.borclar?.rows.length || d?.dekontlar?.rows.length) && (
-          <Text variant="bodySmall" style={yurtStyles.note}>Borç ve dekont bilgileri sisteme geç aktarılabilir. Dekontun onaylanana kadar borç "Ödenmedi" görünür; sorun varsa Yurt Müdürlüğü ile görüş.</Text>
+        <View style={yurtStyles.top}>
+          {d?.poolId && <Button style={yurtStyles.flex} icon="calendar-plus" mode="contained" onPress={() => setIzin(true)}>İzin talebi oluştur</Button>}
+          {target ? (
+            <Button style={yurtStyles.flex} icon="file-upload-outline" mode="contained-tonal" onPress={() => upload(target.key, target.row)}>{target.ay} dekontunu yükle</Button>
+          ) : !!d?.borclar?.rows.length && (
+            <Button style={yurtStyles.flex} icon="check" mode="contained-tonal" disabled>Dekontlar yüklü</Button>
+          )}
+        </View>
+        <Section title="Geri çekilebilir izin talepleri" table={d?.izinTalepleri ?? null} onCancel={cancel} show={pending} />
+        <Section title="Yüklenen dekontlar" table={d?.borclar ?? null} dekont={d?.borcDekont} onView={view} show={uploaded} />
+        {more && (
+          <>
+            <Section title="Dekont bekleyen borçlar" table={d?.borclar ?? null} dekont={d?.borcDekont} onUpload={upload} show={(i) => !uploaded(i)} />
+            <Section title="İşlenmiş Dekontlar" table={d?.islenmis ?? null} />
+            <Section title="Onay Bekleyen Dekontlar" table={d?.dekontlar ?? null} />
+            {/* The portal's own warning: dekonts are approved by hand and can sit "Ödenmedi" for a while. */}
+            {!!(d?.borclar?.rows.length || d?.dekontlar?.rows.length) && (
+              <Text variant="bodySmall" style={yurtStyles.note}>Borç ve dekont bilgileri sisteme geç aktarılabilir. Dekontun onaylanana kadar borç "Ödenmedi" görünür; sorun varsa Yurt Müdürlüğü ile görüş.</Text>
+            )}
+            <Section title="İzinler" table={d?.izinler ?? null} />
+            <Section title="Diğer izin talepleri" table={d?.izinTalepleri ?? null} show={(i) => !pending(i)} />
+          </>
         )}
-        <Section title="İzinler" table={d?.izinler ?? null} />
-        <Section title="İzin Talepleri" table={d?.izinTalepleri ?? null} onCancel={(id, row) => Alert.alert('Talebi geri çek', row.filter(Boolean).join(' · '), [
-          { text: 'Vazgeç', style: 'cancel' },
-          { text: 'Geri çek', style: 'destructive', onPress: () => run('İzin talebi', () => cancelIzin(d!.poolId!, id).finally(y.reload), 'geri çekiliyor…', 'Talep geri çekildi ✓') },
-        ])} />
-        {d?.poolId && <Button icon="calendar-plus" mode="contained-tonal" style={yurtStyles.card} onPress={() => setIzin(true)}>İzin talebi oluştur</Button>}
+        {!!d && <Button style={yurtStyles.card} icon={more ? 'chevron-up' : 'chevron-down'} onPress={() => setMore(!more)}>{more ? 'Daha az göster' : 'Daha fazla göster'}</Button>}
       </LoadScroll>
       {izin && d?.poolId && (
         <Portal><IzinDialog onClose={() => setIzin(false)} onSend={(r) => {
@@ -801,6 +829,7 @@ const yurtStyles = StyleSheet.create({
   flex: { flex: 1 },
   card: { marginHorizontal: 12, marginBottom: 8 },
   label: { opacity: 0.6 },
+  top: { flexDirection: 'row', gap: 8, marginHorizontal: 12, marginVertical: 8 },
   note: { marginHorizontal: 16, marginVertical: 8, opacity: 0.7 },
   form: { gap: 10, paddingVertical: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
