@@ -51,7 +51,7 @@ Resmî uygulama mobil Ninova'da salt-okunur, notlar için tarayıcıya gönderir
 ## Özellikler
 
 - ✨ **Android'in kendi animasyonları** — ekran geçişleri Android 14'ün (AOSP) açılış/kapanış hareketiyle; alt sekmeler, açılan listeler ve yüklenen içerik yumuşak geçişle. Telefonda "Animasyonları kaldır" açıksa hepsi kapanır.
-- 📚 **Ninova** — tüm derslerin ödev, duyuru ve mesaj panoları tek akışta (ara, derse göre süz, sırala, yeni mesajları gör, konu aç, cevap yaz); bir ya da birkaç dosya seç → ödevi yükle (uzantı, 50 MB ve PDF imzası göndermeden önce denetlenir); yüklediklerini zip olarak indir; ders/sınıf dosyaları klasör klasör.
+- 📚 **Ninova** — tüm derslerin ödev, duyuru ve mesaj panoları tek akışta (ara, derse göre süz, sırala, yeni mesajları gör, konu aç, cevap yaz); bir ya da birkaç dosya seç → ödevi yükle (uzantı, 50 MB ve PDF imzası göndermeden önce denetlenir); yüklediklerini zip olarak indir; ders/sınıf dosyaları klasör klasör; dosya ve klasörleri işaretleyip ya da tümünü zip olarak indir.
 - 🎓 **Kepler** — GNO, dönem ortalaması, dönem içi notlar (ağırlık, sınıf ortalaması, sıralama), dönem dönem harf notları, ders saatleri ve derslikler.
 - 📋 **Devamsızlık** — her dersin katılım yüzdesi ve %70 sınırına göre **kaç saat daha devamsızlık hakkın kaldığı**; en riskli ders en üstte.
 - 📝 **Final takvimi** — yaklaşan finaller tarih, saat, derslik ve kalan günle.

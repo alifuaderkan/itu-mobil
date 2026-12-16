@@ -1,7 +1,7 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { Alert, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { Banner, Button, Chip, Dialog, HelperText, List, Menu, Portal, Searchbar, SegmentedButtons, Text, TextInput } from 'react-native-paper';
-import { type BoardThread, type Course, downloadSubmitted, type Duyuru, getThread, ituLive, listBoard, listCourses, listFiles, newThread, type NinovaFile, type Odev, openNinovaFile, openResourceFile, type Post, replyThread, uploadSubmission } from './api';
+import { Banner, Button, Checkbox, Chip, Dialog, HelperText, List, Menu, Portal, Searchbar, SegmentedButtons, Text, TextInput } from 'react-native-paper';
+import { type BoardThread, zipNinovaFiles, type Course, downloadSubmitted, type Duyuru, getThread, ituLive, listBoard, listCourses, listFiles, newThread, type NinovaFile, type Odev, openNinovaFile, openResourceFile, type Post, replyThread, uploadSubmission } from './api';
 import { cleanText, courseCounts, fmtDate, organize, parseDate, pruneSeen, seedSeen, type Seen, type SortMode, SORTS, take } from './logic';
 import { Accordion, BarSpace, Header, Lazy, LinkText, useRun } from './ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -61,7 +61,7 @@ const KIND: Record<string, { ext: string; icon: string }> = {
 const withExt = (name: string, ext: string) => (ext && !new RegExp(`\\.${ext}$`, 'i').test(name) ? `${name}.${ext}` : name);
 
 // A ?g link: a file opens the share sheet; a folder expands in place.
-function FileRow({ f, run }: { f: NinovaFile; run: Run }) {
+function FileRow({ f, run, picked, onPick }: { f: NinovaFile; run: Run; picked: boolean; onPick: () => void }) {
   const [children, setChildren] = useState<NinovaFile[] | null>(null);
   const k = f.kind ? KIND[f.kind] : undefined;
   const folder = children !== null || f.kind === 'klasor' || (!f.kind && /klasor|folder/i.test(f.name));
@@ -70,11 +70,30 @@ function FileRow({ f, run }: { f: NinovaFile; run: Run }) {
       <List.Item title={folder ? f.name : withExt(f.name, k?.ext ?? '')} titleNumberOfLines={2}
         description={[f.size, f.date].filter(Boolean).join(' · ')}
         left={(p) => <List.Icon {...p} icon={folder ? 'folder-outline' : k?.icon ?? 'file-outline'} />}
+        right={() => <Checkbox status={picked ? 'checked' : 'unchecked'} onPress={onPick} />}
+        onLongPress={onPick}
         onPress={() => children ? setChildren(null)
           : run(f.name, async () => { const sub = await openNinovaFile(f); if (sub) setChildren(sub); }, 'açılıyor…')} />
       {children && <View style={styles.indent}>
-        {children.length ? children.map((c) => <FileRow key={c.href} f={c} run={run} />) : <Text style={styles.pad}>Klasör boş.</Text>}
+        {children.length ? <FileList files={children} run={run} name={f.name} /> : <Text style={styles.pad}>Klasör boş.</Text>}
       </View>}
+    </View>
+  );
+}
+
+// A listing with the web's "Tümünü indir (ZIP)" plus a checkbox per row: the zip holds what is ticked (all if none).
+function FileList({ files, run, name }: { files: NinovaFile[]; run: Run; name: string }) {
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const toggle = (h: string) => setSel((s) => { const n = new Set(s); n.has(h) ? n.delete(h) : n.add(h); return n; });
+  const chosen = files.filter((f) => sel.has(f.href));
+  const items = chosen.length ? chosen : files;
+  return (
+    <View>
+      <List.Item title={chosen.length ? `Seçilenleri indir (${chosen.length}) · ZIP` : 'Tümünü indir (ZIP)'} titleStyle={styles.zip}
+        left={(p) => <List.Icon {...p} icon="folder-zip-outline" />}
+        right={() => (chosen.length ? <Button onPress={() => setSel(new Set())}>Temizle</Button> : null)}
+        onPress={() => run(name, () => zipNinovaFiles(items, name), 'zip hazırlanıyor…')} />
+      {files.map((f) => <FileRow key={f.href} f={f} run={run} picked={sel.has(f.href)} onPick={() => toggle(f.href)} />)}
     </View>
   );
 }
@@ -104,7 +123,7 @@ export function NinovaFiles({ run }: { run: Run }) {
       render={([title, files]) => (
         <View key={title} style={styles.indent}>
           <Accordion title={title} description={`${files.length} öğe`} left={(p) => <List.Icon {...p} icon="folder-outline" />}>
-            {files.map((f) => <FileRow key={f.href} f={f} run={run} />)}
+            <FileList files={files} run={run} name={`${c.code || c.label} ${title}`} />
           </Accordion>
         </View>
       )} />
@@ -127,6 +146,7 @@ export function NinovaFiles({ run }: { run: Run }) {
 const styles = StyleSheet.create({
   indent: { paddingLeft: 24 },
   pad: { padding: 16, textAlign: 'center', opacity: 0.7 },
+  zip: { fontWeight: '600' },
 });
 
 // ─── NinovaBoard ─────────────────────────────────────────────────────────────────────────────────────────

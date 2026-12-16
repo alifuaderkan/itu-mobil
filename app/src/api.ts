@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { getRandomBytes } from 'expo-crypto';
-import { unzlibSync } from 'fflate';
+import { unzlibSync, zipSync } from 'fflate';
 import { allowedUrl, extOf, findSeats, freeRooms, hasDigits, hiddenFields, isPdfHead, parseUploadRows, pdfHeadError, pdfLinks, pdfPages, type PickedFile, planUpload, type Seat, type NinovaFile, parseBoard, parseCourses, parseFiles, parseKart, parseTables, parseThread, prettyPrereq, section, selectValues, type DebtDekont, debtDekont, type Table, type Thread, trDate, unescapeHtml, type YoklamaHafta } from './logic';
 import * as Sharing from 'expo-sharing';
 import { File, Paths } from 'expo-file-system';
@@ -676,8 +676,9 @@ export async function listFiles(path: string) {
   return parseFiles(await (await page(ninovaBASE + path)).res.text());
 }
 
-// A ?g link is either a file (attachment) or a folder (HTML listing). Files are shared; folders return their rows.
-export async function openNinovaFile(f: NinovaFile): Promise<NinovaFile[] | null> {
+// A ?g link is either a file (attachment) or a folder (HTML listing).
+type Fetched = { rows: NinovaFile[] } | { name: string; bytes: Uint8Array; mime: string };
+async function fetchNinovaFile(f: NinovaFile): Promise<Fetched> {
   await ensureWebSession();
   const { res } = await page(ninovaBASE + f.href);
   const type = res.headers.get('content-type') ?? '';
@@ -687,15 +688,42 @@ export async function openNinovaFile(f: NinovaFile): Promise<NinovaFile[] | null
   if (/text\/html/.test(type) && !/attachment/i.test(disp)) {
     const html = await res.text();
     if (/girisv3|tbPassword/.test(res.url + html.slice(0, 2000))) throw new Error('Ninova oturumu açılamadı');
-    return parseFiles(html);
+    return { rows: parseFiles(html) };
   }
   // Prefer the server's filename (has the real extension, e.g. .html/.pdf); the listing name often has none.
   const cd = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disp)?.[1];
   let name = f.name;
   if (cd) { try { name = decodeURIComponent(cd); } catch { name = cd; } }
   // shortcut: whole file in memory; fine for course PDFs, stream to disk if 100MB+ files show up.
-  await saveAndShare(name, new Uint8Array(await res.arrayBuffer()), type.split(';')[0] || 'application/octet-stream');
+  return { name, bytes: new Uint8Array(await res.arrayBuffer()), mime: type.split(';')[0] || 'application/octet-stream' };
+}
+
+// Files are shared; folders return their rows.
+export async function openNinovaFile(f: NinovaFile): Promise<NinovaFile[] | null> {
+  const r = await fetchNinovaFile(f);
+  if ('rows' in r) return r.rows;
+  await saveAndShare(r.name, r.bytes, r.mime);
   return null;
+}
+
+// Selected files and folders (recursively) → one zip → share sheet, like the web's "Tüm Dosyaları İndir (ZIP)".
+// shortcut: held in memory and capped at MAX_ZIP files; stream to disk if whole courses of big files are needed.
+const MAX_ZIP = 300;
+export async function zipNinovaFiles(items: NinovaFile[], zipName: string) {
+  const out: Record<string, Uint8Array> = {};
+  const add = async (list: NinovaFile[], dir: string) => {
+    for (let i = 0; i < list.length; i += 4) await Promise.all(list.slice(i, i + 4).map(async (f) => {
+      if (Object.keys(out).length >= MAX_ZIP) throw new Error(`En fazla ${MAX_ZIP} dosya indirilebilir, daha az seç`);
+      const r = await fetchNinovaFile(f);
+      if ('rows' in r) return add(r.rows, `${dir}${f.name.replace(/[\\/:*?"<>|]/g, '_')}/`);
+      let n = `${dir}${r.name.replace(/[\\/:*?"<>|]/g, '_')}`;
+      for (let k = 2; out[n]; k++) n = n.replace(/(\.[^./]+)?$/, ` (${k})$1`); // same name twice
+      out[n] = r.bytes;
+    }));
+  };
+  await add(items, '');
+  if (!Object.keys(out).length) throw new Error('İndirilecek dosya yok');
+  await saveAndShare(`${zipName.replace(/[\\/:*?"<>|]/g, '_')}.zip`, zipSync(out, { level: 0 }), 'application/zip');
 }
 
 // 5. Message boards ("Mesaj Panosu"), scraped per course: the mobile feed (GetNinovaSinif) only returns your own posts.
