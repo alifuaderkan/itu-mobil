@@ -106,13 +106,13 @@ console.log('gpa ok');
 const assert = strict;
 const { attendance } = logic;
 
-// Live shape 12-14: 6 of 7 held hours attended, 21 hours in the term → 1 absent, floor(21*0.3)=6 allowed → 5 left.
-assert.deepEqual(attendance('%85.714', '6 / 21 (%28.6)'), { rate: 85.714, attended: 6, total: 21, held: 7, absent: 1, left: 5 });
-assert.deepEqual(attendance('%100', '12 / 42 (%28.6)'), { rate: 100, attended: 12, total: 42, held: 12, absent: 0, left: 12 });
-assert.equal(attendance('%50', '3 / 14 (%21.4)').left, 4 - 3);                 // over the limit soon
-assert.equal(attendance('%0', '0 / 28 (%0)').held, 0);                           // nothing held yet: no divide-by-zero
-assert.equal(attendance(null, '6 / 21'), null);
-assert.equal(attendance('%85', ''), null);
+// Live 12-16: katilim = attended / held so far; term total = 14 × busiest week (2+2 h → 56).
+const wk = (...days) => ({ hafta: 1, yoklamaSinifZamanListe: days.map((n) => ({ yoklamaSaatListesi: Array(n).fill({}) })) });
+assert.deepEqual(attendance('26 / 30 (%86.7)', [wk(3), wk(3)]), { rate: 26 / 30 * 100, attended: 26, total: 42, held: 30, absent: 4, left: 8 });
+assert.deepEqual(attendance('0 / 36 (%0.0)', [wk(2, 2)]), { rate: 0, attended: 0, total: 56, held: 36, absent: 36, left: -20 });
+assert.equal(attendance('30 / 33 (%90.9)', []).total, 33);                    // no week list: total never below held
+assert.equal(attendance('0 / 0', null).rate, 100);                            // nothing held yet: no divide-by-zero
+assert.equal(attendance('', [wk(2)]), null);
 console.log('attendance ok');
 }
 

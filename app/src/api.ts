@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { getRandomBytes } from 'expo-crypto';
 import { unzlibSync } from 'fflate';
-import { allowedUrl, extOf, findSeats, freeRooms, hasDigits, hiddenFields, isPdfHead, parseUploadRows, pdfHeadError, pdfLinks, pdfPages, type PickedFile, planUpload, type Seat, type NinovaFile, parseBoard, parseCourses, parseFiles, parseKart, parseTables, parseThread, prettyPrereq, section, selectValues, type DebtDekont, debtDekont, type Table, type Thread, trDate, unescapeHtml } from './logic';
+import { allowedUrl, extOf, findSeats, freeRooms, hasDigits, hiddenFields, isPdfHead, parseUploadRows, pdfHeadError, pdfLinks, pdfPages, type PickedFile, planUpload, type Seat, type NinovaFile, parseBoard, parseCourses, parseFiles, parseKart, parseTables, parseThread, prettyPrereq, section, selectValues, type DebtDekont, debtDekont, type Table, type Thread, trDate, unescapeHtml, type YoklamaHafta } from './logic';
 import * as Sharing from 'expo-sharing';
 import { File, Paths } from 'expo-file-system';
 
@@ -454,7 +454,7 @@ export type DonemIciNot = { degerlendirmeOlcutuAdi: string; sinifBasariDegerlend
   ortalama: string | null; standartSapma: string | null; aciklama: string; sinifSirasi: number | null; ogrenciSayisi: number | null };
 export type AkademikDurum = { genelNotOrtalamasi: number; donemlikNotOrtalamasi: number; alinanKredi: number; sinifSeviye: string };
 // Attendance: genelKatilim like "%85", katilim like "17/20". Week detail exists but we only surface the summary.
-export type Yoklama = { genelKatilim: string | null; katilim: string | null } | null;
+export type Yoklama = { genelKatilim: string | null; katilim: string | null; yoklamaHaftaListe?: YoklamaHafta[] | null } | null;
 export type Final = { dersKodu: string; dersAdiTR: string; baslangicTarihi: string; bitisTarihi: string; finalMekanList: { derslikKodu: string }[] | null };
 export type MezunDers = { donemNo: number; bransKodu: string | null; dersAdi: string; kredisiDec: number; isMet: boolean; harfNotu: string | null; crn: string | null };
 // Live 12-14. crn set on a not-yet-met course = taking it this term.

@@ -317,22 +317,25 @@ export function simulate(gno: number, credits: number, planned: Planned[]): numb
 }
 
 // ─── attendance ──────────────────────────────────────────────────────────────────────────────────────────
-// Kepler attendance strings → numbers. Live 12-14: genelKatilim "%85.714" = attended / held so far,
-// katilim "6 / 21 (%28.6)" = attended / all hours of the term. So held = attended / rate.
+// Kepler attendance → numbers. Live 12-16: katilim "26 / 30 (%86.7)" = attended / hours held so far (yoklamaHaftaListe
+// has exactly 30 hour slots). genelKatilim is NOT the student's own rate (%3.4 with 0 attended) — ignore it.
 export type Att = { rate: number; attended: number; total: number; held: number; absent: number; left: number };
+export type YoklamaHafta = { hafta: number; yoklamaSinifZamanListe: { yoklamaSaatListesi: unknown[] }[] };
 
 // shortcut: assumes İTÜ's common %70 attendance rule (30% of term hours may be missed); some courses require more —
 // upgrade if Kepler ever exposes the per-course limit.
 export const MIN_RATE = 70;
+// shortcut: Kepler gives no term total; assume 14 teaching weeks × the busiest recorded week's hours.
+export const TERM_WEEKS = 14;
 
-export function attendance(genelKatilim: string | null | undefined, katilim: string | null | undefined): Att | null {
-  const rate = parseFloat((genelKatilim ?? '').replace('%', '').replace(',', '.'));
+export function attendance(katilim: string | null | undefined, haftalar: YoklamaHafta[] | null | undefined): Att | null {
   const m = /(\d+)\s*\/\s*(\d+)/.exec(katilim ?? '');
-  if (!Number.isFinite(rate) || !m) return null;
-  const attended = +m[1], total = +m[2];
-  const held = rate > 0 ? Math.round(attended / (rate / 100)) : attended; // rate 0 with 0 attended: nothing held yet
+  if (!m) return null;
+  const attended = +m[1], held = +m[2];
+  const perWeek = Math.max(0, ...(haftalar ?? []).map((h) => h.yoklamaSinifZamanListe.reduce((n, z) => n + z.yoklamaSaatListesi.length, 0)));
+  const total = Math.max(held, perWeek * TERM_WEEKS);
   const absent = Math.max(0, held - attended);
-  return { rate, attended, total, held, absent, left: Math.floor(total * (1 - MIN_RATE / 100)) - absent };
+  return { rate: held ? (attended / held) * 100 : 100, attended, total, held, absent, left: Math.floor(total * (1 - MIN_RATE / 100)) - absent };
 }
 
 // ─── boardView ───────────────────────────────────────────────────────────────────────────────────────────

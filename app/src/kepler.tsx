@@ -109,7 +109,7 @@ export function AttendanceScreen() {
     const sc = await kepler.siniflar(ds[0].akademikDonemId);
     const rows = await Promise.all(sc.map(async (s) => {
       const y = await kepler.yoklama(s.sinifId).catch(() => null);
-      return { s, a: attendance(y?.genelKatilim, y?.katilim) };
+      return { s, a: attendance(y?.katilim, y?.yoklamaHaftaListe) };
     }));
     // Most at risk first; courses without data last.
     return rows.sort((x, y) => (x.a?.left ?? 1e9) - (y.a?.left ?? 1e9));
