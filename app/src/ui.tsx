@@ -54,6 +54,9 @@ export function Accordion({ children, flush, ...props }: ComponentProps<typeof L
 
 // ─── Header ──────────────────────────────────────────────────────────────────────────────────────────────
 export const DrawerCtx = createContext<() => void>(() => {});
+// Set for modules opened from "Tüm hizmetler" (not in the bottom bar): the header then shows a back arrow, so leaving
+// doesn't depend on knowing the system back gesture.
+export const BackCtx = createContext<(() => void) | null>(null);
 // Icon + accent hue of the module being rendered (set by MainTabs); shown at the header's top-left.
 export const ModuleIcon = createContext<{ icon: string; hue: Hue } | undefined>(undefined);
 
@@ -68,8 +71,12 @@ const PALS = new Map<string, Pal>(); // per source color; only a couple ever exi
 function palette(source: string) {
   let p = PALS.get(source);
   if (!p) {
-    p = Object.fromEntries(Object.entries(SEEDS).map(([k, s]) => [k,
-      createMaterial3Theme(hexFromArgb(Blend.harmonize(argbFromHex(s), argbFromHex(source))), { colorFidelity: true })])) as Pal;
+    // Light keeps the seed's saturation (fidelity); dark uses standard M3 tones, since fidelity containers glare on dark
+    // surfaces (the orange deadline tile and food chips were near-neon at night).
+    p = Object.fromEntries(Object.entries(SEEDS).map(([k, s]) => {
+      const seed = hexFromArgb(Blend.harmonize(argbFromHex(s), argbFromHex(source)));
+      return [k, { light: createMaterial3Theme(seed, { colorFidelity: true }).light, dark: createMaterial3Theme(seed).dark }];
+    })) as Pal;
     PALS.set(source, p);
   }
   return p;
@@ -91,14 +98,16 @@ export function Header({ title, subtitle, children }: { title: string; subtitle?
   const h = mod && hueOf(mod.hue, t);
   const kitty = useContext(Kitty);
   const insets = useSafeAreaInsets();
+  const back = useContext(BackCtx);
   return (
     <View style={{ backgroundColor: c.background }}>
-    <View style={[styles.head, { paddingTop: insets.top + 8 }]}>
+    <View style={[styles.head, { paddingTop: insets.top + 8 }, back && styles.headBack]}>
+      {back && <IconButton icon="arrow-left" onPress={back} accessibilityLabel="Geri" style={styles.back} />}
       {kitty && <View style={styles.mark} pointerEvents="none"><Icon source="paw" size={96} color={c.primary} /></View>}
       {mod && h && <View style={[styles.badge, { backgroundColor: h.primaryContainer }]}><List.Icon icon={mod.icon} color={h.onPrimaryContainer} />
         {kitty && <View style={[styles.ear, { backgroundColor: c.background }]}><Icon source="cat" size={16} color={h.primary} /></View>}</View>}
       <View style={styles.titles}>
-        <Text style={[styles.title, { color: c.onBackground }]} numberOfLines={1} accessibilityRole="header">{title}</Text>
+        <Text style={[styles.title, { color: c.onBackground }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} accessibilityRole="header">{title}</Text>
         {!!subtitle && <Text variant="labelLarge" numberOfLines={1} style={{ color: c.onSurfaceVariant }}>{subtitle}</Text>}
       </View>
       {children}
@@ -192,6 +201,8 @@ const styles = StyleSheet.create({
   titles: { flex: 1 },
   title: { fontSize: 26, lineHeight: 32, fontWeight: '800', letterSpacing: -0.3 },
   menu: { margin: 0, borderRadius: 12 },
+  headBack: { paddingLeft: 4, gap: 8 },
+  back: { margin: 0 },
   mark: { position: 'absolute', right: 56, bottom: -18, opacity: 0.07, transform: [{ rotate: '-20deg' }] },
   ear: { position: 'absolute', right: -6, bottom: -6, borderRadius: 12, padding: 3 },
   offline: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', marginHorizontal: 16, marginBottom: 8, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10 },
@@ -220,10 +231,10 @@ export function useTone() {
 }
 
 // Rounded tonal label, like the letter-grade chips: tinted background, strong text.
-export function Pill({ tone = 'info', children, big }: { tone?: Tone; children: ReactNode; big?: boolean }) {
+export function Pill({ tone = 'info', children, big, style }: { tone?: Tone; children: ReactNode; big?: boolean; style?: StyleProp<ViewStyle> }) {
   const color = useTone()(tone);
   return (
-    <View style={[toneStyles.pill, big && toneStyles.big]}>
+    <View style={[toneStyles.pill, big && toneStyles.big, style]}>
       <View style={[StyleSheet.absoluteFill, { backgroundColor: color, opacity: 0.16 }]} />
       <Text variant={big ? 'titleMedium' : 'labelLarge'} style={{ color, fontWeight: '700' }}>{children}</Text>
     </View>

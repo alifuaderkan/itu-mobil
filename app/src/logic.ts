@@ -8,6 +8,8 @@ export function humanError(e: unknown): string {
   if (/abort|timed? ?out/i.test(m)) return 'İTÜ sunucusu yanıt vermedi. Biraz sonra tekrar dene.';
   if (/HTTP 5\d\d|\(5\d\d\)/.test(m)) return 'İTÜ sunucusunda bir sorun var. Biraz sonra tekrar dene.';
   if (/HTTP 4\d\d|JSON|Unexpected token/i.test(m)) return 'İTÜ beklenmedik bir yanıt verdi. Tekrar dene.';
+  // programming errors (a bug, not the network) shouldn't reach the student as JS jargon
+  if (/is not a function|is not an object|undefined is not|Cannot read propert|is not defined/i.test(m)) return 'Beklenmedik bir hata oldu. Tekrar dene.';
   return m || 'Yüklenemedi';
 }
 

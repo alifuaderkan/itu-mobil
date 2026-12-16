@@ -111,10 +111,14 @@ export class ItuClient {
     // when the network fails, so screens show the last data instead of an error.
     const force = swr.force, epoch = swr.epoch; // read before any await
     const key = NO_CACHE.test(method) ? null : `api:${method}:${buildQuery(params)}`;
+    // RN's fetch never times out (see page()): a stalled call left screens spinning forever (Rehber search, 12-16).
     const get = async () => {
-      const res = await fetch(`${BASE}?${qs}`, { headers: { 'User-Agent': 'ITUMobil/4.2.0' } });
-      if (!res.ok) throw new Error(`${method}: HTTP ${res.status}`);
-      return (await res.json()) as T;
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 20000);
+      try {
+        const res = await fetch(`${BASE}?${qs}`, { headers: { 'User-Agent': 'ITUMobil/4.2.0' }, signal: ctl.signal });
+        if (!res.ok) throw new Error(`${method}: HTTP ${res.status}`);
+        return (await res.json()) as T;
+      } finally { clearTimeout(t); }
     };
     const stored = key ? await AsyncStorage.getItem(key).catch(() => null) : null;
     if (key && stored && !force && !LIVE.test(method)) {

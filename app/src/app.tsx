@@ -12,7 +12,7 @@ import * as Updates from 'expo-updates';
 import { checkUpdate, type Release, SettingsProvider, SettingsScreen, UpdateDialog, useSettings } from './settings';
 import Animated from 'react-native-reanimated';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BarInset, DrawerCtx, EMPHASIZED_RN, type Hue, hueOf, humanError, Kitty, ModuleIcon, screenEnter } from './ui';
+import { BackCtx, BarInset, DrawerCtx, EMPHASIZED_RN, type Hue, hueOf, humanError, Kitty, ModuleIcon, screenEnter } from './ui';
 import { bumpUsage, hash32, prefetch, rankedUsage, type Usage } from './logic';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { createMaterial3Theme, type Material3Scheme, useMaterial3Theme } from '@pchmn/expo-material3-theme';
@@ -71,10 +71,10 @@ export function LoginScreen({ onDone }: { onDone: (s: LoginSession) => void }) {
           <Text variant="bodyLarge" style={{ color: c.onSurfaceVariant }}>Ninova, Kepler, yemekhane, ring ve fazlası tek uygulamada. İTÜ hesabınla bir kez giriş yap.</Text>
         </View>
         <View style={styles.form}>
-          <TextInput mode="outlined" label="Kullanıcı adı" value={user} onChangeText={setUser} left={<TextInput.Icon icon="account-outline" />}
+          <TextInput mode="outlined" label="Kullanıcı adı" accessibilityLabel="Kullanıcı adı" value={user} onChangeText={setUser} left={<TextInput.Icon icon="account-outline" />}
             autoCapitalize="none" autoCorrect={false} autoComplete="username" textContentType="username" returnKeyType="next"
             onSubmitEditing={() => passRef.current?.focus()} submitBehavior="submit" right={<TextInput.Affix text="@itu.edu.tr" />} />
-          <TextInput ref={passRef} mode="outlined" label="Şifre" value={pass} onChangeText={setPass} secureTextEntry={!show} left={<TextInput.Icon icon="lock-outline" />}
+          <TextInput ref={passRef} mode="outlined" label="Şifre" accessibilityLabel="Şifre" value={pass} onChangeText={setPass} secureTextEntry={!show} left={<TextInput.Icon icon="lock-outline" />}
             autoComplete="password" textContentType="password" returnKeyType="go" onSubmitEditing={submit}
             right={<TextInput.Icon icon={show ? 'eye-off' : 'eye'} onPress={() => setShow(!show)} accessibilityLabel={show ? 'Şifreyi gizle' : 'Şifreyi göster'} />} />
           {!!err && (
@@ -98,13 +98,12 @@ export function LoginScreen({ onDone }: { onDone: (s: LoginSession) => void }) {
   );
 }
 
-// App mark: ITU-blue squircle with a mortarboard and a warm accent dot. Also the restore splash.
+// App mark: primary squircle with a mortarboard. Also the restore splash.
 function Brand({ size = 72 }: { size?: number }) {
   const { colors: c } = useTheme();
   return (
     <View style={[styles.brand, { width: size, height: size, borderRadius: size * 0.3, backgroundColor: c.primary }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Icon source="school" size={size * 0.5} color={c.onPrimary} />
-      <View style={[styles.dot, { width: size * 0.22, height: size * 0.22, borderRadius: size * 0.11, backgroundColor: c.tertiary, borderColor: c.background }]} />
     </View>
   );
 }
@@ -120,7 +119,6 @@ const styles = StyleSheet.create({
   ctaLabel: { fontSize: 16 },
   note: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
   brand: { alignItems: 'center', justifyContent: 'center' },
-  dot: { position: 'absolute', right: -4, top: -4, borderWidth: 3 },
   splash: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 24 },
 });
 
@@ -221,11 +219,12 @@ export function MainTabs({ session, onSignOut }: { session: LoginSession; onSign
   const back = useRef(false); // direction of the next screen change, for the AOSP open/close shift
   const go = (k: string) => { back.current = false; if (tabs.includes(current)) setLastTab(current); setCurrent(k); setOpen(false); };
   const ctx: Ctx = { session, setUnread, onSignOut, go, gno, unread };
-  // Android back: close the services sheet, or leave a sheet-only module for the last bottom tab.
+  // Leave a sheet-only module for the last bottom tab (header arrow and Android back).
+  const goBack = () => { back.current = true; setCurrent(tabs.includes(lastTab) ? lastTab : tabs[0]); };
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (open) { setOpen(false); return true; }
-      if (tabIndex < 0) { back.current = true; setCurrent(tabs.includes(lastTab) ? lastTab : tabs[0]); return true; }
+      if (tabIndex < 0) { goBack(); return true; }
       return false;
     });
     return () => sub.remove();
@@ -244,11 +243,11 @@ export function MainTabs({ session, onSignOut }: { session: LoginSession; onSign
               labeled={false} safeAreaInsets={{ bottom: 0 }}
               // Absolute so screens scroll under it and only the pill itself is opaque; dark pill on light, raised surface on dark.
               barStyle={[mainTabsStyles.bar, { bottom: insets.bottom + BAR_GAP, borderColor: theme.colors.outlineVariant, backgroundColor: theme.dark ? theme.colors.surfaceVariant : theme.colors.inverseSurface }]}
-              activeColor={theme.dark ? theme.colors.onSecondaryContainer : theme.colors.onPrimaryContainer}
+              activeColor={theme.dark ? theme.colors.onPrimary : theme.colors.onPrimaryContainer}
               inactiveColor={theme.dark ? theme.colors.onSurfaceVariant : theme.colors.inverseOnSurface}
-              activeIndicatorStyle={{ backgroundColor: theme.dark ? theme.colors.secondaryContainer : theme.colors.inversePrimary }}
+              activeIndicatorStyle={{ backgroundColor: theme.dark ? theme.colors.primary : theme.colors.inversePrimary }}
               renderScene={({ route }) => <BarInset.Provider value={BAR_H + BAR_GAP * 2 + insets.bottom}><ModuleIcon.Provider value={{ icon: byKey[route.key].iconActive ?? byKey[route.key].icon, hue: byKey[route.key].hue }}>{byKey[route.key].render(ctx)}</ModuleIcon.Provider></BarInset.Provider>} />
-          ) : <ModuleIcon.Provider value={{ icon: byKey[current].iconActive ?? byKey[current].icon, hue: byKey[current].hue }}>{byKey[current].render(ctx)}</ModuleIcon.Provider>}
+          ) : <BackCtx.Provider value={goBack}><ModuleIcon.Provider value={{ icon: byKey[current].iconActive ?? byKey[current].icon, hue: byKey[current].hue }}>{byKey[current].render(ctx)}</ModuleIcon.Provider></BackCtx.Provider>}
         </Animated.View>
         <ServicesSheet open={open} onClose={() => setOpen(false)} go={go} who={`${session.FirstName} ${session.LastName} · ${session.ITUNumber}`} />
       </View>

@@ -2,7 +2,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Appbar, Banner, Button, Card, Chip, Dialog, List, Portal, Searchbar, SegmentedButtons, Text, TextInput, TouchableRipple, useTheme } from 'react-native-paper';
-import { Accordion, BarSpace, Header, Hero, LeafletMap, LinkText, ListGroup, LoadScroll, Pill, type LoadMode, type Tone, useLoad, useQuiet, useRun, useTone, WebModal, Placeholder } from './ui';
+import { Accordion, BarSpace, Header, Hero, LeafletMap, LinkText, ListGroup, LoadScroll, Pill, type LoadMode, type Tone, useLoad, useQuiet, useRun, useTone, WebModal, Placeholder, humanError } from './ui';
 import { fresh, cancelIzin, createIzin, IZIN_TYPES, type Besin, buildings, type DailyMenu, emptyRooms, getYurt, ituLive, type Marker as M, page, type ShuttleInfo, type DebtDekont, openDekont, type Table as yurtTable, uploadDekont } from './api';
 import { buildNet, type CalRow, cleanText, fmtDate, fmtEta, foodIcon, glide, nextStops, parseCalendar, type RouteData, track, type Tracked, type TrackState } from './logic';
 import ringRoute from './ringRoute.json';
@@ -449,17 +449,20 @@ export function DirectoryScreen() {
   const [q, setQ] = useState('');
   const [people, setPeople] = useState<Record<string, any>[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const search = async () => {
     if (q.trim().length < 3) return;
-    setError(null); setPeople(null);
-    try { setPeople((await ituLive.searchPerson(q.trim())).PersonList ?? []); } catch (e: any) { setError(e?.message ?? 'Arama başarısız'); setPeople([]); }
+    setError(null); setPeople(null); setBusy(true);
+    try { setPeople((await ituLive.searchPerson(q.trim())).PersonList ?? []); } catch (e) { setError(humanError(e)); setPeople([]); }
+    setBusy(false);
   };
   return (
     <View style={directoryStyles.flex}>
       <Header title="Rehber" />
-      <Searchbar style={directoryStyles.search} placeholder="Ad soyad (en az 3 harf)" value={q} onChangeText={setQ} onSubmitEditing={search} />
+      <Searchbar style={directoryStyles.search} placeholder="Ad soyad (en az 3 harf)" value={q} onChangeText={setQ} onSubmitEditing={search}
+        loading={busy} returnKeyType="search" />
       <ScrollView>
-        {error && <Banner visible>{error}</Banner>}
+        {error && <Banner visible actions={[{ label: 'Tekrar dene', onPress: search }]}>{error}</Banner>}
         {!!people?.length && <ListGroup>
         {people.map((p, i) => (
           <List.Item key={i} title={p.FullName ?? `${p.Name ?? ''} ${p.Surname ?? ''}`}
@@ -469,6 +472,8 @@ export function DirectoryScreen() {
         ))}
         </ListGroup>}
         {people && !people.length && !error && <Text style={directoryStyles.pad}>Kimse bulunamadı.</Text>}
+        {busy ? <View style={directoryStyles.pad}><Placeholder lines={3} /></View>
+          : !people && !error && <Text style={directoryStyles.pad}>Personel ve öğretim üyelerini adıyla ara.</Text>}
         <BarSpace />
       </ScrollView>
     </View>
@@ -637,14 +642,17 @@ export function RadioScreen() {
   return (
     <View style={radioStyles.flex}>
       <Header title="İTÜ Radyo" />
+      <ListGroup title="Kanallar">
       {CHANNELS.map((c) => {
         const on = current === c.url;
         const state = on ? (status.playing ? 'Çalıyor' : stuck ? 'Bağlanılamadı — yayın sunucusu yanıt vermiyor' : 'Bağlanıyor…') : '';
         return (
           <List.Item key={c.url} title={c.name} description={[tracks[c.h1], state].filter(Boolean).join('\n')} descriptionNumberOfLines={3}
-            left={(p) => <List.Icon {...p} icon={on ? 'stop-circle-outline' : 'play-circle-outline'} />} onPress={() => toggle(c.url)} />
+            left={(p) => <List.Icon {...p} icon={on ? 'stop-circle' : 'play-circle-outline'} />}
+            onPress={() => toggle(c.url)} accessibilityLabel={`${c.name}, ${on ? 'durdur' : 'çal'}`} accessibilityState={{ selected: on }} />
         );
       })}
+      </ListGroup>
       <Text style={radioStyles.note}>Yayınlar İTÜ sunucusundan geliyor.</Text>
     </View>
   );
@@ -691,7 +699,29 @@ const helpStyles = StyleSheet.create({ flex: { flex: 1 }, search: { margin: 12, 
 // ─── YurtScreen ──────────────────────────────────────────────────────────────────────────────────────────
 // Columns that are just action links on the web page (no value to show here).
 const AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
-const SKIP = new Set(['Dekont Yükleme', 'Detay']);
+const SKIP = new Set(['Dekont Yükleme', 'Detay', '']); // '' = the portal's action column (its button text, e.g. "İzin Talebini Geri Çek")
+// Columns shown in a card's head instead of the label/value rows below it.
+const HEAD = new Set(['Açıklama', 'Durum', 'Kalan', 'Borç']);
+const statusTone = (v: string): Tone => /ödenmedi|red|iptal|onaylanmad/i.test(v) ? 'bad' : /ödendi|onaylan|kabul/i.test(v) ? 'ok' : /bekle|oluştur/i.test(v) ? 'warn' : 'info';
+
+// Card head: what it is (Açıklama), how much is left (Kalan, else Borç), its status and dekont state as tone pills.
+function YurtHead({ cols, row, dk }: { cols: (readonly [string, number])[]; row: string[]; dk?: DebtDekont }) {
+  const get = (h: string) => { const c = cols.find(([x]) => x === h); return c ? row[c[1]] : ''; };
+  const what = get('Açıklama'), money = get('Kalan') || get('Borç'), status = get('Durum');
+  if (!what && !money && !status) return null;
+  return (
+    <View style={yurtStyles.head}>
+      {!!what && <Text variant="titleMedium" style={yurtStyles.what}>{what}</Text>}
+      <View style={yurtStyles.headRow}>
+        {!!money && <Text variant="headlineSmall" style={yurtStyles.money}>{money}</Text>}
+        <View style={yurtStyles.pills}>
+          {!!status && <Pill style={yurtStyles.end} tone={statusTone(status)}>{status}</Pill>}
+          {dk && (dk.doc || dk.field) && <Pill style={yurtStyles.end} tone={dk.doc ? 'ok' : 'warn'}>{dk.doc ? 'Dekont yüklü' : 'Dekont yok'}</Pill>}
+        </View>
+      </View>
+    </View>
+  );
+}
 
 function Section({ title, table, dekont, onUpload, onView, onCancel, show }: { title: string; table: yurtTable | null; dekont?: DebtDekont[]; onUpload?: (key: string, row: string[]) => void; onView?: (doc: string) => void; onCancel?: (id: string, row: string[]) => void; show?: (ri: number) => boolean }) {
   if (!table?.rows.some((_, ri) => show?.(ri) ?? true)) return null;
@@ -705,14 +735,14 @@ function Section({ title, table, dekont, onUpload, onView, onCancel, show }: { t
         const pending = onCancel && /cancelVacationDemand\('(\d+)'/.exec(table.raw[ri])?.[1];
         return (
           <Card key={ri} style={yurtStyles.card} mode="contained">
-            <Card.Content>
-              {cols.map(([h, i]) => row[i] ? (
-                <Text key={h} variant="bodyMedium"><Text style={yurtStyles.label}>{h}: </Text>{row[i]}</Text>
+            <Card.Content style={yurtStyles.body}>
+              <YurtHead cols={cols} row={row} dk={dk} />
+              {cols.filter(([h]) => !HEAD.has(h)).map(([h, i]) => row[i] ? (
+                <View key={h} style={yurtStyles.kv}>
+                  <Text variant="bodyMedium" style={yurtStyles.label}>{h}</Text>
+                  <Text variant="bodyMedium" style={yurtStyles.value}>{row[i]}</Text>
+                </View>
               ) : null)}
-              {/* Same as the portal's "Dekont Yükleme" column: Belge Detayı link = uploaded, file input = not yet. */}
-              {dk && (dk.doc || dk.field) && (
-                <Text variant="bodyMedium"><Text style={yurtStyles.label}>Dekont: </Text>{dk.doc ? 'Yüklendi' : 'Yüklenmedi'}</Text>
-              )}
             </Card.Content>
             {onUpload && dk?.field && !dk.doc && (
               <Card.Actions><Button icon="file-upload-outline" onPress={() => onUpload(dk.key, cols.map(([, i]) => row[i]))}>Dekont yükle</Button></Card.Actions>
@@ -836,7 +866,16 @@ export function YurtScreen() {
 const yurtStyles = StyleSheet.create({
   flex: { flex: 1 },
   card: { marginHorizontal: 12, marginBottom: 8 },
-  label: { opacity: 0.6 },
+  label: { opacity: 0.65, flexShrink: 0 },
+  value: { flex: 1, textAlign: 'right' },
+  kv: { flexDirection: 'row', gap: 16, paddingVertical: 2 },
+  body: { gap: 4 },
+  head: { gap: 6, marginBottom: 6 },
+  headRow: { flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
+  what: { fontWeight: '700' },
+  money: { fontWeight: '800', fontVariant: ['tabular-nums'] },
+  pills: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'flex-end' },
+  end: { alignSelf: 'auto' },
   top: { flexDirection: 'row', gap: 8, marginHorizontal: 12, marginVertical: 8 },
   note: { marginHorizontal: 16, marginVertical: 8, opacity: 0.7 },
   form: { gap: 10, paddingVertical: 8 },

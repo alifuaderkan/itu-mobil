@@ -382,10 +382,8 @@ export function NinovaScreen() {
     <View style={ninovaStyles.flex}>
       <Header title="Ninova" />
       <SegmentedButtons style={ninovaStyles.seg} value={tab} onValueChange={(v) => setTab(v as Tab)} buttons={[
-        { value: 'odev', label: 'Ödev', icon: 'clipboard-text-outline' },
-        { value: 'duyuru', label: 'Duyuru', icon: 'bullhorn-outline' },
-        { value: 'mesaj', label: 'Mesaj', icon: 'forum-outline' },
-        { value: 'dosya', label: 'Dosya', icon: 'folder-outline' },
+        { value: 'odev', label: 'Ödev' }, { value: 'duyuru', label: 'Duyuru' },
+        { value: 'mesaj', label: 'Mesaj' }, { value: 'dosya', label: 'Dosya' },
       ]} />
       <ScrollView refreshControl={<RefreshControl refreshing={loading} onRefresh={() => { load('force'); setRefreshKey((k) => k + 1); }} />}>
         {error && <Banner visible actions={[{ label: 'Tekrar dene', onPress: () => load('force') }]}>{error}</Banner>}

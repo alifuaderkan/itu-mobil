@@ -456,12 +456,14 @@ function ServiceTile({ m, onPress }: { m: (typeof MODULES)[number]; onPress: () 
   );
 }
 
+// A group's own symbol (its first module's icon read as that module, e.g. Kampüs looked like Yemek).
+const GROUP_ICON: Record<string, string> = { Dersler: 'school', Planlama: 'chart-timeline-variant', 'Kampüs': 'domain', 'Rehber ve yardım': 'lifebuoy', Hesap: 'account-circle' };
 function GroupRow({ title, mods, onPress }: { title: string; mods: typeof MODULES; onPress: () => void }) {
   const h = useHue(mods[0].hue), c = useTheme().colors;
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${title}: ${mods.length} hizmet`} android_ripple={{ foreground: true }}
       style={[homeStyles.groupRow, { backgroundColor: c.elevation.level3 }]}>
-      <View style={[homeStyles.groupIcon, { backgroundColor: h.primaryContainer }]}><Icon source={mods[0].icon} size={22} color={h.onPrimaryContainer} /></View>
+      <View style={[homeStyles.groupIcon, { backgroundColor: h.primaryContainer }]}><Icon source={GROUP_ICON[title] ?? mods[0].icon} size={22} color={h.onPrimaryContainer} /></View>
       <View style={homeStyles.flex}>
         <Text variant="titleMedium" style={{ color: c.onSurface }}>{title}</Text>
         <Text variant="bodySmall" style={{ color: c.onSurfaceVariant }}>{mods.map((m) => m.title).join(', ')}</Text>
@@ -586,12 +588,12 @@ export function KampusKartScreen() {
     <View style={kampusKartStyles.flex}>
       <Header title="Kampüs Kart" />
       <ScrollView contentContainerStyle={kampusKartStyles.body}>
-        <KartCard />
-        <List.Section>
+        <View style={kampusKartStyles.inset}><KartCard /></View>
+        <ListGroup title="Ödemeler ve site">
           {LINKS.map(([t, path, icon]) => (
-            <List.Item key={path} title={t} left={(p) => <List.Icon {...p} icon={icon} />} onPress={() => setOpen([t, path])} />
+            <List.Item key={path} title={t} left={(p) => <List.Icon {...p} icon={icon} />} right={(p) => <List.Icon {...p} icon="chevron-right" />} onPress={() => setOpen([t, path])} />
           ))}
-        </List.Section>
+        </ListGroup>
         <BarSpace />
       </ScrollView>
       <WebModal title={open?.[0] ?? ''} source={open ? { uri: KK + open[1] } : null} inject={NO_COOKIE_MODAL} onClose={() => setOpen(null)} />
@@ -599,7 +601,7 @@ export function KampusKartScreen() {
   );
 }
 
-const kampusKartStyles = StyleSheet.create({ flex: { flex: 1 }, body: { padding: 12, gap: 12 } });
+const kampusKartStyles = StyleSheet.create({ flex: { flex: 1 }, body: { paddingVertical: 12, gap: 4 }, inset: { marginHorizontal: 16 } });
 
 // ─── ProfileScreen ───────────────────────────────────────────────────────────────────────────────────────
 export function ProfileScreen({ session }: { session: LoginSession }) {

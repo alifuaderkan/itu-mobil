@@ -460,6 +460,7 @@ strict.equal(logic.hash32(''), 0x811c9dc5); strict.equal(logic.hash32('a'), 0xe4
   strict.match(humanError(new Error('OBS hatası (502)')), /sunucusunda/);
   strict.equal(humanError(new Error('En az 20,00 ₺ yüklenebilir')), 'En az 20,00 ₺ yüklenebilir');
   strict.equal(humanError(undefined), 'Yüklenemedi');
+  strict.match(humanError(new TypeError('n.default.getValueWithKeyAsync is not a function')), /Beklenmedik/);
   console.log('humanError ok');
 }
 console.log('all logic tests passed');
