@@ -100,7 +100,7 @@ export function KartCard() {
 
 const styles = StyleSheet.create({
   quick: { flexDirection: 'row', gap: 8, marginBottom: 12 },
-  card: { borderRadius: 32, borderBottomLeftRadius: 12 },
+  card: { borderRadius: 28 },
   content: { gap: 4, paddingVertical: 16 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },

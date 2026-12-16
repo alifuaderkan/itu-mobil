@@ -1,7 +1,7 @@
 import Animated, { Easing, FadeIn, Keyframe, LinearTransition } from 'react-native-reanimated';
 import { Children, type ComponentProps, createContext, isValidElement, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, Dimensions, KeyboardAvoidingView, Linking, RefreshControl, Easing as RNEasing, ScrollView, StyleProp, StyleSheet, TextStyle, View, ViewStyle } from 'react-native';
-import { Appbar, Banner, Card, Icon, IconButton, List, Portal, ProgressBar, Snackbar, Text, useTheme } from 'react-native-paper';
+import { Animated as RNAnimated, BackHandler, Dimensions, KeyboardAvoidingView, Linking, RefreshControl, Easing as RNEasing, ScrollView, StyleProp, StyleSheet, TextStyle, View, ViewStyle } from 'react-native';
+import { Appbar, Button, Card, Icon, IconButton, List, Portal, ProgressBar, Snackbar, Text, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { splitLinks } from './logic';
 import { WebView, type WebViewProps } from 'react-native-webview';
@@ -373,27 +373,87 @@ export function LoadScroll({ state, empty, children }: {
     // focused inputs (GPA rows, searches) can scroll into view. It only pads the overlap, so a resized window isn't doubled.
     <KeyboardAvoidingView style={useLoadStyles.flex} behavior="padding">
     <ScrollView refreshControl={<RefreshControl refreshing={state.loading} onRefresh={state.reload} />} keyboardShouldPersistTaps="handled">
-      {state.error && <Banner visible actions={[{ label: 'Tekrar dene', onPress: state.reload }]}>{state.error}</Banner>}
-      <Animated.View key={loaded.current ? 'ready' : 'loading'} entering={loaded.current ? contentIn : undefined}>{children}</Animated.View>
-      {!!empty && !state.error && <Text style={useLoadStyles.pad}>{state.loading ? 'Yükleniyor…' : empty}</Text>}
+      {state.error && <ErrorCard message={state.error} onRetry={state.reload} />}
+      {state.loading && !loaded.current ? <Skeleton /> : (
+        <Animated.View key={loaded.current ? 'ready' : 'loading'} entering={loaded.current ? contentIn : undefined}>{children}</Animated.View>
+      )}
+      {!!empty && !state.error && !state.loading && <EmptyState text={empty} />}
       <BarSpace />
     </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
-const useLoadStyles = StyleSheet.create({ flex: { flex: 1 }, pad: { padding: 24, textAlign: 'center', opacity: 0.7 } });
+// Loading placeholder: card-shaped blocks that pulse (shimmer) until the first load lands.
+function Skeleton({ rows = 4 }: { rows?: number }) {
+  const t = useTheme();
+  const v = useRef(new RNAnimated.Value(0.45)).current;
+  useEffect(() => {
+    const loop = RNAnimated.loop(RNAnimated.sequence([
+      RNAnimated.timing(v, { toValue: 1, duration: 700, easing: RNEasing.inOut(RNEasing.ease), useNativeDriver: true }),
+      RNAnimated.timing(v, { toValue: 0.45, duration: 700, easing: RNEasing.inOut(RNEasing.ease), useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [v]);
+  const bar = (w: string, h = 12) => <View style={{ width: w as `${number}%`, height: h, borderRadius: 6, backgroundColor: t.colors.onSurfaceVariant, opacity: 0.18 }} />;
+  return (
+    <RNAnimated.View style={[useLoadStyles.skel, { opacity: v }]}>
+      {Array.from({ length: rows }, (_, i) => (
+        <View key={i} style={[useLoadStyles.skelRow, { backgroundColor: t.colors.elevation.level1 }]}>
+          <View style={[useLoadStyles.skelIcon, { backgroundColor: t.colors.onSurfaceVariant, opacity: 0.18 }]} />
+          <View style={useLoadStyles.skelText}>{bar('70%', 14)}{bar('100%')}{bar('40%')}</View>
+        </View>
+      ))}
+    </RNAnimated.View>
+  );
+}
+
+function ErrorCard({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const t = useTheme();
+  return (
+    <Card mode="contained" style={[useLoadStyles.card, { backgroundColor: t.colors.errorContainer }]}>
+      <Card.Content style={useLoadStyles.cardIn}>
+        <Icon source="cloud-alert-outline" size={36} color={t.colors.onErrorContainer} />
+        <Text variant="bodyMedium" style={{ color: t.colors.onErrorContainer, textAlign: 'center' }}>{message}</Text>
+        <Button mode="contained-tonal" icon="refresh" onPress={onRetry}>Tekrar dene</Button>
+      </Card.Content>
+    </Card>
+  );
+}
+
+function EmptyState({ text }: { text: string }) {
+  const t = useTheme();
+  return (
+    <View style={useLoadStyles.empty}>
+      <Icon source="tray-remove" size={40} color={t.colors.onSurfaceVariant} />
+      <Text variant="bodyMedium" style={{ color: t.colors.onSurfaceVariant, textAlign: 'center' }}>{text}</Text>
+    </View>
+  );
+}
+
+const useLoadStyles = StyleSheet.create({
+  flex: { flex: 1 },
+  skel: { gap: 8, paddingHorizontal: 12, paddingTop: 8 },
+  skelRow: { flexDirection: 'row', gap: 14, padding: 16, borderRadius: 20, alignItems: 'center' },
+  skelIcon: { width: 44, height: 44, borderRadius: 14 },
+  skelText: { flex: 1, gap: 8 },
+  card: { marginHorizontal: 12, marginVertical: 8, borderRadius: 20 },
+  cardIn: { alignItems: 'center', gap: 12, paddingVertical: 8 },
+  empty: { alignItems: 'center', gap: 12, padding: 32 },
+});
 
 // ─── useRun ──────────────────────────────────────────────────────────────────────────────────────────────
 // File actions: show progress, surface errors instead of failing silently.
 export function useRun() {
   const [toast, setToast] = useState<string | null>(null);
+  const bar = useContext(BarInset); // the floating bottom bar would cover a bottom Snackbar
   const run = async (label: string, fn: () => Promise<void>, busy = 'indiriliyor…', done?: string) => {
     setToast(`${label} ${busy}`);
     try { await fn(); setToast(done ?? null); } catch (e: any) { setToast(e?.message ?? 'İşlem başarısız'); }
   };
   const snackbar = (
-    <Snackbar visible={!!toast} onDismiss={() => setToast(null)} duration={toast?.endsWith('…') ? 60000 : 4000}>{toast}</Snackbar>
+    <Snackbar visible={!!toast} wrapperStyle={{ bottom: bar }} onDismiss={() => setToast(null)} duration={toast?.endsWith('…') ? 60000 : 4000}>{toast}</Snackbar>
   );
   return { run, snackbar };
 }

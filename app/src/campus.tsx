@@ -2,7 +2,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Appbar, Banner, Button, Card, Chip, Dialog, List, Portal, Searchbar, SegmentedButtons, Text, TextInput, TouchableRipple, useTheme } from 'react-native-paper';
-import { Accordion, BarSpace, Header, Hero, LeafletMap, LinkText, ListGroup, LoadScroll, Pill, type Tone, useLoad, useRun, useTone } from './ui';
+import { Accordion, BarSpace, Header, Hero, LeafletMap, LinkText, ListGroup, LoadScroll, Pill, type Tone, useLoad, useRun, useTone, WebModal } from './ui';
 import { cancelIzin, createIzin, IZIN_TYPES, type Besin, buildings, type DailyMenu, emptyRooms, getYurt, ituLive, type Marker as M, page, type ShuttleInfo, type DebtDekont, openDekont, type Table as yurtTable, uploadDekont } from './api';
 import { buildNet, type CalRow, cleanText, fmtDate, fmtEta, foodIcon, glide, nextStops, parseCalendar, type RouteData, track, type Tracked, type TrackState } from './logic';
 import ringRoute from './ringRoute.json';
@@ -653,6 +653,7 @@ const radioStyles = StyleSheet.create({ flex: { flex: 1 }, note: { padding: 16, 
 export function HelpScreen() {
   const state = useLoad(() => ituLive.getFaq());
   const [q, setQ] = useState('');
+  const [ticket, setTicket] = useState(false);
   // List.Accordion paints theme.colors.background behind itself (not overridable by style); match the ListGroup tone.
   const t = useTheme();
   const rowTheme = useMemo(() => ({ colors: { background: t.colors.elevation.level1 } }), [t]);
@@ -665,6 +666,9 @@ export function HelpScreen() {
     <View style={helpStyles.flex}>
       <Header title="Yardım" subtitle="Sık sorulan sorular" />
       <Searchbar style={helpStyles.search} placeholder="Ara (ör. şifre, eduroam)" value={q} onChangeText={setQ} />
+      {/* Ticket submission stays on İTÜ's own site: the app only opens it. */}
+      <Button icon="lifebuoy" mode="contained-tonal" style={helpStyles.ticket} onPress={() => setTicket(true)}>Yardım bileti aç</Button>
+      <WebModal title="Yardım bileti" source={ticket ? { uri: 'https://yardim.itu.edu.tr/' } : null} onClose={() => setTicket(false)} />
       <LoadScroll state={state} empty={!hits.length && 'Sonuç yok.'}>
         {!!hits.length && <ListGroup>
         {hits.map((f) => (
@@ -678,7 +682,7 @@ export function HelpScreen() {
   );
 }
 
-const helpStyles = StyleSheet.create({ flex: { flex: 1 }, search: { margin: 12 }, body: { paddingHorizontal: 24, paddingBottom: 16, lineHeight: 20 } });
+const helpStyles = StyleSheet.create({ flex: { flex: 1 }, search: { margin: 12, marginBottom: 8 }, ticket: { marginHorizontal: 12, marginBottom: 8 }, body: { paddingHorizontal: 24, paddingBottom: 16, lineHeight: 20 } });
 
 // ─── YurtScreen ──────────────────────────────────────────────────────────────────────────────────────────
 // Columns that are just action links on the web page (no value to show here).
