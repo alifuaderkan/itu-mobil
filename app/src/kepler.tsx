@@ -1,9 +1,10 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { ActivityIndicator, Banner, Button, Card, Chip, Icon, IconButton, List, Searchbar, Text, TextInput, useTheme } from 'react-native-paper';
+import { ActivityIndicator, Banner, Button, Card, Chip, HelperText, Icon, IconButton, List, Searchbar, Text, TextInput, useTheme } from 'react-native-paper';
 import { BarSpace, Header, Hero, Lazy, LoadScroll, Meter, Pill, type Tone, useLoad, useTone } from './ui';
-import { type AkademikDurum, type CatalogCourse as Course, type Donem, type DonemIciNot, type Final, type HarfNotu, type KayitliSinif, kepler, type MezunDers, saveAndShare, searchCourses, unlocks } from './api';
-import { type Att, attendance, GRADE_POINTS, GRADES, gradedCredits, MIN_RATE, type Planned, prereqGroups, simulate, take } from './logic';
+import { findExamSeat, type SeatResult, type AkademikDurum, type CatalogCourse as Course, type Donem, type DonemIciNot, type Final, type HarfNotu, type KayitliSinif, kepler, type MezunDers, saveAndShare, searchCourses, unlocks } from './api';
+import { allowedUrl, type Att, attendance, validNo, GRADE_POINTS, GRADES, gradedCredits, MIN_RATE, type Planned, prereqGroups, simulate, take } from './logic';
 
 // ─── GradesScreen ────────────────────────────────────────────────────────────────────────────────────────
 // "Çarşamba 11:30-13:29 / Ayazağa, … Z-19 - Perşembe 11:30-13:29 / …" → [{ time, place }]. Sessions are split by " - "
@@ -539,4 +540,73 @@ const finalsStyles = StyleSheet.create({
   dateDay: { fontWeight: '700', lineHeight: 30 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
   muted: { opacity: 0.7 },
+});
+
+// ─── ExamSeatScreen ──────────────────────────────────────────────────────────────────────────────────────
+// Hall + seat order from a department's exam hall list (PDF link or the announcement page linking it). By Muhlis Anıl Özkan.
+const SEAT_URL = 'seat:url';
+
+export function ExamSeatScreen({ studentNo }: { studentNo?: string }) {
+  const [url, setUrl] = useState('');
+  const [no, setNo] = useState(studentNo ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [results, setResults] = useState<SeatResult[] | null>(null);
+  useEffect(() => { AsyncStorage.getItem(SEAT_URL).then((u) => u && setUrl(u)).catch(() => {}); }, []);
+  const urlBad = !!url.trim() && !allowedUrl(url);
+  const ready = !!allowedUrl(url) && validNo(no) && !busy;
+
+  const search = async () => {
+    setBusy(true); setError(null); setResults(null);
+    try {
+      setResults(await findExamSeat(url.trim(), no.trim()));
+      AsyncStorage.setItem(SEAT_URL, url.trim()).catch(() => {});
+    } catch (e: any) { setError(e?.message ?? 'Aranamadı'); }
+    setBusy(false);
+  };
+  const found = results?.flatMap((r) => r.seats.map((s) => ({ ...s, url: r.url }))) ?? [];
+
+  return (
+    <View style={seatStyles.flex}>
+      <Header title="Sınav Salonu" />
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={seatStyles.body}>
+        {error && <Banner visible>{error}</Banner>}
+        <TextInput mode="outlined" label="Salon listesi bağlantısı (itu.edu.tr)" value={url} onChangeText={setUrl}
+          autoCapitalize="none" autoCorrect={false} keyboardType="url" />
+        <HelperText type="error" visible={urlBad}>Yalnız https://….itu.edu.tr bağlantıları desteklenir.</HelperText>
+        <TextInput mode="outlined" label="Öğrenci numarası" value={no} onChangeText={setNo} keyboardType="number-pad" maxLength={9} />
+        <Button mode="contained" icon="magnify" onPress={search} disabled={!ready} loading={busy} style={seatStyles.btn}>Ara</Button>
+        {results && !found.length && (
+          <Text style={seatStyles.pad}>
+            {results.some((r) => r.readable)
+              ? 'Numaran bu listede geçmiyor. Başka bir sınavın listesi olabilir.'
+              : 'PDF\'in metni okunamadı (taranmış ya da özel yazı tipli olabilir). Listeyi tarayıcıda açıp elle ara.'}
+          </Text>
+        )}
+        {found.map((s, i) => (
+          <Card key={i} mode="elevated" style={seatStyles.card}>
+            <Card.Title title={s.room || 'Salon belli değil'} subtitle={s.building || undefined}
+              left={(p) => <List.Icon {...p} icon="seat-outline" />} />
+            <Card.Content>
+              <Text variant="titleMedium">{s.order ? `Sıra no: ${s.order}` : 'Sıra no okunamadı'}</Text>
+              <Text variant="bodySmall" numberOfLines={1}>{s.url} · sayfa {s.page}</Text>
+            </Card.Content>
+          </Card>
+        ))}
+        <Text variant="bodySmall" style={seatStyles.pad}>
+          Liste PDF'i bu cihazda taranır, numaran hiçbir yere gönderilmez. Salon ve sıra bilgisi yazı tipine göre hatalı
+          çıkabilir; sınavdan önce resmi duyuruyla karşılaştır.
+        </Text>
+        <BarSpace />
+      </ScrollView>
+    </View>
+  );
+}
+
+const seatStyles = StyleSheet.create({
+  flex: { flex: 1 },
+  body: { padding: 16, gap: 4 },
+  btn: { marginTop: 12 },
+  card: { marginTop: 12 },
+  pad: { paddingVertical: 12 },
 });

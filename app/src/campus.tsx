@@ -1,10 +1,11 @@
 import * as DocumentPicker from 'expo-document-picker';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Appbar, Banner, Button, Card, Chip, Dialog, List, Portal, Searchbar, SegmentedButtons, Text, TouchableRipple, useTheme } from 'react-native-paper';
 import { Accordion, BarSpace, Header, Hero, LeafletMap, LinkText, ListGroup, LoadScroll, Pill, type Tone, useLoad, useRun, useTone } from './ui';
 import { type Besin, buildings, type DailyMenu, emptyRooms, getYurt, ituLive, type Marker as M, page, type ShuttleInfo, type DebtDekont, openDekont, type Table as yurtTable, uploadDekont } from './api';
-import { type CalRow, cleanText, fmtDate, foodIcon, parseCalendar } from './logic';
+import { buildNet, type CalRow, cleanText, fmtDate, fmtEta, foodIcon, glide, nextStops, parseCalendar, type RouteData, track, type Tracked, type TrackState } from './logic';
+import ringRoute from './ringRoute.json';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 
@@ -172,6 +173,9 @@ function Table({ info }: { info: ShuttleInfo }) {
   );
 }
 
+// Loop geometry + stops, built once. Route: © OpenStreetMap contributors (ODbL), simplified to 2 m. Snapping by Muhlis Anıl Özkan.
+const ringNet = buildNet(ringRoute as RouteData);
+
 export function ShuttleScreen() {
   const theme = useTheme();
   const [who, setWho] = useState<'student' | 'staff'>('student');
@@ -180,6 +184,31 @@ export function ShuttleScreen() {
   const pos = useLoad(() => ituLive.getShuttlePositions());
   const info: ShuttleInfo | undefined = who === 'student' ? times.data?.StudentShuttleInformation : times.data?.StaffShuttleInformation;
   const vehicles = pos.data?.VehicleList ?? [];
+
+  // Live map: refetch every 10 s while it is open, snap each fix to the loop, glide between fixes (tick every 2 s).
+  const mapOpen = view === 'map';
+  useEffect(() => { if (!mapOpen) return; const i = setInterval(pos.reload, 10_000); return () => clearInterval(i); }, [mapOpen, pos.reload]);
+  const prevRes = useRef(new Map<string, Tracked>());
+  const states = useRef(new Map<string, TrackState & { stamp: string }>());
+  const snapped = useMemo(() => {
+    const out = new Map<string, Tracked>();
+    for (const v of vehicles) {
+      const prev = states.current.get(v.DeviceNo), stamp = v.LastUpdate, t = Date.parse(stamp) / 1000;
+      if (prev?.stamp === stamp || !Number.isFinite(t)) { if (prev) out.set(v.DeviceNo, prevRes.current.get(v.DeviceNo)!); continue; }
+      const r = track(ringNet, prev, { t, lat: v.Latitude, lon: v.Longitude, speed: v.Speed });
+      states.current.set(v.DeviceNo, { ...r.state, stamp }); prevRes.current.set(v.DeviceNo, r.res); out.set(v.DeviceNo, r.res);
+    }
+    return out;
+  }, [pos.data]);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { if (!mapOpen) return; const i = setInterval(() => setNow(Date.now()), 2000); return () => clearInterval(i); }, [mapOpen]);
+  const pins = useMemo(() => vehicles.map((v) => {
+    const r = snapped.get(v.DeviceNo), kind = v.TypeKey === 'staff' ? 'Personel' : 'Öğrenci';
+    const [lat, lng] = r ? glide(ringNet, r, now / 1000) : [v.Latitude, v.Longitude];
+    const eta = r ? nextStops(ringNet, r, 2).map((e) => `${e.ad} ${fmtEta(e.sn)}`).join(' · ') : '';
+    return { lat, lng, title: v.DeviceNo, color: v.TypeKey === 'staff' ? theme.colors.tertiary : theme.colors.primary,
+      subtitle: [`${kind} · ${v.Speed} km/s · ${fmtDate(v.LastUpdate)}`, r && !r.matched ? 'Ham konum (rotaya oturmadı)' : '', eta].filter(Boolean).join('\n') };
+  }), [snapped, now, theme]);
 
   return (
     <View style={shuttleStyles.flex}>
@@ -190,9 +219,7 @@ export function ShuttleScreen() {
         { value: 'times', label: 'Sefer saatleri', icon: 'clock-outline' }, { value: 'map', label: 'Canlı harita', icon: 'map-marker-radius' }]} />
       {/* The map lives outside the pull-to-refresh scroll: inside it, Android's refresh gesture stole map pans. */}
       {view === 'map' ? (
-        <LeafletMap style={shuttleStyles.map} center={[41.1035, 29.0245]} zoom={14}
-          pins={vehicles.map((v) => ({ lat: v.Latitude, lng: v.Longitude, title: v.DeviceNo, color: v.TypeKey === 'staff' ? theme.colors.tertiary : theme.colors.primary,
-            subtitle: `${v.TypeKey === 'staff' ? 'Personel' : 'Öğrenci'} · ${v.Speed} km/s · ${fmtDate(v.LastUpdate)}` }))}
+        <LeafletMap style={shuttleStyles.map} center={[41.1035, 29.0245]} zoom={14} line={(ringRoute as RouteData).hat} pins={pins}
           onOpen={(p) => openInMaps(p.lat, p.lng, p.title)} />
       ) : (
       <>

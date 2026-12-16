@@ -1,7 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { getRandomBytes } from 'expo-crypto';
-import { freeRooms, hiddenFields, type NinovaFile, parseBoard, parseCourses, parseFiles, parseKart, parseTables, parseThread, prettyPrereq, section, selectValues, type DebtDekont, debtDekont, type Table, type Thread, trDate, unescapeHtml } from './logic';
+import { unzlibSync } from 'fflate';
+import { allowedUrl, extOf, findSeats, freeRooms, hasDigits, hiddenFields, isPdfHead, parseUploadRows, pdfHeadError, pdfLinks, pdfPages, type PickedFile, planUpload, type Seat, type NinovaFile, parseBoard, parseCourses, parseFiles, parseKart, parseTables, parseThread, prettyPrereq, section, selectValues, type DebtDekont, debtDekont, type Table, type Thread, trDate, unescapeHtml } from './logic';
 import * as Sharing from 'expo-sharing';
 import { File, Paths } from 'expo-file-system';
 
@@ -573,18 +574,49 @@ export async function downloadSubmitted(o: Odev) {
 }
 
 // 3. Upload a submission (web only; the official app can't). REPLACES the previous submission.
-export async function uploadSubmission(o: Odev, file: { uri: string; name: string; mimeType?: string; size?: number }) {
-  if ((file.size ?? 0) > 50 * 1024 * 1024) throw new Error('Dosya 50 MB sınırını aşıyor');
+// Several files go on the form's file rows in order (one $fuUpload input per row); a single file behaves as before.
+export async function uploadSubmission(o: Odev, files: PickedFile[]) {
   await ensureWebSession();
   const url = `${ninovaBASE}${odevPath(o)}/OdevGonder`;
   const html = await (await page(url)).res.text();
-  const field = /name="([^"]*\$fuUpload)"/.exec(html)?.[1];
-  if (!field) throw new Error('Bu ödeve yükleme kapalı');
+  const plan = planUpload(parseUploadRows(html), files);
+  for (const { file } of plan) { // PDF signature check before anything is sent
+    if (extOf(file.name) !== 'pdf') continue;
+    const err = pdfHeadError(file.name, (await new File(file.uri).bytes()).subarray(0, 5));
+    if (err) throw new Error(err);
+  }
   const fd = new FormData();
   for (const [k, v] of Object.entries({ ...hiddenFields(html), __EVENTTARGET: 'ctl00$ContentPlaceHolder1$lbEkle', __EVENTARGUMENT: '' })) fd.append(k, v);
-  fd.append(field, { uri: file.uri, name: file.name, type: file.mimeType ?? 'application/octet-stream' } as any); // RN file part
+  for (const { row, file } of plan) fd.append(row.field, { uri: file.uri, name: file.name, type: file.mimeType ?? 'application/octet-stream' } as any); // RN file part
   const r = await page(url, { method: 'POST', body: fd });
   if (!/uyari-yesil/.test(await r.res.text())) throw new Error('Ninova yüklemeyi onaylamadı (dosya türünü kontrol et)');
+}
+
+// Exam hall lookup (Muhlis Anıl Özkan): a department site's hall-list PDF, or the announcement page linking to it.
+// No login; only https itu.edu.tr hosts (not the SSO ones), PDFs up to 20 MB. Parsed on the device.
+export type SeatResult = { url: string; seats: Seat[]; readable: boolean };
+const MAX_PDF = 20 * 1024 * 1024;
+async function getPublic(url: string) {
+  if (!allowedUrl(url)) throw new Error('Yalnız itu.edu.tr bağlantıları (https) açılır');
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Sayfa açılmadı (HTTP ${res.status})`);
+  if (!allowedUrl(res.url || url)) throw new Error('Bağlantı itu.edu.tr dışına yönlendirdi');
+  if (Number(res.headers.get('content-length') ?? 0) > MAX_PDF) throw new Error('Dosya 20 MB sınırını aşıyor');
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (bytes.length > MAX_PDF) throw new Error('Dosya 20 MB sınırını aşıyor');
+  return { bytes, url: res.url || url };
+}
+// `url` is the PDF itself, or an HTML page whose .pdf links (first 8) are searched instead.
+export async function findExamSeat(url: string, no: string): Promise<SeatResult[]> {
+  const first = await getPublic(url);
+  const targets = isPdfHead(first.bytes) ? [first]
+    : (await Promise.all(pdfLinks(new TextDecoder().decode(first.bytes), first.url).map((u) => getPublic(u).catch(() => null))))
+      .filter((x): x is NonNullable<typeof x> => !!x && isPdfHead(x.bytes));
+  if (!targets.length) throw new Error('Bu adreste PDF bulunamadı');
+  return targets.map((t) => {
+    const pages = pdfPages(t.bytes, unzlibSync);
+    return { url: t.url, seats: findSeats(pages, no), readable: hasDigits(pages) };
+  });
 }
 
 // 4. Course files ("Ders Dosyaları"), scraped from the web (mobile NinovaGetirDosyalar returns empty).

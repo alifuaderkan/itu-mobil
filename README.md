@@ -51,10 +51,11 @@ Resmî uygulama mobil Ninova'da salt-okunur, notlar için tarayıcıya gönderir
 ## Özellikler
 
 - ✨ **Android'in kendi animasyonları** — ekran geçişleri Android 14'ün (AOSP) açılış/kapanış hareketiyle; alt sekmeler, açılan listeler ve yüklenen içerik yumuşak geçişle. Telefonda "Animasyonları kaldır" açıksa hepsi kapanır.
-- 📚 **Ninova** — tüm derslerin ödev, duyuru ve mesaj panoları tek akışta (ara, derse göre süz, sırala, yeni mesajları gör, konu aç, cevap yaz); dosya seç → ödevi yükle; yüklediklerini zip olarak indir; ders/sınıf dosyaları klasör klasör.
+- 📚 **Ninova** — tüm derslerin ödev, duyuru ve mesaj panoları tek akışta (ara, derse göre süz, sırala, yeni mesajları gör, konu aç, cevap yaz); bir ya da birkaç dosya seç → ödevi yükle (uzantı, 50 MB ve PDF imzası göndermeden önce denetlenir); yüklediklerini zip olarak indir; ders/sınıf dosyaları klasör klasör.
 - 🎓 **Kepler** — GNO, dönem ortalaması, dönem içi notlar (ağırlık, sınıf ortalaması, sıralama), dönem dönem harf notları, ders saatleri ve derslikler.
 - 📋 **Devamsızlık** — her dersin katılım yüzdesi ve %70 sınırına göre **kaç saat daha devamsızlık hakkın kaldığı**; en riskli ders en üstte.
 - 📝 **Final takvimi** — yaklaşan finaller tarih, saat, derslik ve kalan günle.
+- 💺 **Sınav salonu** — bölümün salon listesi PDF'inin (ya da duyuru sayfasının) bağlantısını ver, numaranın salonunu ve sıra numarasını bulsun; PDF cihazda taranır.
 - 🎓 **Mezuniyet** — tamamlanan / gereken kredi, ders, İngilizce kredi ve staj günü; kalan dersler yarıyıla göre, bu dönem aldıkların işaretli; transkripti PDF olarak aç veya paylaş. Bölüm değiştirdiysen her programın ayrı sekmesi var.
 - 🧮 **GPA simülatörü** — mevcut GNO'nun üstüne planladığın dersleri ve notları ekle, yeni ortalamayı gör.
 - 📅 **Akademik takvim** — İTÜ'nün resmî takvimi; yaklaşan tarihler öne, geçmiş istersen.
@@ -63,7 +64,7 @@ Resmî uygulama mobil Ninova'da salt-okunur, notlar için tarayıcıya gönderir
 - 💳 **Kampüs Kart** — yemekhane bakiyesi ana sayfanın en üstünde; bankanın 3D Secure sayfasıyla para yükleme (kart bilgilerin uygulamadan geçmez); kütüphane cezası, spor tesisi ödemeleri.
 - 🛏️ **Yurt** — aylık borçlar, her borcun dekontu yüklendi mi, onay bekleyen dekontlar ve izinler (portalla birebir); dekontu olmayan borca fotoğraf/PDF olarak dekont yükleme.
 - 🍽️ **Yemekhane** — 1 ay ileriye öğle/akşam/vegan menü, kalori ve makrolar, alerjenler, yemeğe özel ikonlar; toplam kalori seçtiğin tatlı/salata/içeceğe göre hesaplanır.
-- 🚌 **Ring** — sıradaki sefer, tam sefer çizelgesi ve araçların canlı konumu.
+- 🚌 **Ring** — sıradaki sefer, tam sefer çizelgesi ve araçların canlı konumu: rotaya oturan, konumlar arasında akıcı ilerleyen işaretler ve sonraki durağa varış süresi.
 - 🔔 **Bildirimler** — İTÜ bildirimleri (tam metin, okundu / tümünü okundu), arka planda yeni not-ödev-duyuru kontrolü, teslimden 1 gün önce hatırlatma.
 - 🗺️ **Harita**, 📻 **İTÜ Radyo** (şu an çalan parça ile), 🔎 **Rehber**, 💊 **Nöbetçi eczane**, ❓ **Yardım (SSS)**, 🚨 **Acil durum telefonları**, 🔗 İTÜ bağlantıları.
 - ⬆️ **Uygulama içi güncelleme** — küçük değişiklikler ~2 MB'lık imzalı güncelleme olarak açılışta kendiliğinden gelir; büyük sürümler GitHub Releases'ten indirilip kurulur.
@@ -108,7 +109,8 @@ app/scripts/               test.mjs, canlı API CLI araçları, OTA yayınlama
 - [AtaTrkgl/itu-sdk](https://github.com/AtaTrkgl/itu-sdk) — girisv3 ve Kepler API notları.
 - **Mustafa Polat** — [İTÜ SuperApp](https://github.com/pltmustafa/ITU-SuperApp). Devamsızlık, final takvimi, mezuniyet / transkript, GPA simülatörü, akademik takvim, boş sınıflar ve önşartlar fikirleri ile ilgili OBS uç noktaları onun uygulamasından öğrenildi (kod kopyalanmadı, kendimiz yazdık).
 - [itu-helper/data](https://github.com/itu-helper/data) — boş sınıflar ve önşartlar için ders programı ve katalog verisi.
-- [Expo](https://expo.dev), [React Native Paper](https://reactnativepaper.com), [Leaflet](https://leafletjs.com) ve [OpenStreetMap](https://www.openstreetmap.org) katkıcıları.
+- **Muhlis Anıl Özkan** ([manil-max](https://github.com/manil-max/itu-mobil)) — çoklu dosya ödev yükleme, sınav salonu araması ve ringin rotaya oturtulup varış süresi gösterilmesi onun fork'undan alındı (kodu yeni dosya yapısına taşındı).
+- [Expo](https://expo.dev), [React Native Paper](https://reactnativepaper.com), [Leaflet](https://leafletjs.com) ve [OpenStreetMap](https://www.openstreetmap.org) katkıcıları. Ring rota çizgisi (`app/src/ringRoute.json`) © OpenStreetMap katkıcıları, [ODbL](https://opendatacommons.org/licenses/odbl/) altında; sadeleştirilmiş türev veridir.
 
 ## Lisans
 

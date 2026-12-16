@@ -15,14 +15,14 @@ New code goes into the existing file for its function; add a file only for a gen
   - auth: `LoginSessionEncoded` (base64 creds + per-device SecurityId) → Token; creds in SecureStore; silent re-login on start; sign-out wipes creds, cache and notification state.
   - girisv3 SSO walker for web sites (Ninova, Kepler, Kampüs Kart): plain HTTP form post, native cookie jar, real-browser UA, HTML-unescaped hidden values.
   - Ninova (upload, files), Kepler (JWT from `/ogrenci/auth/jwt`), Kampüs Kart (balance, top-up POST handed to a WebView), portal yurt (read + dekont upload keyed by assessment id, verified by re-reading the page), itu-helper data (1-day cache).
-- `src/logic.ts` — pure code with NO imports (node tests transpile it directly): HTML parsers, GPA, attendance, board view, food icons, notification diff, itu-helper parsing, prefetch cache, utils. Keep RN/Expo out of it.
+- `src/logic.ts` — pure code with NO imports (node tests transpile it directly; deps like fflate are passed in as parameters): HTML parsers, GPA, attendance, board view, food icons, notification diff, itu-helper parsing, prefetch cache, utils. Keep RN/Expo out of it.
 - `src/ui.tsx` — shared UI: `Header` (module icon via `ModuleIcon` context, drawer button), `ListGroup`, `BarSpace`, motion, tones, `useLoad`/`LoadScroll`, `WebModal` (Paper Portal, not RN Modal: Android Modals don't resize for the keyboard; downloads disabled by `patches/react-native-webview+*.patch`), `LeafletMap` (OSM in a WebView, no Google Maps key).
 - Screens by feature: `home.tsx` (home, Kampüs Kart, profile), `ninova.tsx`, `kepler.tsx` (grades, attendance, prereqs, graduation, GPA, finals), `campus.tsx` (food, Ring, map, rooms, pharmacy, emergency, directory, links, calendar, radio, help, dorm), `notifications.tsx` (screen + background check ~30 min, 24 h deadline reminders), `settings.tsx` (settings store, screen, in-app APK update).
 - Register new screens in `MODULES` (`src/app.tsx`). `settings.tsx` ↔ `app.tsx` import each other; only use the other's exports inside functions, never at module top level.
 
 ## Checks
 - `npx tsc --noEmit`
-- `node scripts/test.mjs [--live] [--print]` — all pure-logic tests (parsers, board, notify diff, food icons vs `scripts/fixtures/foods.json`, GPA, itu-helper rooms/prereqs, attendance).
+- `node scripts/test.mjs [--live] [--print]` — all pure-logic tests (parsers, board, notify diff, food icons vs `scripts/fixtures/foods.json`, GPA, itu-helper rooms/prereqs, attendance, multi-file upload planning, exam-hall PDF search, ring map-matching/ETA).
 - Live CLIs (need `ITU_USER`/`ITU_PASS`, optional `ITU_PROXY=socks5h://…`): `scripts/check-api.mjs`, `probe.mjs`, `kepler.mjs`, `ninova.mjs` (upload is dry-run unless `--submit`; a re-upload REPLACES the previous submission).
 - Phone testing from a remote box: `scripts/dev-tunnel.sh` (Cloudflare quick tunnel + Metro; prints the `exps://` URL for Expo Go).
 

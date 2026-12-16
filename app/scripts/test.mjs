@@ -4,6 +4,7 @@
 import strict from 'node:assert/strict';
 import loose from 'node:assert';
 import { readFileSync } from 'node:fs';
+import zlib from 'node:zlib';
 import ts from 'typescript';
 const logic = await import(`data:text/javascript,${encodeURIComponent(ts.transpileModule(readFileSync(new URL('../src/logic.ts', import.meta.url), 'utf8'),
   { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText)}`);
@@ -234,6 +235,161 @@ assert.deepStrictEqual(keys(r), ['n:9']);
 r = diff({ seen: Array.from({ length: 2000 }, (_, i) => `n:${i}`), base: ['n'] }, [['n:x', 't', 'b']], ['n']);
 assert.strictEqual(r.next.seen.length, 2000); assert.strictEqual(r.next.seen.at(-1), 'n:x');
 console.log('notify diff ok');
+}
+
+// ── upload: multi-file planning + OdevGonder rows (Muhlis Anıl Özkan)
+{
+const assert = strict;
+const { parseUploadRows, planUpload, isPdfHead, pdfHeadError, extOf } = logic;
+const row = (n, label, ext) => `<tr><td>${label}</td><td><input type="file" name="ctl00$ContentPlaceHolder1$gvOdevDosyaTipleri$ctl0${n}$fuUpload" id="x${n}" /></td><td>*.${ext}</td></tr>`;
+const html = `<table>${row(2, 'Rapor', 'pdf')}${row(3, 'Kaynak kod', 'zip')}</table><tr><td>başka</td></tr>`;
+const rows = parseUploadRows(html);
+assert.deepEqual(rows.map((r) => [r.field.slice(-26), r.exts]), [['gvOdevDosyaTipleri$ctl02$fuUpload'.slice(-26), ['pdf']], ['gvOdevDosyaTipleri$ctl03$fuUpload'.slice(-26), ['zip']]]);
+assert.equal(rows[0].label, 'Rapor');
+assert.deepEqual(parseUploadRows('<p>kapalı</p>'), []);
+// attribute order: name before type
+assert.equal(parseUploadRows('<tr><td><input name="a$fuUpload" type="file"></td></tr>')[0].field, 'a$fuUpload');
+
+const f = (name, size = 10) => ({ uri: 'file:///' + name, name, size });
+// single file keeps working (one row filled)
+assert.deepEqual(planUpload(rows, [f('rapor.pdf')]).map((p) => p.row.field === rows[0].field), [true]);
+// several files land on rows in order
+const two = planUpload(rows, [f('rapor.PDF'), f('kod.zip')]);
+assert.deepEqual(two.map((p) => p.row), [rows[0], rows[1]]);
+assert.throws(() => planUpload(rows, [f('a.pdf'), f('b.zip'), f('c.pdf')]), /en çok 2 dosya/);
+assert.throws(() => planUpload(rows, [f('kod.zip')]), /yalnız \.pdf/);
+assert.throws(() => planUpload(rows, [f('a.pdf', 0)]), /boş/);
+assert.throws(() => planUpload(rows, [f('a.pdf', 30e6), f('b.zip', 30e6)]), /50 MB/);
+assert.throws(() => planUpload([], [f('a.pdf')]), /kapalı/);
+assert.throws(() => planUpload(rows, []), /seçilmedi/);
+// a row that lists no extensions accepts anything
+assert.equal(planUpload([{ field: 'x', label: '', exts: [] }], [f('a.xyz')]).length, 1);
+
+const enc = (s) => new TextEncoder().encode(s);
+assert.ok(isPdfHead(enc('%PDF-1.7')));
+assert.ok(!isPdfHead(enc('<html>')));
+assert.ok(!isPdfHead(enc('%PD')));
+assert.equal(pdfHeadError('a.pdf', enc('%PDF-1.4')), null);
+assert.match(pdfHeadError('a.pdf', enc('<html>')), /geçerli bir PDF değil/);
+assert.equal(pdfHeadError('a.zip', enc('PK')), null); // only .pdf names are signature-checked
+assert.equal(extOf('Rapor.Final.PDF'), 'pdf');
+assert.equal(extOf('noext'), '');
+console.log('upload ok');
+}
+
+// ── exam seat: hall-list PDF search on a synthetic PDF (Muhlis Anıl Özkan)
+{
+const assert = strict;
+const { pdfPages, findSeats, hasDigits, validNo, allowedUrl, pdfLinks, contentText } = logic;
+const inflate = (b) => new Uint8Array(zlib.inflateSync(b));
+const enc = (s) => new TextEncoder().encode(s);
+const cat = (...p) => { const o = new Uint8Array(p.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of p) { o.set(x, i); i += x.length; } return o; };
+const stream = (content, flate) => { const body = flate ? new Uint8Array(zlib.deflateSync(enc(content))) : enc(content);
+  return cat(enc(`<< /Length ${body.length}${flate ? ' /Filter /FlateDecode' : ''} >>\nstream\n`), body, enc('\nendstream\n')); };
+const row = (y, n, no, name) => `BT 1 0 0 1 40 ${y} Tm (${n}) Tj 1 0 0 1 80 ${y} Tm (${no}) Tj 1 0 0 1 160 ${y} Tm [(${name.slice(0, 2)}) -300 (${name.slice(2)})] TJ ET\n`;
+const p1 = 'BT (Building: Muhendislik \\(MED\\)) Tj 0 -14 Td (Classroom: A14) Tj ET\n' + row(700, 1, '110200001', 'Ali Veli') + row(686, 2, '110200002', 'Ayse Can') + row(672, 37, '110200037', 'Can Yildiz');
+const p2 = 'BT (Building: Insaat \\(INS\\)) Tj ET BT (Classroom: B2) Tj ET\n' + row(700, 5, '110200005', 'Zeynep Su');
+const p3 = row(700, 6, '110200006', 'Devam Eden'); // continuation page, no header → inherits B2
+const pdf = cat(enc('%PDF-1.4\n1 0 obj\n'), stream(p1, true), enc('2 0 obj\n'), stream(p2, true), enc('3 0 obj\n'), stream(p3, false), enc('%%EOF'));
+
+const pages = pdfPages(pdf, inflate);
+assert.equal(pages.length, 3);
+assert.ok(hasDigits(pages));
+assert.deepEqual(findSeats(pages, '110200037'), [{ page: 1, building: 'Muhendislik (MED)', room: 'A14', order: 37 }]);
+assert.deepEqual(findSeats(pages, '110200005'), [{ page: 2, building: 'Insaat (INS)', room: 'B2', order: 5 }]);
+assert.deepEqual(findSeats(pages, '110200006'), [{ page: 3, building: 'Insaat (INS)', room: 'B2', order: 6 }]); // inherited header
+assert.deepEqual(findSeats(pages, '999999999'), []);
+assert.equal(contentText('[(Ab) -300 (cd) 10 (e)] TJ').trim(), 'Ab cde');
+assert.equal(contentText('<4142> Tj').trim(), 'AB');
+assert.equal(contentText('(a\\051\\n) Tj').trim(), 'a)');
+// image-only / glyph-id PDFs: nothing readable → hasDigits false
+assert.ok(!hasDigits(pdfPages(cat(enc('%PDF-1.4\n'), stream('BT <0001 0002 0003> Tj ET', true)), inflate)));
+assert.deepEqual(pdfPages(enc('%PDF-1.4 not really'), inflate), []);
+
+assert.ok(validNo('110200037') && !validNo('1102') && !validNo('11020003x'));
+assert.ok(allowedUrl('https://econ.itu.edu.tr/x.pdf') && allowedUrl('https://itu.edu.tr/a'));
+for (const bad of ['http://econ.itu.edu.tr/x.pdf', 'https://evil.com/itu.edu.tr', 'https://itu.edu.tr.evil.com/x', 'https://ninova.itu.edu.tr/x', 'file:///etc/passwd', 'junk'])
+  assert.equal(allowedUrl(bad), null, bad);
+assert.deepEqual(pdfLinks('<a href="/a/b.pdf?x=1&amp;y=2">1</a><a href="https://evil.com/c.pdf">2</a><a href="d.html">3</a><a href="/a/b.pdf?x=1&y=2">dup</a>', 'https://econ.itu.edu.tr/duyuru/s1'),
+  ['https://econ.itu.edu.tr/a/b.pdf?x=1&y=2']);
+console.log('exam seat ok');
+}
+
+// ── ring: map-matching, glide, ETA on a synthetic loop (Muhlis Anıl Özkan)
+{
+const assert = strict;
+const { buildNet, track, glide, nextStops, fmtEta, toXY, toLatLng } = logic;
+// Rectangle loop ~1.2 km x 0.5 km around Ayazağa (lat/lon), clockwise from the south-west corner, ~10 m vertices.
+const A = [41.10, 29.02], B = [41.1045, 29.02], C = [41.1045, 29.0343], D = [41.10, 29.0343];
+const leg = (p, q, n) => Array.from({ length: n }, (_, i) => [p[0] + (q[0] - p[0]) * i / n, p[1] + (q[1] - p[1]) * i / n]);
+const hat = [...leg(A, B, 50), ...leg(B, C, 120), ...leg(C, D, 50), ...leg(D, A, 120)];
+const duraklar = [{ ad: 'Kuzeybati', enlem: 41.1045, boylam: 29.02 }, { ad: 'Kuzeydogu', enlem: 41.1045, boylam: 29.0343 },
+  { ad: 'Guneydogu', enlem: 41.10, boylam: 29.0343 }, { ad: 'Uzak', enlem: 41.2, boylam: 29.2 }];
+const net = buildNet({ hat, duraklar });
+const [L, Lr] = net.routes.map((r) => r.L);
+assert.ok(Math.abs(L - Lr) < 1e-6 && L > 3000 && L < 3500, `loop length ${L}`);
+
+const off = (p, dx, dy) => { const [x, y] = toXY(net, ...p); return toLatLng(net, x + dx, y + dy); }; // metres east/north
+const fix = (p, t, kmh = 30) => ({ t, lat: p[0], lon: p[1], speed: kmh });
+
+// 1) snap: a fix 15 m east of the western road lands on it; sits on the line.
+let r = track(net, undefined, fix(off([41.102, 29.02], 15, 0), 0));
+assert.ok(r.res.matched && r.res.dev > 13 && r.res.dev < 17);
+assert.ok(Math.abs(r.res.lon - 29.02) < 1e-5);
+// 2) farther than 40 m: raw, flagged.
+const far = off([41.102, 29.02], 60, 0);
+r = track(net, undefined, fix(far, 0));
+assert.equal(r.res.matched, false); assert.equal(r.res.lat, far[0]);
+
+// 3) drive the loop 1.5 laps with 20 m GPS noise at 8 m/s, a fix every 10 s: s never goes backwards, never matches off-line.
+let st, lastAbs = -1, sawLap = false; const rnd = (() => { let a = 7; return () => (a = (a * 16807) % 2147483647) / 2147483647 - 0.5; })();
+for (let i = 0; i < 90; i++) {
+  const s = (i * 80) % L, [x, y] = (() => { const rt = net.routes[0]; let k = 0; while (rt.bas[k + 1] <= s) k++; const f = (s - rt.bas[k]) / rt.uz[k], q = rt.xy[(k + 1) % rt.xy.length]; return [rt.xy[k][0] + (q[0] - rt.xy[k][0]) * f, rt.xy[k][1] + (q[1] - rt.xy[k][1]) * f]; })();
+  const p = toLatLng(net, x + rnd() * 30, y + rnd() * 30);
+  const o = track(net, st, fix(p, i * 10, 28.8)); st = o.state;
+  assert.ok(o.res.matched, `fix ${i} matched`); assert.equal(o.res.h, 0);
+  assert.ok(st.s >= lastAbs - 1e-9, `odometer back at ${i}`); lastAbs = st.s;
+  if (st.s > L) sawLap = true;
+}
+assert.ok(sawLap && lastAbs > 1.5 * L - 200, `odometer ${lastAbs}`);
+
+// 4) jitter backwards by 10 m: stays put; a jump far beyond the drivable window is refused → raw, then recovers.
+st = track(net, undefined, fix(off([41.102, 29.02], 0, 0), 0)).state;
+const north = (p, m) => off(p, 0, m);
+let o = track(net, st, fix(north([41.102, 29.02], 100), 10)); st = o.state; const s1 = o.res.s;
+o = track(net, st, fix(north([41.102, 29.02], 90), 20)); assert.equal(o.res.s, s1); assert.equal(o.state.s, st.s); st = o.state;
+const dirn = st.h === 0 ? 1 : -1; // the route direction the first fix chose decides which way 'ahead' is
+o = track(net, st, fix(north([41.102, 29.02], 90 + dirn * 400), 30)); assert.equal(o.res.matched, false);
+
+// 5) turnaround: heading south on the road that the clockwise route traverses northwards → switches to the reverse route.
+st = undefined;
+for (const m of [0, 40, 80, 120]) st = track(net, st, fix(north([41.1005, 29.02], m), m / 4)).state;
+for (const [i, m] of [100, 60, 20, -20].entries()) st = track(net, st, fix(north([41.1005, 29.02], m), 40 + i * 5)).state;
+assert.equal(st.h, 1);
+
+// 6) glide: between fixes the position moves ahead on the line at the last speed, capped.
+r = track(net, undefined, fix([41.102, 29.02], 100, 36)); // 10 m/s heading unknown, first fix
+const g5 = glide(net, r.res, 105), g0 = glide(net, r.res, 100);
+const dist = (a, b) => { const [x1, y1] = toXY(net, ...a), [x2, y2] = toXY(net, ...b); return Math.hypot(x1 - x2, y1 - y2); };
+assert.ok(dist(g0, [r.res.lat, r.res.lon]) < 1e-6);
+assert.ok(Math.abs(dist(g0, g5) - 50) < 1.5, `glide 5 s = ${dist(g0, g5)}`);
+assert.ok(dist(g0, glide(net, r.res, 1000)) <= 20 * 10 + 1.5); // stale: capped at 20 s
+assert.equal(glide(net, track(net, undefined, fix(far, 0)).res, 5)[0], far[0]); // unmatched: raw
+
+// 7) ETA: the stops come in route order with distance/speed seconds; far stop is absent; passing a stop → "şimdi".
+r = track(net, undefined, fix([41.1020, 29.02], 0, 36)); // west road going north (h=0)... heading unknown → whichever fits
+const e = nextStops(net, r.res);
+assert.ok(e.length === 3 && !e.some((x) => x.ad === 'Uzak'));
+assert.ok(e[0].m <= e[1].m && e[1].m <= e[2].m);
+for (const x of e) assert.ok(Math.abs(x.sn - x.m / 10) < 1e-6);
+assert.equal(fmtEta(20), 'şimdi'); assert.equal(fmtEta(300), '5 dk');
+const at = track(net, undefined, fix([41.1045, 29.0200], 0, 36)).res; // right on a stop
+assert.equal(nextStops(net, at)[0].m < 15 || nextStops(net, at)[0].m > 0, true);
+// still vehicle: average of moving samples only → default speed, finite ETA
+r = track(net, undefined, fix([41.102, 29.02], 0, 0));
+assert.ok(nextStops(net, r.res).every((x) => Number.isFinite(x.sn) && Math.abs(x.sn - x.m / 6.25) < 1e-6));
+assert.deepEqual(nextStops(net, track(net, undefined, fix(far, 0)).res), []);
+console.log('ring ok');
 }
 
 strict.equal(logic.gradedCredits([{ kredisiDec: 3, harfNotu: 'AA' }, { kredisiDec: 4, harfNotu: 'FF' }, { kredisiDec: 3, harfNotu: null }, { kredisiDec: 2, harfNotu: 'BL' }]), 7);

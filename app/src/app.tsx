@@ -4,7 +4,7 @@ import { BackHandler, KeyboardAvoidingView, ScrollView, StyleSheet, useColorSche
 import { ituLive, type LoginSession, pruneCache, restore, signIn, signOut } from './api';
 import { HomeScreen, KampusKartScreen, ProfileScreen } from './home';
 import { NinovaScreen } from './ninova';
-import { AttendanceScreen, fetchKepler, FinalsScreen, GpaScreen, GradesScreen, GraduationScreen, PrereqScreen } from './kepler';
+import { AttendanceScreen, fetchKepler, ExamSeatScreen, FinalsScreen, GpaScreen, GradesScreen, GraduationScreen, PrereqScreen } from './kepler';
 import { CalendarScreen, DirectoryScreen, EmergencyScreen, FoodScreen, HelpScreen, LinksScreen, MapScreen, PharmacyScreen, RadioScreen, RoomsScreen, ShuttleScreen, YurtScreen } from './campus';
 import { NotificationsScreen, setNotifications } from './notifications';
 import * as Updates from 'expo-updates';
@@ -94,6 +94,7 @@ export const MODULES: Module[] = [
   { key: 'kepler', group: 'Dersler', hue: 'indigo', title: 'Kepler', icon: 'school-outline', iconActive: 'school', render: () => <GradesScreen /> },
   { key: 'attendance', group: 'Dersler', hue: 'green', title: 'Devamsızlık', icon: 'account-check-outline', iconActive: 'account-check', render: () => <AttendanceScreen /> },
   { key: 'finals', group: 'Dersler', hue: 'red', title: 'Final Takvimi', icon: 'calendar-clock-outline', iconActive: 'calendar-clock', render: () => <FinalsScreen /> },
+  { key: 'seat', group: 'Dersler', hue: 'red', title: 'Sınav Salonu', icon: 'seat-outline', iconActive: 'seat', render: (c) => <ExamSeatScreen studentNo={c.session.ITUNumber} /> },
   { key: 'calendar', group: 'Dersler', hue: 'teal', title: 'Akademik Takvim', icon: 'calendar-month-outline', iconActive: 'calendar-month', render: () => <CalendarScreen /> },
   { key: 'gpa', group: 'Planlama', hue: 'purple', title: 'GPA Simülatörü', icon: 'calculator-variant-outline', iconActive: 'calculator-variant', render: () => <GpaScreen /> },
   { key: 'prereq', group: 'Planlama', hue: 'indigo', title: 'Önşartlar', icon: 'sitemap-outline', iconActive: 'sitemap', render: () => <PrereqScreen /> },
