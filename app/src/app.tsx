@@ -212,7 +212,7 @@ export function MainTabs({ session, onSignOut }: { session: LoginSession; onSign
 }
 
 const mainTabsStyles = StyleSheet.create({ flex: { flex: 1 }, // zIndex: Paper puts the focused scene at zIndex 1, which (Fabric stacking) covered the absolute bar and ate its taps.
-  bar: { position: 'absolute', left: 16, right: 16, borderRadius: 40, overflow: 'hidden', zIndex: 2, elevation: 6, borderWidth: StyleSheet.hairlineWidth }, name: { paddingHorizontal: 28 }, unit: { paddingHorizontal: 28, paddingBottom: 12, opacity: 0.7 } });
+  bar: { position: 'absolute', left: 16, right: 16, borderRadius: 28, overflow: 'hidden', zIndex: 2, elevation: 6, borderWidth: StyleSheet.hairlineWidth }, name: { paddingHorizontal: 28 }, unit: { paddingHorizontal: 28, paddingBottom: 12, opacity: 0.7 } });
 
 // ─── App ─────────────────────────────────────────────────────────────────────────────────────────────────
 export function App() {

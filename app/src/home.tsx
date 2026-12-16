@@ -100,7 +100,7 @@ export function KartCard() {
 
 const styles = StyleSheet.create({
   quick: { flexDirection: 'row', gap: 8, marginBottom: 12 },
-  card: { borderRadius: 28 },
+  card: { borderRadius: 16 },
   content: { gap: 4, paddingVertical: 16 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
@@ -231,22 +231,22 @@ const homeStyles = StyleSheet.create({
   body: { padding: 16, gap: 10, paddingBottom: 24 },
   head: { flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: 4, paddingTop: 8, paddingBottom: 6 },
   hello: { fontSize: 32, lineHeight: 38, fontWeight: '800', letterSpacing: -0.5, marginTop: 4 },
-  menu: { borderRadius: 18, width: 52, height: 52, margin: 0 },
+  menu: { borderRadius: 14, width: 52, height: 52, margin: 0 },
   row: { flexDirection: 'row', gap: 10 },
   col: { flex: 1, gap: 10 },
-  tile: { borderRadius: 28, padding: 18, overflow: 'hidden', flex: 1 },
+  tile: { borderRadius: 16, padding: 18, overflow: 'hidden', flex: 1 },
   tall: { minHeight: 200 },
   later: { marginTop: 'auto', gap: 4, paddingTop: 12 },
   laterRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  blob: { borderTopLeftRadius: 60, borderTopRightRadius: 60 },
+  blob: {},
   tileHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   num: { fontSize: 34, fontWeight: '800', letterSpacing: -0.5, marginTop: 4 },
   unit: { fontSize: 18, fontWeight: '600' },
-  card: { borderRadius: 28 },
+  card: { borderRadius: 16 },
   food: { padding: 20, gap: 12 },
   bold: { fontWeight: '800' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  chip: { borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 6 },
   pad: { padding: 16 },
 });
 
@@ -312,4 +312,4 @@ export function ProfileScreen({ session }: { session: LoginSession }) {
   );
 }
 
-const profileStyles = StyleSheet.create({ flex: { flex: 1 }, card: { margin: 16, borderRadius: 28 }, me: { flexDirection: 'row', alignItems: 'center', gap: 16 } });
+const profileStyles = StyleSheet.create({ flex: { flex: 1 }, card: { margin: 16, borderRadius: 16 }, me: { flexDirection: 'row', alignItems: 'center', gap: 16 } });

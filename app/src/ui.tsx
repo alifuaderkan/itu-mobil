@@ -120,13 +120,13 @@ export function ListGroup({ title, children }: { title?: string; children: React
   );
 }
 
-const BIG = 24, SMALL = 6;
+const BIG = 16, SMALL = 4;
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingBottom: 12 },
-  badge: { width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  badge: { width: 48, height: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   titles: { flex: 1 },
   title: { fontSize: 26, lineHeight: 32, fontWeight: '800', letterSpacing: -0.3 },
-  menu: { margin: 0, borderRadius: 16 },
+  menu: { margin: 0, borderRadius: 12 },
   mark: { position: 'absolute', right: 56, bottom: -18, opacity: 0.07, transform: [{ rotate: '-20deg' }] },
   ear: { position: 'absolute', right: -6, bottom: -6, borderRadius: 12, padding: 3 },
   group: { marginHorizontal: 16, marginTop: 8, marginBottom: 12, gap: 2 },
@@ -436,10 +436,10 @@ function EmptyState({ text }: { text: string }) {
 const useLoadStyles = StyleSheet.create({
   flex: { flex: 1 },
   skel: { gap: 8, paddingHorizontal: 12, paddingTop: 8 },
-  skelRow: { flexDirection: 'row', gap: 14, padding: 16, borderRadius: 20, alignItems: 'center' },
+  skelRow: { flexDirection: 'row', gap: 14, padding: 16, borderRadius: 16, alignItems: 'center' },
   skelIcon: { width: 44, height: 44, borderRadius: 14 },
   skelText: { flex: 1, gap: 8 },
-  card: { marginHorizontal: 12, marginVertical: 8, borderRadius: 20 },
+  card: { marginHorizontal: 12, marginVertical: 8, borderRadius: 16 },
   cardIn: { alignItems: 'center', gap: 12, paddingVertical: 8 },
   empty: { alignItems: 'center', gap: 12, padding: 32 },
 });

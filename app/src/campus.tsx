@@ -439,7 +439,7 @@ export function EmergencyScreen() {
   );
 }
 
-const emergencyStyles = StyleSheet.create({ flex: { flex: 1 }, card: { margin: 16, borderRadius: 28 } });
+const emergencyStyles = StyleSheet.create({ flex: { flex: 1 }, card: { margin: 16, borderRadius: 16 } });
 
 // ─── DirectoryScreen ─────────────────────────────────────────────────────────────────────────────────────
 // shortcut: PersonList item fields are guessed from the official bundle (FullName, Email, PrimaryIdentityTypeName); probe to pin them.
