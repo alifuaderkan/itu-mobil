@@ -82,7 +82,7 @@ Kendi hesabımızla canlı yakalamadan çıkarılan akış. **Not: mobil `servic
   - Çalışan istemci: `app/scripts/ninova.mjs` (cookie tabanlı, dry-run + --submit).
 
 ### Dosya indirme (CANLI DOĞRULANDI 12-13)
-- **Kaynak dosyalar (web login YOK):** mobil `NinovaCreateFileSystemToken` (authed) → `Token` (64 hex). URL = `DosyaList[].Path` (http→https) + fsToken + `/odev/` + `OdevId` → 200, `Content-Disposition: attachment; filename=...`. Resmi app'teki `gotoNinovaFile(base, token, id)` = `base + token + '/odev/' + id`.
+- **Kaynak dosyalar (web login YOK):** mobil `NinovaCreateFileSystemToken` (authed) → `Token` (64 hex). URL = `DosyaList[].Path` (http→https) + fsToken + `/odev/` + `OdevId` → 200, `Content-Disposition: attachment; filename=...`. Resmi app'teki `gotoNinovaFile(base, token, id)` = `base + token + '/odev/' + id`. **12-18'den beri bozuk:** bu URL `http://ninova.itu.edu.tr`'ye 302 veriyor (Android cleartext'i reddeder). Uygulama artık ödev sayfasındaki linki kullanıyor: `/Sinif/{DersId}.{SinifId}/Odev/{OdevId}?g{Path'in son segmenti}` (web oturumu ile → 200 PDF).
 - **"Yüklediğiniz ödev dosyalarını indirin"** (`pnOdevIndir` paneli, salt-okunur): ödev sayfasına (`/Sinif/{dersId}.{sinifId}/Odev/{odevId}`) form-urlencoded POST, sayfanın tüm hidden alanları + `__EVENTTARGET=ctl00$ContentPlaceHolder1$lbOdevDosyalar`. Yanıt `application/zip`, `filename=HW-7.zip`, içi `{ogrenciNo}/{dosyaId}.pdf`. Yüklenen PDF ile SHA-256 birebir aynı çıktı.
 - Mobil `DetailQuery` = `&DersId=..&SinifId=..&OdevId=..` → web yolu `/Sinif/{DersId}.{SinifId}/Odev/{OdevId}`.
 

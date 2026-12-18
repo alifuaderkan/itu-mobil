@@ -622,7 +622,7 @@ export async function topUpRequest(amount: number) {
 
 // ─── ninova ──────────────────────────────────────────────────────────────────────────────────────────────
 // Ninova files. Two channels, both live-verified (see REVERSE_ENGINEERING.md §6):
-//  1. Resource files: mobile Token → NinovaCreateFileSystemToken → GET {Path}{fsToken}/odev/{OdevId}. No web login.
+//  1. Resource files: the assignment page's link {odev page}?g{file id} (web session; the fsToken URL broke 12-18).
 //  2. "Yüklediğiniz ödev dosyalarını indirin": Ninova web postback. Needs a web session, which we open
 //     silently with the stored creds via plain-HTTP girisv3 login. The native cookie jar carries cookies across redirects.
 export type { Course, NinovaFile, Post, Thread } from './logic';
@@ -666,12 +666,15 @@ export async function saveAndShare(name: string, bytes: Uint8Array, mime: string
   await Sharing.shareAsync(f.uri, { mimeType: mime, dialogTitle: name });
 }
 
-// 1. Instructor's resource file of an assignment.
+// 1. Instructor's resource file of an assignment, via the assignment page's own link ({odev page}?g{file id}; the id is
+// the last segment of the API's Path). The mobile fsToken URL ({Path}{token}/odev/{id}) stopped working on 12-18: it
+// 302s to http://ninova.itu.edu.tr, which Android's cleartext policy refuses.
 export async function openResourceFile(o: Odev, file: Odev['DosyaList'][number]) {
-  const { Token } = await ituLive.call<ApiResult & { Token: string }>('NinovaCreateFileSystemToken', {}, { auth: true });
-  const url = `${file.Path.replace(/^http:/, 'https:')}${Token}/odev/${o.OdevId}`;
-  const out = await File.downloadFileAsync(url, new File(Paths.cache, file.DosyaAdi.replace(/[\\/:*?"<>|]/g, '_')), { idempotent: true });
-  await Sharing.shareAsync(out.uri, { dialogTitle: file.DosyaAdi });
+  const id = /\/(\d+)\/?$/.exec(file.Path)?.[1];
+  if (!id) throw new Error('Dosya bağlantısı tanınmadı');
+  const r = await fetchNinovaFile({ href: `${odevPath(o)}?g${id}`, name: file.DosyaAdi, size: '', date: '' });
+  if ('rows' in r) throw new Error('Ninova dosyayı vermedi, tekrar dene');
+  await saveAndShare(r.name, r.bytes, r.mime);
 }
 
 // 2. The files you submitted, as Ninova's zip ("Yüklediğiniz ödev dosyalarını indirin").
