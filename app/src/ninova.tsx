@@ -3,7 +3,7 @@ import { Alert, RefreshControl, ScrollView, StyleSheet, View } from 'react-nativ
 import { Banner, Button, Checkbox, Chip, Dialog, HelperText, List, Menu, Portal, Searchbar, SegmentedButtons, Text, TextInput, useTheme } from 'react-native-paper';
 import { fresh, swr, type BoardThread, zipNinovaFiles, type Course, downloadSubmitted, type Duyuru, getThread, ituLive, listBoard, listCourses, listFiles, newThread, type NinovaFile, type Odev, openNinovaFile, openResourceFile, type Post, replyThread, uploadSubmission } from './api';
 import { cleanText, courseCounts, fmtDate, organize, parseDate, pruneSeen, seedSeen, type Seen, type SortMode, SORTS, take } from './logic';
-import { Accordion, BarSpace, Header, Lazy, LinkText, ListGroup, type LoadMode, useQuiet, useRowFx, useRun, Placeholder } from './ui';
+import { KbDialog, Accordion, BarSpace, Header, Lazy, LinkText, ListGroup, type LoadMode, useQuiet, useRowFx, useRun, Placeholder } from './ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Animated from 'react-native-reanimated';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -306,7 +306,7 @@ function NewThreadDialog({ onClose }: { onClose: (sent: boolean) => void }) {
   };
   return (
     <Portal>
-      <Dialog visible onDismiss={() => !busy && onClose(false)}>
+      <KbDialog visible onDismiss={() => !busy && onClose(false)}>
         <Dialog.Title>Yeni konu</Dialog.Title>
         <Dialog.Content style={ninovaBoardStyles.dialog}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={ninovaBoardStyles.dialogChips}>
@@ -323,7 +323,7 @@ function NewThreadDialog({ onClose }: { onClose: (sent: boolean) => void }) {
           <Button disabled={busy} onPress={() => onClose(false)}>Vazgeç</Button>
           <Button loading={busy} disabled={busy || !course || !title.trim() || !text.trim()} onPress={send}>Gönder</Button>
         </Dialog.Actions>
-      </Dialog>
+      </KbDialog>
     </Portal>
   );
 }

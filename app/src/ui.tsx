@@ -1,7 +1,7 @@
 import Animated, { Easing, FadeIn, FadeInDown, FadeOut, Keyframe, LinearTransition } from 'react-native-reanimated';
 import { Children, type ComponentProps, createContext, isValidElement, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated as RNAnimated, BackHandler, Dimensions, KeyboardAvoidingView, Linking, RefreshControl, Easing as RNEasing, ScrollView, StyleProp, StyleSheet, TextStyle, View, ViewStyle } from 'react-native';
-import { Appbar, Button, Card, Icon, IconButton, List, Portal, ProgressBar, Snackbar, Text, useTheme } from 'react-native-paper';
+import { Animated as RNAnimated, BackHandler, Dimensions, Keyboard, KeyboardAvoidingView, Linking, RefreshControl, Easing as RNEasing, ScrollView, StyleProp, StyleSheet, TextStyle, useWindowDimensions, View, ViewStyle } from 'react-native';
+import { Appbar, Button, Card, Dialog, Icon, IconButton, List, Portal, ProgressBar, Snackbar, Text, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { humanError, splitLinks } from './logic';
 export { humanError };
@@ -581,3 +581,15 @@ export function useRun() {
   );
   return { run, snackbar };
 }
+
+// Paper Dialog that stays above the keyboard. Edge-to-edge Android never resizes the window, and Portal content sits
+// outside any KeyboardAvoidingView, so lift it by the keyboard height and cap its height to what is left.
+export function KbDialog({ style, ...p }: React.ComponentProps<typeof Dialog>) {
+  const [kb, setKb] = useState(0), { height } = useWindowDimensions();
+  useEffect(() => {
+    const a = Keyboard.addListener('keyboardDidShow', (e) => setKb(e.endCoordinates.height)), b = Keyboard.addListener('keyboardDidHide', () => setKb(0));
+    return () => { a.remove(); b.remove(); };
+  }, []);
+  return <Dialog {...p} style={[style, { marginBottom: kb, maxHeight: height - kb - 48 }]} />;
+}
+KbDialog.Title = Dialog.Title; KbDialog.Content = Dialog.Content; KbDialog.ScrollArea = Dialog.ScrollArea; KbDialog.Actions = Dialog.Actions;

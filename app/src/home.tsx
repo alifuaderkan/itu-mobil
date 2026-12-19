@@ -4,7 +4,7 @@ import { Avatar, Banner, Button, Card, Dialog, HelperText, Icon, IconButton, Lis
 import type { WebViewProps } from 'react-native-webview';
 import { fresh, getYurt, ituLive, kartView, KK, type LoginSession, NO_COOKIE_MODAL, type Odev, topUpRequest } from './api';
 import { fmtDate, foodIcon, todayLessons, type Kart, parseDate, parseTL } from './logic';
-import { BarSpace, DrawerCtx, Header, humanError, Kitty, ListGroup, LoadScroll, type LoadMode, Offline, Placeholder, Roll, useHue, useLoad, useQuiet, WebModal } from './ui';
+import { KbDialog, BarSpace, DrawerCtx, Header, humanError, Kitty, ListGroup, LoadScroll, type LoadMode, Offline, Placeholder, Roll, useHue, useLoad, useQuiet, WebModal } from './ui';
 import { byKey, MODULES } from './app';
 import { daysLabel, fetchKepler, fetchAttendance, fetchFinals, pct, room, time } from './kepler';
 import { daysLeft, fetchCalendar, nextIdx } from './campus';
@@ -73,7 +73,7 @@ export function KartCard() {
       </Card.Content>
 
       <Portal>
-        <Dialog visible={asking} onDismiss={() => setAsking(false)}>
+        <KbDialog visible={asking} onDismiss={() => setAsking(false)}>
           <Dialog.Title>Yemekhane karta para yükle</Dialog.Title>
           <Dialog.Content>
             <View style={styles.quick}>{QUICK.map((q) => <Button key={q} mode="outlined" compact onPress={() => setAmount(String(q))}>{q} ₺</Button>)}</View>
@@ -85,7 +85,7 @@ export function KartCard() {
             <Button onPress={() => setAsking(false)}>Vazgeç</Button>
             <Button mode="contained" loading={busy} disabled={!(tl > 0) || busy} onPress={confirm}>{tl > 0 ? `${tl.toFixed(2)} ₺ öde` : 'Öde'}</Button>
           </Dialog.Actions>
-        </Dialog>
+        </KbDialog>
       </Portal>
       <WebModal title="Para yükleme" source={web} inject={NO_COOKIE_MODAL} onClose={() => {
           const close = () => { setWeb(null); load(); };

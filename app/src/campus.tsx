@@ -2,7 +2,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Appbar, Banner, Button, Card, Chip, Dialog, List, Portal, Searchbar, SegmentedButtons, Text, TextInput, TouchableRipple, useTheme } from 'react-native-paper';
-import { Accordion, BarSpace, Header, Hero, LeafletMap, LinkText, ListGroup, LoadScroll, Pill, type LoadMode, type Tone, useLoad, useQuiet, useRun, useTone, WebModal, Placeholder, humanError } from './ui';
+import { KbDialog, Accordion, BarSpace, Header, Hero, LeafletMap, LinkText, ListGroup, LoadScroll, Pill, type LoadMode, type Tone, useLoad, useQuiet, useRun, useTone, WebModal, Placeholder, humanError } from './ui';
 import { fresh, cancelIzin, createIzin, IZIN_TYPES, type Besin, buildings, type DailyMenu, emptyRooms, getYurt, ituLive, type Marker as M, page, type ShuttleInfo, type DebtDekont, openDekont, type Table as yurtTable, uploadDekont } from './api';
 import { buildNet, type CalRow, cleanText, fmtDate, fmtEta, foodIcon, glide, nextStops, parseCalendar, type RouteData, track, type Tracked, type TrackState } from './logic';
 import ringRoute from './ringRoute.json';
@@ -352,7 +352,7 @@ export function RoomsScreen() {
         </View>
       </LoadScroll>
       <Portal>
-        <Dialog visible={picking} onDismiss={() => setPicking(false)} style={roomsStyles.dialog}>
+        <KbDialog visible={picking} onDismiss={() => setPicking(false)} style={roomsStyles.dialog}>
           <Dialog.Title>Bina seç</Dialog.Title>
           <Dialog.Content><Searchbar placeholder="Ara (EEB, Elektrik…)" value={q} onChangeText={setQ} /></Dialog.Content>
           <Dialog.ScrollArea style={roomsStyles.area}>
@@ -365,7 +365,7 @@ export function RoomsScreen() {
               ))}
             </ScrollView>
           </Dialog.ScrollArea>
-        </Dialog>
+        </KbDialog>
       </Portal>
     </View>
   );
@@ -769,7 +769,7 @@ function IzinDialog({ onClose, onSend }: { onClose: () => void; onSend: (r: Para
   const okDate = (s: string) => !isNaN(day(s));
   const ok = okDate(start) && okDate(end) && day(end) >= day(start) && desc.trim() && (type !== '3' || file);
   return (
-    <Dialog visible onDismiss={onClose}>
+    <KbDialog visible onDismiss={onClose}>
       <Dialog.Title>İzin talebi oluştur</Dialog.Title>
       <Dialog.ScrollArea><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={yurtStyles.form}>
         <View style={yurtStyles.chips}>{IZIN_TYPES.map(([v, l]) => <Chip key={v} selected={type === v} onPress={() => setType(v)}>{l}</Chip>)}</View>
@@ -787,7 +787,7 @@ function IzinDialog({ onClose, onSend }: { onClose: () => void; onSend: (r: Para
         <Button onPress={onClose}>Vazgeç</Button>
         <Button disabled={!ok} onPress={() => onSend({ type, desc: desc.trim(), start, end, file: type === '2' || type === '4' ? undefined : file ?? undefined })}>Gönder</Button>
       </Dialog.Actions>
-    </Dialog>
+    </KbDialog>
   );
 }
 

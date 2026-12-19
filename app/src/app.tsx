@@ -232,7 +232,7 @@ export function MainTabs({ session, onSignOut }: { session: LoginSession; onSign
 
   return (
     <DrawerCtx.Provider value={() => setOpen(true)}>
-      <View style={mainTabsStyles.flex}>
+      <KeyboardAvoidingView style={mainTabsStyles.flex} behavior="padding">
         {/* Bottom-bar switches animate inside BottomNavigation; leaving or entering the bar (drawer modules) re-keys this view. */}
         <Animated.View key={tabIndex >= 0 ? 'tabs' : current} entering={screenEnter(back.current)}
           style={[mainTabsStyles.flex, { backgroundColor: theme.colors.background }]}>
@@ -250,7 +250,7 @@ export function MainTabs({ session, onSignOut }: { session: LoginSession; onSign
           ) : <BackCtx.Provider value={goBack}><ModuleIcon.Provider value={{ icon: byKey[current].iconActive ?? byKey[current].icon, hue: byKey[current].hue }}>{byKey[current].render(ctx)}</ModuleIcon.Provider></BackCtx.Provider>}
         </Animated.View>
         <ServicesSheet open={open} onClose={() => setOpen(false)} go={go} who={`${session.FirstName} ${session.LastName} · ${session.ITUNumber}`} />
-      </View>
+      </KeyboardAvoidingView>
       <UpdateDialog release={update} onClose={() => setUpdate(null)} />
       <Snackbar visible={isUpdatePending && !otaLater} onDismiss={() => setOtaLater(true)} duration={Number.MAX_SAFE_INTEGER}
         wrapperStyle={{ bottom: BAR_H + BAR_GAP + insets.bottom }}
