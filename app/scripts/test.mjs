@@ -219,6 +219,32 @@ if (process.argv.includes('--live')) { // real data: every row parses, some EEB 
 console.log('ituhelper ok');
 }
 
+// ── prereq diagram: plan parsing, program matching/ordering, SVG.
+{
+const assert = strict;
+const { parsePlans, matchProgram, orderPrograms, prereqSvg } = logic;
+const plans = parsePlans('# F\n## Bölüm A\n### eski\nX 1\n### yeni\n\nBLG 102=[Seçmeli*(A 1|A 2)]=MAT 101\nBLG 223E=FIZ 101\n\n\n## Bölüm B (İngilizce) Lisans\n### y\nZ 1\n');
+assert.deepEqual(plans, { 'Bölüm A': [[], ['BLG 102', 'MAT 101'], ['BLG 223E', 'FIZ 101']], 'Bölüm B (İngilizce) Lisans': [['Z 1']] });
+const keys = Object.keys(plans);
+assert.equal(matchProgram('Bölüm B (İngilizce) Lisans', keys), 'Bölüm B (İngilizce) Lisans');
+assert.equal(matchProgram('Bölüm A ÇAP', keys), 'Bölüm A');
+assert.equal(matchProgram('Hiç alakasız program', keys), null);
+// yatay geçiş: newest program id first; ÇAP: main (oldest) first and flagged
+assert.deepEqual(orderPrograms([{ id: 1, name: 'Bölüm A' }, { id: 9, name: 'Bölüm B (İngilizce) Lisans' }], keys), { cap: false, mine: ['Bölüm B (İngilizce) Lisans', 'Bölüm A'] });
+assert.deepEqual(orderPrograms([{ id: 9, name: 'Bölüm B (İngilizce) Lisans ÇAP' }, { id: 1, name: 'Bölüm A' }], keys), { cap: true, mine: ['Bölüm A', 'Bölüm B (İngilizce) Lisans'] });
+const g = prereqSvg(plans['Bölüm A'], { 'BLG 223E': '(BLG 102 MIN DDveya BLG 102E MIN DD)ve MAT 101 MIN DD', 'MAT 101': 'Yok' }, { bg: '#fff', box: '#eee', line: '#999', text: '#000', accent: '#06c', muted: '#666' });
+assert.equal((g.svg.match(/<path/g) || []).length, 2); // BLG 102→BLG 223E, MAT 101→BLG 223E
+assert.equal((g.svg.match(/data-c=/g) || []).length, 4);
+if (process.argv.includes('--live')) {
+  const all = parsePlans(await fetch('https://raw.githubusercontent.com/itu-helper/data/refs/heads/main/course_plans.txt').then((r) => r.text()));
+  const names = Object.keys(all), blg = all['Bilgisayar Mühendisliği (İngilizce) Lisans'];
+  console.log('plans', names.length, 'BLGE semesters', blg?.length, blg?.[2]);
+  const progs = (await fetch('https://raw.githubusercontent.com/itu-helper/data/refs/heads/main/programme_codes.psv').then((r) => r.text())).split('\n').filter(Boolean).map((l) => l.split('|')[1]);
+  console.log('programme names unmatched:', progs.filter((n) => !matchProgram(n, names)).length, 'of', progs.length);
+}
+console.log('prereq diagram ok');
+}
+
 // ── notify: Self-check for src/notifyState.ts (what the background check announces).
 {
 const assert = loose;

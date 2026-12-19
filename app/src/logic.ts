@@ -311,6 +311,74 @@ export function prereqGroups(raw: string): Req[][] {
     .filter((g) => g.length);
 }
 
+// ─── course plans (itu-helper course_plans.txt) ──────────────────────────────────────────────────────────
+// "# faculty / ## department / ### plan iteration" then one line per semester, cells joined by "=". Electives
+// ("[Name*(A|B)]") are dropped. Only the newest iteration that has any course is kept per department; a blank
+// line is an empty semester (keeps the column index).
+export function parsePlans(text: string): Record<string, string[][]> {
+  const out: Record<string, string[][]> = {};
+  let dept = '', cur: string[][] | null = null;
+  const flush = () => {
+    while (cur && cur.length && !cur[cur.length - 1].length) cur.pop();
+    if (dept && cur && cur.length) out[dept] = cur;
+  };
+  for (const raw of text.split('\n')) {
+    const l = raw.trim();
+    if (l.startsWith('###')) { flush(); cur = []; continue; }
+    if (l.startsWith('#')) { flush(); cur = null; if (l.startsWith('## ')) dept = l.slice(3).trim(); continue; }
+    if (cur) cur.push(l ? l.split('=').map((c) => c.trim()).filter((c) => c && !c.startsWith('[')) : []);
+  }
+  flush();
+  return out;
+}
+
+// The student's program name (Kepler) → department key in the plans. Çift anadal words are ignored; best token overlap wins.
+const planWords = (s: string) => new Set(s.toLocaleLowerCase('tr').replace(/çift\s*ana\s*dal|[^a-zçğıöşü0-9 ]/g, ' ').split(/\s+/).filter((w) => w && w !== 'çap'));
+export function matchProgram(name: string, keys: string[]): string | null {
+  const a = planWords(name);
+  let best: string | null = null, top = 0.5; // below half overlap it is a different department
+  for (const k of keys) {
+    const b = planWords(k);
+    const j = [...a].filter((w) => b.has(w)).length / new Set([...a, ...b]).size;
+    if (j > top) { top = j; best = k; }
+  }
+  return best;
+}
+
+// Which departments to show first. ÇAP students (a program named ÇAP/çift anadal) see all their programs, main one first;
+// anyone else with several programs (yatay geçiş) gets the current one (newest id) first and the old ones after it.
+export function orderPrograms(ps: { id: number; name: string }[], keys: string[]) {
+  const cap = ps.some((p) => /çap|çift\s*ana\s*dal/i.test(p.name));
+  const keyed = [...ps].sort((a, b) => (cap ? a.id - b.id : b.id - a.id))
+    .map((p) => matchProgram(p.name, keys)).filter((k): k is string => !!k);
+  return { cap, mine: [...new Set(keyed)] };
+}
+
+// Plan → SVG: one column per semester, an arrow from each prerequisite to the course it unlocks (dashed = "one of these
+// is enough"). Only courses in the plan are drawn. Nodes/edges carry data-* for the tap highlight in the WebView.
+export type DiagramColors = { bg: string; box: string; line: string; text: string; accent: string; muted: string };
+export function prereqSvg(sems: string[][], prereq: Record<string, string>, c: DiagramColors) {
+  const W = 92, H = 28, GX = 52, GY = 12, TOP = 30, PAD = 12;
+  const pos = new Map<string, { x: number; y: number }>();
+  sems.forEach((col, i) => col.forEach((code, j) => pos.set(code, { x: PAD + i * (W + GX), y: TOP + j * (H + GY) })));
+  const edges: string[] = [];
+  for (const [code, to] of pos) {
+    const raw = prereq[code];
+    if (!raw || raw === 'Yok') continue;
+    for (const g of prereqGroups(raw)) {
+      const from = g.map((r) => r.code).filter((x) => pos.has(x) && x !== code);
+      for (const f of from) {
+        const a = pos.get(f)!, x1 = a.x + W, y1 = a.y + H / 2, x2 = to.x, y2 = to.y + H / 2, d = Math.max(20, Math.abs(x2 - x1) / 2);
+        edges.push(`<path data-a="${f}" data-b="${code}" d="M${x1} ${y1}C${x1 + d} ${y1} ${x2 - d} ${y2} ${x2} ${y2}" fill="none" stroke="${c.accent}" stroke-width="1.5"${from.length > 1 ? ' stroke-dasharray="4 3"' : ''} opacity=".45"/>`);
+      }
+    }
+  }
+  const heads = sems.map((_, i) => `<text x="${PAD + i * (W + GX) + W / 2}" y="18" text-anchor="middle" font-size="11" fill="${c.muted}">${i + 1}. dönem</text>`).join('');
+  const nodes = [...pos].map(([code, p]) => `<g data-c="${code}"><rect x="${p.x}" y="${p.y}" width="${W}" height="${H}" rx="8" fill="${c.box}" stroke="${c.line}"/><text x="${p.x + W / 2}" y="${p.y + H / 2 + 4}" text-anchor="middle" font-size="12" fill="${c.text}">${code}</text></g>`).join('');
+  const w = PAD * 2 + sems.length * (W + GX) - GX, h = TOP + Math.max(0, ...sems.map((s) => s.length)) * (H + GY) + PAD;
+  return { w, h, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" font-family="sans-serif">${heads}${edges.join('')}${nodes}</svg>` };
+}
+
 // ─── gpa ─────────────────────────────────────────────────────────────────────────────────────────────────
 // İTÜ letter grade → points (+ grades included). Shared by the GPA simulator and its test.
 export const GRADE_POINTS: Record<string, number> = {

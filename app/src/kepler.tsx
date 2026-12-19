@@ -1,10 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useCallback, useEffect, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { ActivityIndicator, Banner, Button, Card, Chip, HelperText, Icon, IconButton, List, Searchbar, Text, TextInput, useTheme } from 'react-native-paper';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { WebView } from 'react-native-webview';
+import { ActivityIndicator, Banner, Button, Card, Chip, HelperText, Icon, IconButton, List, Searchbar, SegmentedButtons, Text, TextInput, useTheme } from 'react-native-paper';
 import { BarSpace, Header, Hero, Lazy, ListGroup, LoadScroll, Meter, Pill, type LoadMode, type Tone, useLoad, useQuiet, useTone } from './ui';
-import { cached, fresh, findExamSeat, type SeatResult, type AkademikDurum, type CatalogCourse as Course, type Donem, type DonemIciNot, type Final, type HarfNotu, type KayitliSinif, kepler, type MezunDers, saveAndShare, searchCourses, unlocks } from './api';
-import { allowedUrl, type Att, attendance, termWeeks, validNo, GRADE_POINTS, GRADES, gradedCredits, MIN_RATE, type Planned, prereqGroups, simulate, take } from './logic';
+import { cached, fresh, findExamSeat, type SeatResult, type AkademikDurum, type CatalogCourse as Course, type Donem, type DonemIciNot, type Final, type HarfNotu, type KayitliSinif, kepler, type MezunDers, myDepartments, planPrereqs, saveAndShare, searchCourses, unlocks } from './api';
+import { allowedUrl, type Att, attendance, termWeeks, validNo, GRADE_POINTS, GRADES, gradedCredits, MIN_RATE, type Planned, prereqGroups, prereqSvg, simulate, take } from './logic';
 
 // ─── GradesScreen ────────────────────────────────────────────────────────────────────────────────────────
 // "Çarşamba 11:30-13:29 / Ayazağa, … Z-19 - Perşembe 11:30-13:29 / …" → [{ time, place }]. Sessions are split by " - "
@@ -189,13 +190,16 @@ const attendanceStyles = StyleSheet.create({
 // ─── PrereqScreen ────────────────────────────────────────────────────────────────────────────────────────
 type Hit = Course & { opens: string[] };
 
-// Course search over itu-helper's catalog: prerequisites as AND-groups of alternative courses (tap a chip to look it
-// up), plus which courses this one unlocks.
+// Önşartlar. Default: the department's plan as a dependency diagram (semester columns, arrows prerequisite → course);
+// the old per-course search list is one tap away. Departments: ÇAP students see all of theirs, a transfer student
+// (yatay geçiş) starts on the current one (see orderPrograms), and any department can be picked by hand.
 export function PrereqScreen() {
+  const [mode, setMode] = useState<'diagram' | 'list'>('diagram');
   const [q, setQ] = useState('');
   const [rows, setRows] = useState<Hit[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const t = useTheme();
+  const open = (code: string) => { setQ(code); setMode('list'); };
   useEffect(() => {
     let live = true;
     const h = setTimeout(async () => {
@@ -211,6 +215,9 @@ export function PrereqScreen() {
   return (
     <View style={prereqStyles.flex}>
       <Header title="Önşartlar" />
+      <SegmentedButtons style={prereqStyles.search} value={mode} onValueChange={(v) => setMode(v as 'diagram' | 'list')}
+        buttons={[{ value: 'diagram', label: 'Diyagram', icon: 'graph-outline' }, { value: 'list', label: 'Liste', icon: 'format-list-bulleted' }]} />
+      {mode === 'diagram' ? <PlanDiagrams onOpen={open} /> : <>
       <Searchbar placeholder="Ders kodu (ör. BLG 223E)" value={q} onChangeText={setQ} style={prereqStyles.search} autoCapitalize="characters" autoCorrect={false} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={prereqStyles.body}>
         {err && <Text style={prereqStyles.pad}>{err}</Text>}
@@ -253,7 +260,70 @@ export function PrereqScreen() {
         })}
         <BarSpace />
       </ScrollView>
+      </>}
     </View>
+  );
+}
+
+// Tap a course: its prerequisites/unlocks light up; tap it again: open it in the list.
+const DIAGRAM_JS = `var E=[].slice.call(document.querySelectorAll('path')),N=[].slice.call(document.querySelectorAll('g[data-c]')),sel=null;
+function hl(c){sel=c;var ln={};if(c)ln[c]=1;E.forEach(function(e){var on=!c||e.dataset.a==c||e.dataset.b==c;e.setAttribute('opacity',c?(on?1:.06):.45);if(on&&c){ln[e.dataset.a]=1;ln[e.dataset.b]=1}});
+N.forEach(function(g){g.setAttribute('opacity',!c||ln[g.dataset.c]?1:.25)})}
+document.addEventListener('click',function(ev){var g=ev.target.closest&&ev.target.closest('g[data-c]');if(!g){hl(null);return}var c=g.dataset.c;if(sel==c){hl(null);window.ReactNativeWebView.postMessage(c)}else hl(c)});`;
+
+function PlanDiagram({ sems, height, onOpen }: { sems: string[][]; height: number; onOpen: (code: string) => void }) {
+  const t = useTheme(), c = t.colors;
+  const [pre, setPre] = useState<Record<string, string> | null>(null);
+  useEffect(() => { planPrereqs(sems).then(setPre, () => setPre({})); }, [sems]);
+  const source = useMemo(() => pre && ({
+    html: `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=.2,maximum-scale=4"><body style="margin:0;background:${c.surface}">`
+      + prereqSvg(sems, pre, { bg: c.surface, box: c.surfaceVariant, line: c.outline, text: c.onSurface, accent: c.primary, muted: c.onSurfaceVariant }).svg
+      + `<script>${DIAGRAM_JS}</script>`, baseUrl: 'https://localhost/',
+  }), [pre, sems, c]);
+  if (!source) return <ActivityIndicator style={{ height }} />;
+  return <WebView style={{ height, backgroundColor: c.surface }} source={source} originWhitelist={['*']} nestedScrollEnabled onMessage={(e) => onOpen(e.nativeEvent.data)} />;
+}
+
+// Department chips (mine first) + manual picker + the diagram(s) of the chosen department(s).
+function PlanDiagrams({ onOpen }: { onOpen: (code: string) => void }) {
+  const state = useLoad(myDepartments);
+  const [sel, setSel] = useState<string[] | null>(null);
+  const [picker, setPicker] = useState(false);
+  const [find, setFind] = useState('');
+  const { height } = useWindowDimensions();
+  const t = useTheme();
+  const d = state.data;
+  const shown = sel ?? (d ? (d.cap ? d.mine : d.mine.slice(0, 1)) : []);
+  const names = d ? Object.keys(d.plans).filter((k) => k.toLocaleLowerCase('tr').includes(find.trim().toLocaleLowerCase('tr'))).sort((a, b) => a.localeCompare(b, 'tr')) : [];
+  return (
+    <LoadScroll state={state}>
+      {d && <>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={prereqStyles.chips}>
+          {d.cap && d.mine.length > 1 && <Chip compact icon="layers-outline" selected={shown.length > 1} onPress={() => setSel(d.mine)}>Hepsi</Chip>}
+          {d.mine.map((k) => <Chip key={k} compact selected={shown.length === 1 && shown[0] === k} onPress={() => setSel([k])}>{k}</Chip>)}
+          <Chip compact mode="outlined" icon="magnify" selected={picker} onPress={() => setPicker(!picker)}>Bölüm seç</Chip>
+        </ScrollView>
+        {picker && (
+          <View style={prereqStyles.picker}>
+            <Searchbar placeholder="Bölüm ara" value={find} onChangeText={setFind} />
+            <ScrollView style={prereqStyles.pickList} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+              {names.slice(0, 40).map((k) => <List.Item key={k} title={k} titleNumberOfLines={2} onPress={() => { setSel([k]); setPicker(false); }} />)}
+            </ScrollView>
+          </View>
+        )}
+        {!shown.length && <View style={prereqStyles.empty}><Icon source="sitemap-outline" size={40} color={t.colors.onSurfaceVariant} /><Text style={prereqStyles.pad}>Bölümünü yukarıdan seç.</Text></View>}
+        <View style={prereqStyles.body}>
+          {shown.map((k) => d.plans[k] && (
+            <View key={k} style={prereqStyles.group}>
+              {shown.length > 1 && <Text variant="titleSmall">{k}</Text>}
+              <PlanDiagram sems={d.plans[k]} height={shown.length > 1 ? 360 : Math.max(320, height * 0.62)} onOpen={onOpen} />
+            </View>
+          ))}
+          {!!shown.length && <Text variant="bodySmall" style={prereqStyles.note}>Bir derse dokun: önşartları ve açtığı dersler öne çıkar. Aynı derse tekrar dokun: ayrıntısı. Kesikli ok: biri yeterli. Seçmeli dersler gösterilmez.</Text>}
+          <BarSpace />
+        </View>
+      </>}
+    </LoadScroll>
   );
 }
 
@@ -268,6 +338,9 @@ const prereqStyles = StyleSheet.create({
   muted: { opacity: 0.7 },
   empty: { alignItems: 'center', paddingTop: 40, gap: 4 },
   pad: { padding: 16, textAlign: 'center', opacity: 0.7 },
+  note: { opacity: 0.6, paddingHorizontal: 4 },
+  picker: { paddingHorizontal: 12, gap: 6 },
+  pickList: { maxHeight: 260 },
 });
 
 // ─── GraduationScreen ────────────────────────────────────────────────────────────────────────────────────

@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { getRandomBytes } from 'expo-crypto';
 import { unzlibSync, zipSync } from 'fflate';
-import { allowedUrl, izinDates, loginStep, loginTargetOk, extOf, findSeats, freeRooms, hasDigits, hiddenFields, isPdfHead, parseUploadRows, pdfHeadError, pdfLinks, pdfPages, type PickedFile, planUpload, type Seat, type NinovaFile, parseBoard, parseCourses, parseFiles, parseKart, parseTables, parseThread, prettyPrereq, section, selectValues, type DebtDekont, debtDekont, type Table, type Thread, trDate, unescapeHtml, type YoklamaHafta } from './logic';
+import { allowedUrl, izinDates, loginStep, loginTargetOk, extOf, findSeats, freeRooms, hasDigits, hiddenFields, isPdfHead, parseUploadRows, pdfHeadError, pdfLinks, pdfPages, type PickedFile, planUpload, type Seat, type NinovaFile, parseBoard, parseCourses, parseFiles, parseKart, parseTables, parseThread, parsePlans, orderPrograms, prettyPrereq, section, selectValues, type DebtDekont, debtDekont, type Table, type Thread, trDate, unescapeHtml, type YoklamaHafta } from './logic';
 import * as Sharing from 'expo-sharing';
 import { Directory, File, FileMode, Paths } from 'expo-file-system';
 
@@ -931,4 +931,26 @@ export async function unlocks(code: string): Promise<string[]> {
   const out = new Set<string>();
   for (const [c, , , , , prereq] of await psv('courses.psv')) if (prereq && re.test(prettyPrereq(prereq))) out.add(c);
   return [...out].sort();
+}
+
+
+// Department plans (course_plans.txt, ~1.5 MB) reduced to the newest plan per department, cached like a web scrape.
+export const coursePlans = () => cached('plans', async () => {
+  const r = await fetch(`${ituhelperioBASE}/course_plans.txt`).catch(() => null);
+  if (!r?.ok) throw new Error('Ders verisi indirilemedi, tekrar dene');
+  return parsePlans(await r.text());
+});
+
+// Departments to show first for this student (see orderPrograms). A failed program lookup just means "pick one yourself".
+export async function myDepartments() {
+  const plans = await coursePlans();
+  const ps = await kepler.programlar().catch(() => []);
+  return { plans, ...orderPrograms(ps.map((p) => ({ id: p.ogrenciProgramId, name: p.programAdi })), Object.keys(plans)) };
+}
+
+// code → prerequisite text for the courses of one plan (what prereqSvg needs).
+export async function planPrereqs(sems: string[][]) {
+  const want = new Set(sems.flat()), out: Record<string, string> = {};
+  for (const [c, , , , , prereq] of await psv('courses.psv')) if (want.has(c) && prereq) out[c] = prereq;
+  return out;
 }

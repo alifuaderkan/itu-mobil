@@ -60,7 +60,7 @@ Resmî uygulama mobil Ninova'da salt-okunur, notlar için tarayıcıya gönderir
 - 🧮 **GPA simülatörü** — mevcut GNO'nun üstüne planladığın dersleri ve notları ekle, yeni ortalamayı gör.
 - 📅 **Akademik takvim** — İTÜ'nün resmî takvimi; yaklaşan tarihler öne, geçmiş istersen.
 - 🚪 **Boş sınıflar** — seçtiğin binada şu an ders olmayan derslikler ve ne zamana kadar boş oldukları.
-- 🔗 **Önşartlar** — ders kodunu yaz, önşartları minimum notlarıyla gör ("biri yeterli" / "gerekli" grupları), dokunup o derse geç; dersi verince hangi derslerin açıldığını da gör.
+- 🔗 **Önşartlar** — önce bölümünün ders bağlılıkları diyagram olarak açılır (dönem dönem sütunlar, ok = önşart; bir derse dokun, bağlantıları öne çıksın). Bölümün otomatik seçilir; ÇAP yapıyorsan iki bölümü de görürsün, yatay geçiş yaptıysan önce güncel bölümün gelir, istediğin bölümü elle de seçebilirsin. "Liste"ye geçince eski görünüm: ders kodunu yaz, önşartları minimum notlarıyla gör ("biri yeterli" / "gerekli" grupları), dokunup o derse geç; dersi verince hangi derslerin açıldığını da gör.
 - 💳 **Kampüs Kart** — yemekhane bakiyesi ana sayfanın en üstünde; bankanın 3D Secure sayfasıyla para yükleme (kart bilgilerin uygulamadan geçmez); kütüphane cezası, spor tesisi ödemeleri.
 - 🛏️ **Yurt** — aylık borçlar, her borcun dekontu yüklendi mi, onay bekleyen dekontlar ve izinler (portalla birebir); dekontu olmayan borca fotoğraf/PDF olarak dekont yükleme; izin talebi oluşturma (evci, raporlu, idari, yoklama) ve bekleyen talebi geri çekme.
 - 🍽️ **Yemekhane** — 1 ay ileriye öğle/akşam/vegan menü, kalori ve makrolar, alerjenler, yemeğe özel ikonlar; toplam kalori seçtiğin tatlı/salata/içeceğe göre hesaplanır.
