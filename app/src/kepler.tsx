@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { ActivityIndicator, Banner, Button, Card, Chip, HelperText, Icon, IconButton, List, Searchbar, SegmentedButtons, Text, TextInput, useTheme } from 'react-native-paper';
-import { BarSpace, Header, Hero, Lazy, ListGroup, LoadScroll, Meter, Pill, type LoadMode, type Tone, useLoad, useQuiet, useTone } from './ui';
+import { BarSpace, Header, Hero, Lazy, ListGroup, LoadScroll, Meter, Pill, Placeholder, type LoadMode, type Tone, useLoad, useQuiet, useTone } from './ui';
 import { cached, fresh, findExamSeat, type SeatResult, type AkademikDurum, type CatalogCourse as Course, type Donem, type DonemIciNot, type Final, type HarfNotu, type KayitliSinif, kepler, type MezunDers, myDepartments, planPrereqs, saveAndShare, searchCourses, unlocks } from './api';
 import { allowedUrl, type Att, attendance, termWeeks, validNo, GRADE_POINTS, GRADES, gradedCredits, MIN_RATE, type Planned, prereqGroups, prereqSvg, simulate, take } from './logic';
 
@@ -198,16 +198,19 @@ export function PrereqScreen() {
   const [q, setQ] = useState('');
   const [rows, setRows] = useState<Hit[]>([]);
   const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false); // a lookup is pending: show the shimmer, not the previous query's rows or "not found"
   const t = useTheme();
   const open = (code: string) => { setQ(code); setMode('list'); };
   useEffect(() => {
     let live = true;
+    setBusy(q.trim().length >= 2);
     const h = setTimeout(async () => {
       try {
         const found = await searchCourses(q);
         const hits = await Promise.all(found.slice(0, 15).map(async (c) => ({ ...c, opens: await unlocks(c.code) })));
         if (live) { setRows(hits); setErr(null); }
       } catch (e: any) { if (live) setErr(e?.message ?? 'Yüklenemedi'); }
+      if (live) setBusy(false);
     }, 250);
     return () => { live = false; clearTimeout(h); };
   }, [q]);
@@ -221,13 +224,14 @@ export function PrereqScreen() {
       <Searchbar placeholder="Ders kodu (ör. BLG 223E)" value={q} onChangeText={setQ} style={prereqStyles.search} autoCapitalize="characters" autoCorrect={false} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={prereqStyles.body}>
         {err && <Text style={prereqStyles.pad}>{err}</Text>}
-        {!rows.length && !err && (
+        {busy && <Placeholder lines={4} />}
+        {!busy && !rows.length && !err && (
           <View style={prereqStyles.empty}>
             <Icon source="sitemap-outline" size={40} color={t.colors.onSurfaceVariant} />
             <Text style={prereqStyles.pad}>{q.trim().length < 2 ? 'Bir ders kodu yaz; önşartlarını ve açtığı dersleri göster.' : 'Ders bulunamadı.'}</Text>
           </View>
         )}
-        {rows.map((c) => {
+        {!busy && rows.map((c) => {
           const groups = c.prereq === 'Yok' ? [] : prereqGroups(c.prereq);
           return (
             <Card key={c.code} mode="elevated">
