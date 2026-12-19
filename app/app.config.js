@@ -26,7 +26,7 @@ const radioOnlyCleartext = (config) => withDangerousMod(withAndroidManifest(conf
 
 // Without a request, MIUI/HyperOS and some Samsung builds hold third-party apps at 60 Hz even on 90/120 Hz panels
 // (screen recording of the services sheet: every 3rd frame at 90 Hz was a repeat). Ask for the highest refresh rate
-// the panel offers at its current resolution. Native change → full APK, not OTA.
+// the panel offers at its current resolution, and on Android 15+ the HIGH frame-rate category. Native change → full APK, not OTA.
 const HIGH_REFRESH = `
     // High refresh rate (see app.config.js)
     try {
@@ -34,6 +34,11 @@ const HIGH_REFRESH = `
       val cur = disp.mode
       val best = disp.supportedModes.filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }.maxByOrNull { it.refreshRate }
       if (best != null) window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId; preferredRefreshRate = best.refreshRate }
+    } catch (e: Throwable) {}
+    // Android 15+ (VRR panels) picks the rate from the window's frame-rate category; an app that declares nothing is held
+    // at ~60 Hz outside touch boost (seen on a HyperOS/Android 16 phone: the mode request above did nothing).
+    try {
+      if (Build.VERSION.SDK_INT >= 35) window.decorView.setRequestedFrameRate(android.view.View.REQUESTED_FRAME_RATE_CATEGORY_HIGH)
     } catch (e: Throwable) {}
 `;
 const highRefreshRate = (config) => withMainActivity(config, (c) => {
