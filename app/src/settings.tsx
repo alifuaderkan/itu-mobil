@@ -8,7 +8,7 @@ import { getContentUriAsync } from 'expo-file-system/legacy';
 import * as Network from 'expo-network';
 import { Alert, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Checkbox, Dialog, IconButton, List, Portal, SegmentedButtons, Switch, Text, useTheme } from 'react-native-paper';
-import { BarSpace, Header, ListGroup, hueOf } from './ui';
+import { BarSpace, haptic, Header, ListGroup, hueOf, setHaptics } from './ui';
 import { byKey, MODULES } from './app';
 import { setNotifications } from './notifications';
 import { isDynamicThemeSupported } from '@pchmn/expo-material3-theme';
@@ -26,9 +26,9 @@ export const HOME_BLOCKS: [key: string, title: string, icon: string][] = [
   ['ders', 'Bugünün dersleri', 'school-outline'], ['duyuru', 'Son duyurular', 'bullhorn-outline'], ['yurt', 'Yurt özeti', 'bed-outline'], ['takvim', 'Akademik takvim: sıradaki tarih', 'calendar-star'],
   ['ring', 'Ring: sıradaki sefer', 'bus'], ['sinav', 'Sıradaki final', 'calendar-clock-outline'], ['devam', 'Devamsızlık özeti', 'account-check-outline'],
 ];
-export type Settings = { tabs: string[]; theme: ThemePref; notify: boolean; dynamicColor: boolean; home: string[]; shortcuts: string[] };
+export type Settings = { tabs: string[]; theme: ThemePref; notify: boolean; dynamicColor: boolean; haptics: boolean; home: string[]; shortcuts: string[] };
 export const MAX_SHORTCUTS = 8;
-export const DEFAULTS: Settings = { tabs: ['home', 'ninova', 'kepler', 'food', 'notif'], theme: 'system', notify: true, dynamicColor: true, home: ['kart', 'teslim', 'yemek'], shortcuts: [] };
+export const DEFAULTS: Settings = { tabs: ['home', 'ninova', 'kepler', 'food', 'notif'], theme: 'system', notify: true, dynamicColor: true, haptics: true, home: ['kart', 'teslim', 'yemek'], shortcuts: [] };
 export const MAX_TABS = 5; // Material 3 bottom bar limit
 const KEY = 'itu.settings';
 
@@ -40,6 +40,7 @@ export function SettingsProvider({ children }: { children: (s: Settings) => Reac
     AsyncStorage.getItem(KEY).then((v) => setSettings({ ...DEFAULTS, ...(v ? JSON.parse(v) : {}) }), () => setSettings(DEFAULTS));
   }, []);
   if (!settings) return null;
+  setHaptics(settings.haptics);
   const update = (p: Partial<Settings>) => {
     const next = { ...settings, ...p };
     setSettings(next);
@@ -206,7 +207,10 @@ export function SettingsScreen({ onSignOut }: { onSignOut: () => void }) {
             <List.Item key="dyn" title="Dinamik renk" descriptionNumberOfLines={2}
               description={isDynamicThemeSupported ? 'Duvar kağıdı renklerini kullan (Material You)' : 'Bu cihazda Material You yok; İTÜ mavisi kullanılır'}
               left={(p) => <List.Icon {...p} icon="palette-outline" />}
-              right={() => <Switch value={settings.dynamicColor} onValueChange={(v) => update({ dynamicColor: v })} />} />
+              right={() => <Switch value={settings.dynamicColor} onValueChange={(v) => { haptic.toggle(v); update({ dynamicColor: v }); }} />} />
+            <List.Item key="haptics" title="Dokunsal geri bildirim" description="Dokunuş, sekme, anahtar ve sonuçlarda hafif titreşim (cihazın dokunma geri bildirimi kapalıysa çalışmaz)"
+              descriptionNumberOfLines={3} left={(p) => <List.Icon {...p} icon="vibrate" />}
+              right={() => <Switch value={settings.haptics} onValueChange={(v) => { setHaptics(v); update({ haptics: v }); if (v) haptic.toggle(true); }} />} />
           </ListGroup>
         </Section>
 
@@ -214,7 +218,7 @@ export function SettingsScreen({ onSignOut }: { onSignOut: () => void }) {
           <ListGroup>
             <List.Item key="notify" title="Bildirim gönder" description="Yeni not, ödev, duyuru ve teslimden 1 gün önce hatırlatma"
               descriptionNumberOfLines={3} left={(p) => <List.Icon {...p} icon="bell-ring-outline" />}
-              right={() => <Switch value={settings.notify} onValueChange={async (v) => update({ notify: await setNotifications(v) })} />} />
+              right={() => <Switch value={settings.notify} onValueChange={async (v) => { haptic.toggle(v); update({ notify: await setNotifications(v) }); }} />} />
           </ListGroup>
         </Section>
 

@@ -1,9 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { ActivityIndicator, Banner, Button, Card, Chip, HelperText, Icon, IconButton, List, Searchbar, SegmentedButtons, Text, TextInput, useTheme } from 'react-native-paper';
-import { BarSpace, Header, Hero, Lazy, ListGroup, LoadScroll, Meter, Pill, Placeholder, type LoadMode, type Tone, useLoad, useQuiet, useTone } from './ui';
+import { BarSpace, Header, Hero, Lazy, ListGroup, LoadScroll, Meter, Pill, Placeholder, haptic, type LoadMode, type Tone, useLoad, useQuiet, useTone, RefreshControl } from './ui';
 import { cached, fresh, findExamSeat, type SeatResult, type AkademikDurum, type CatalogCourse as Course, type Donem, type DonemIciNot, type Final, type HarfNotu, type KayitliSinif, kepler, type MezunDers, myDepartments, planPrereqs, saveAndShare, searchCourses, unlocks } from './api';
 import { allowedUrl, type Att, attendance, termWeeks, validNo, GRADE_POINTS, GRADES, gradedCredits, MIN_RATE, type Planned, prereqGroups, prereqSvg, simulate, take } from './logic';
 
@@ -273,7 +273,7 @@ export function PrereqScreen() {
 const DIAGRAM_JS = `var E=[].slice.call(document.querySelectorAll('path')),N=[].slice.call(document.querySelectorAll('g[data-c]')),sel=null;
 function hl(c){sel=c;var ln={};if(c)ln[c]=1;E.forEach(function(e){var on=!c||e.dataset.a==c||e.dataset.b==c;e.setAttribute('opacity',c?(on?1:.06):.45);if(on&&c){ln[e.dataset.a]=1;ln[e.dataset.b]=1}});
 N.forEach(function(g){g.setAttribute('opacity',!c||ln[g.dataset.c]?1:.25)})}
-document.addEventListener('click',function(ev){var g=ev.target.closest&&ev.target.closest('g[data-c]');if(!g){hl(null);return}var c=g.dataset.c;if(sel==c){hl(null);window.ReactNativeWebView.postMessage(c)}else hl(c)});`;
+document.addEventListener('click',function(ev){var g=ev.target.closest&&ev.target.closest('g[data-c]');if(!g){hl(null);return}var c=g.dataset.c;if(sel==c){hl(null);window.ReactNativeWebView.postMessage('o'+c)}else{hl(c);window.ReactNativeWebView.postMessage('s'+c)}});`;
 
 function PlanDiagram({ sems, height, onOpen }: { sems: string[][]; height: number; onOpen: (code: string) => void }) {
   const t = useTheme(), c = t.colors;
@@ -285,7 +285,7 @@ function PlanDiagram({ sems, height, onOpen }: { sems: string[][]; height: numbe
       + `<script>${DIAGRAM_JS}</script>`, baseUrl: 'https://localhost/',
   }), [pre, sems, c]);
   if (!source) return <ActivityIndicator style={{ height }} />;
-  return <WebView style={{ height, backgroundColor: c.surface }} source={source} originWhitelist={['*']} nestedScrollEnabled onMessage={(e) => onOpen(e.nativeEvent.data)} />;
+  return <WebView style={{ height, backgroundColor: c.surface }} source={source} originWhitelist={['*']} nestedScrollEnabled onMessage={(e) => { const m = e.nativeEvent.data; if (m[0] === 's') haptic.select(); else { haptic.confirm(); onOpen(m.slice(1)); } }} />;
 }
 
 // Department chips (mine first) + manual picker + the diagram(s) of the chosen department(s).

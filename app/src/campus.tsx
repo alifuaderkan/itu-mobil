@@ -1,8 +1,8 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { Appbar, Banner, Button, Card, Chip, Dialog, List, Portal, Searchbar, SegmentedButtons, Text, TextInput, TouchableRipple, useTheme } from 'react-native-paper';
-import { KbDialog, Accordion, BarSpace, Header, Hero, LeafletMap, LinkText, ListGroup, LoadScroll, Pill, type LoadMode, type Tone, useLoad, useQuiet, useRun, useTone, WebModal, Placeholder, humanError } from './ui';
+import { KbDialog, Accordion, BarSpace, Header, Hero, LeafletMap, LinkText, ListGroup, LoadScroll, Pill, type LoadMode, type Tone, useLoad, useQuiet, useRun, useTone, WebModal, Placeholder, humanError, RefreshControl } from './ui';
 import { fresh, cancelIzin, createIzin, IZIN_TYPES, type Besin, buildings, type DailyMenu, emptyRooms, getYurt, ituLive, type Marker as M, page, type ShuttleInfo, type DebtDekont, openDekont, type Table as yurtTable, uploadDekont } from './api';
 import { buildNet, type CalRow, cleanText, fmtDate, fmtEta, foodIcon, glide, nextStops, parseCalendar, type RouteData, track, type Tracked, type TrackState } from './logic';
 import ringRoute from './ringRoute.json';

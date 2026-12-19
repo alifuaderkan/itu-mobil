@@ -5,9 +5,9 @@ import * as TaskManager from 'expo-task-manager';
 import { ituLive, kepler, loadSaved, type Notification } from './api';
 import { cleanText, diff, fmtDate, type Item, parseDate, take } from './logic';
 import { useCallback, useEffect, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { Appbar, Banner, Chip, List, Text } from 'react-native-paper';
-import { Accordion, BarSpace, Header, LinkText, ListGroup, Placeholder } from './ui';
+import { Accordion, BarSpace, Header, LinkText, ListGroup, Placeholder, RefreshControl } from './ui';
 
 // ─── notify ──────────────────────────────────────────────────────────────────────────────────────────────
 // Local notifications instead of the official app's Firebase push (we can't get those):

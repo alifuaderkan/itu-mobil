@@ -3,7 +3,7 @@
 const OTA_URL = 'https://itu-ota.alifuaderkan.workers.dev/manifest';
 
 // Plain HTTP only for the ITU radio (stream + "now playing"), which has no HTTPS; everything else must be HTTPS.
-const { withAndroidManifest, withDangerousMod } = require('expo/config-plugins');
+const { withAndroidManifest, withDangerousMod, withMainActivity } = require('expo/config-plugins');
 const fs = require('fs'), path = require('path');
 const NETWORK_CONFIG = `<?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
@@ -24,9 +24,28 @@ const radioOnlyCleartext = (config) => withDangerousMod(withAndroidManifest(conf
   return c;
 }]);
 
+// Without a request, MIUI/HyperOS and some Samsung builds hold third-party apps at 60 Hz even on 90/120 Hz panels
+// (screen recording of the services sheet: every 3rd frame at 90 Hz was a repeat). Ask for the highest refresh rate
+// the panel offers at its current resolution. Native change → full APK, not OTA.
+const HIGH_REFRESH = `
+    // High refresh rate (see app.config.js)
+    try {
+      @Suppress("DEPRECATION") val disp = windowManager.defaultDisplay
+      val cur = disp.mode
+      val best = disp.supportedModes.filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }.maxByOrNull { it.refreshRate }
+      if (best != null) window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId; preferredRefreshRate = best.refreshRate }
+    } catch (e: Throwable) {}
+`;
+const highRefreshRate = (config) => withMainActivity(config, (c) => {
+  if (!c.modResults.contents.includes('High refresh rate')) {
+    c.modResults.contents = c.modResults.contents.replace('super.onCreate(null)', `super.onCreate(null)${HIGH_REFRESH}`);
+  }
+  return c;
+});
+
 module.exports = ({ config }) => {
   const build = Number(process.env.GITHUB_RUN_NUMBER) || 1;
-  return radioOnlyCleartext({
+  return highRefreshRate(radioOnlyCleartext({
     ...config,
     version: `1.${Math.floor(build / 10)}.${build % 10}`,
     android: { ...config.android, versionCode: build },
@@ -41,5 +60,5 @@ module.exports = ({ config }) => {
       codeSigningCertificate: './certs/certificate.pem',
       codeSigningMetadata: { keyid: 'main', alg: 'rsa-v1_5-sha256' },
     },
-  });
+  }));
 };

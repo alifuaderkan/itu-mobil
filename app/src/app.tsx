@@ -12,7 +12,7 @@ import * as Updates from 'expo-updates';
 import { checkUpdate, type Release, SettingsProvider, SettingsScreen, UpdateDialog, useSettings } from './settings';
 import Animated from 'react-native-reanimated';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BackCtx, BarInset, DrawerCtx, EMPHASIZED_RN, type Hue, hueOf, humanError, Kitty, ModuleIcon, screenEnter } from './ui';
+import { BackCtx, BarInset, DrawerCtx, EMPHASIZED_RN, type Hue, hueOf, haptic, humanError, Kitty, ModuleIcon, screenEnter } from './ui';
 import { bumpUsage, hash32, prefetch, rankedUsage, type Usage } from './logic';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { createMaterial3Theme, type Material3Scheme, useMaterial3Theme } from '@pchmn/expo-material3-theme';
@@ -57,8 +57,8 @@ export function LoginScreen({ onDone }: { onDone: (s: LoginSession) => void }) {
   const submit = async () => {
     if (!ready) return;
     setBusy(true); setErr(null);
-    try { onDone(await signIn(user.trim().replace(/@itu\.edu\.tr$/i, ''), pass)); }
-    catch (e) { setErr(humanError(e) || 'Giriş başarısız'); }
+    try { const s = await signIn(user.trim().replace(/@itu\.edu\.tr$/i, ''), pass); haptic.confirm(); onDone(s); }
+    catch (e) { setErr(humanError(e) || 'Giriş başarısız'); haptic.reject(); }
     finally { setBusy(false); }
   };
 
@@ -237,7 +237,7 @@ export function MainTabs({ session, onSignOut }: { session: LoginSession; onSign
         <Animated.View key={tabIndex >= 0 ? 'tabs' : current} entering={screenEnter(back.current)}
           style={[mainTabsStyles.flex, { backgroundColor: theme.colors.background }]}>
           {tabIndex >= 0 ? (
-            <BottomNavigation navigationState={{ index: tabIndex, routes }} onIndexChange={(i) => setCurrent(tabs[i])}
+            <BottomNavigation navigationState={{ index: tabIndex, routes }} onIndexChange={(i) => { haptic.select(); setCurrent(tabs[i]); }}
               sceneAnimationEnabled sceneAnimationType="shifting" sceneAnimationEasing={EMPHASIZED_RN}
               // Expressive floating pill bar: inverse surface, icons only (labels stay as accessibility labels).
               labeled={false} safeAreaInsets={{ bottom: 0 }}

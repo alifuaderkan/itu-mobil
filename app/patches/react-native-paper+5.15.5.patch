@@ -1,0 +1,37 @@
+diff --git a/node_modules/react-native-paper/src/components/TouchableRipple/TouchableRipple.native.tsx b/node_modules/react-native-paper/src/components/TouchableRipple/TouchableRipple.native.tsx
+index 341c6c4..9422ec0 100644
+--- a/node_modules/react-native-paper/src/components/TouchableRipple/TouchableRipple.native.tsx
++++ b/node_modules/react-native-paper/src/components/TouchableRipple/TouchableRipple.native.tsx
+@@ -68,6 +68,14 @@ const TouchableRipple = (
+ 
+   const disabled = disabledProp || !hasPassedTouchHandler;
+ 
++  // itu-mobil: haptic feedback on every press (see haptic in src/ui.tsx); runs after the app's own handler.
++  const buzz = (k: 'tap' | 'long') => (globalThis as any).__haptic?.(k);
++  const hapticRest = {
++    ...rest,
++    onPress: onPress ? (e: GestureResponderEvent) => { onPress(e); buzz('tap'); } : onPress,
++    onLongPress: onLongPress ? (e: GestureResponderEvent) => { buzz('long'); onLongPress(e); } : onLongPress,
++  };
++
+   const { calculatedRippleColor, calculatedUnderlayColor } =
+     getTouchableRippleColors({
+       theme,
+@@ -105,7 +113,7 @@ const TouchableRipple = (
+ 
+     return (
+       <Pressable
+-        {...rest}
++        {...hapticRest}
+         ref={ref}
+         disabled={disabled}
+         style={resolvedStyle}
+@@ -119,7 +127,7 @@ const TouchableRipple = (
+   }
+ 
+   return (
+-    <Pressable {...rest} ref={ref} disabled={disabled} style={resolvedStyle}>
++    <Pressable {...hapticRest} ref={ref} disabled={disabled} style={resolvedStyle}>
+       {(state) => (
+         <>
+           {state.pressed && rippleEffectEnabled && (

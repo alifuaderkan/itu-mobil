@@ -1,6 +1,6 @@
 import Animated, { Easing, FadeIn, FadeInDown, FadeOut, Keyframe, LinearTransition } from 'react-native-reanimated';
 import { Children, type ComponentProps, createContext, isValidElement, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated as RNAnimated, BackHandler, Dimensions, Keyboard, KeyboardAvoidingView, Linking, RefreshControl, Easing as RNEasing, ScrollView, StyleProp, StyleSheet, TextStyle, useWindowDimensions, View, ViewStyle } from 'react-native';
+import { Animated as RNAnimated, BackHandler, Dimensions, Keyboard, KeyboardAvoidingView, Linking, Pressable as RNPressable, RefreshControl as RNRefreshControl, Easing as RNEasing, ScrollView, StyleProp, StyleSheet, TextStyle, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { Appbar, Button, Card, Dialog, Icon, IconButton, List, Portal, ProgressBar, Snackbar, Text, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { humanError, splitLinks } from './logic';
@@ -9,7 +9,43 @@ import { WebView, type WebViewProps } from 'react-native-webview';
 import { fresh, swr, UA } from './api';
 import { createMaterial3Theme, type Material3Scheme } from '@pchmn/expo-material3-theme';
 import { useNetworkState } from 'expo-network';
+import * as Haptics from 'expo-haptics';
 import { argbFromHex, Blend, hexFromArgb } from '@material/material-color-utilities';
+
+// ─── Haptics ───────────────────────────────────────────────────────────────────────────────────────────
+// System haptic constants through View.performHapticFeedback: tuned per device by the vendor and silenced by the
+// user's "touch feedback" setting. One vocabulary, so the same gesture always feels the same:
+//   tap (any press, released) · select (tabs, chips, picked item) · toggle (switches) · confirm / reject (outcomes) · long · refresh.
+// Every Paper TouchableRipple press fires `tap` through patches/react-native-paper+*.patch (globalThis.__haptic); a more
+// specific buzz inside the same handler wins because `tap` yields to anything fired in the last 80 ms.
+const HA = Haptics.AndroidHaptics;
+let hapticsOn = true, lastBuzz = 0;
+export const setHaptics = (on: boolean) => { hapticsOn = on; };
+function buzz(t: Haptics.AndroidHaptics, yieldMs = 0) {
+  const now = Date.now();
+  if (!hapticsOn || now - lastBuzz < yieldMs) return;
+  lastBuzz = now;
+  Haptics.performAndroidHapticsAsync(t).catch(() => {});
+}
+export const haptic = {
+  tap: () => buzz(HA.Virtual_Key, 80),
+  select: () => buzz(HA.Segment_Tick),
+  toggle: (on: boolean) => buzz(on ? HA.Toggle_On : HA.Toggle_Off),
+  confirm: () => buzz(HA.Confirm),
+  reject: () => buzz(HA.Reject),
+  long: () => buzz(HA.Long_Press),
+  refresh: () => buzz(HA.Gesture_End),
+};
+(globalThis as any).__haptic = (k: 'tap' | 'long') => haptic[k === 'long' ? 'long' : 'tap']();
+
+// Drop-ins for the RN components that don't go through Paper's TouchableRipple.
+export function Pressable(p: ComponentProps<typeof RNPressable>) {
+  return <RNPressable {...p} onPress={p.onPress && ((e) => { p.onPress!(e); haptic.tap(); })}
+    onLongPress={p.onLongPress && ((e) => { haptic.long(); p.onLongPress!(e); })} />;
+}
+export function RefreshControl(p: ComponentProps<typeof RNRefreshControl>) {
+  return <RNRefreshControl {...p} onRefresh={p.onRefresh && (() => { haptic.refresh(); p.onRefresh!(); })} />;
+}
 
 // ─── Motion ──────────────────────────────────────────────────────────────────────────────────────────────
 // AOSP motion. Activity transitions follow Android 14's frameworks/base/core/res/res/anim/activity_{open,close}_enter.xml:
@@ -533,6 +569,7 @@ function Skeleton({ rows = 4 }: { rows?: number }) {
 
 function ErrorCard({ message, onRetry }: { message: string; onRetry: () => void }) {
   const t = useTheme();
+  useEffect(() => { haptic.reject(); }, [message]);
   return (
     <Card mode="contained" style={[useLoadStyles.card, { backgroundColor: t.colors.errorContainer }]} accessibilityRole="alert">
       <Card.Content style={useLoadStyles.cardIn}>
@@ -574,7 +611,7 @@ export function useRun() {
   const bar = useContext(BarInset); // the floating bottom bar would cover a bottom Snackbar
   const run = async (label: string, fn: () => Promise<void>, busy = 'indiriliyor…', done?: string) => {
     setToast(`${label} ${busy}`);
-    try { await fn(); setToast(done ?? null); } catch (e) { setToast(humanError(e) || 'İşlem başarısız'); }
+    try { await fn(); setToast(done ?? null); if (done) haptic.confirm(); } catch (e) { setToast(humanError(e) || 'İşlem başarısız'); haptic.reject(); }
   };
   const snackbar = (
     <Snackbar visible={!!toast} wrapperStyle={{ bottom: bar }} onDismiss={() => setToast(null)} duration={toast?.endsWith('…') ? 60000 : 4000}>{toast}</Snackbar>
