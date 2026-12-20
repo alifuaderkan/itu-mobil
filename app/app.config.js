@@ -35,15 +35,27 @@ const HIGH_REFRESH = `
       val best = disp.supportedModes.filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }.maxByOrNull { it.refreshRate }
       if (best != null) window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId; preferredRefreshRate = best.refreshRate }
     } catch (e: Throwable) {}
-    // Android 15+ (VRR panels) picks the rate from the window's frame-rate category; an app that declares nothing is held
-    // at ~60 Hz outside touch boost (seen on a HyperOS/Android 16 phone: the mode request above did nothing).
+    // Android 15+ (adaptive refresh rate): every View votes "Normal" (~60 Hz) unless it asks otherwise, only views that redraw
+    // vote, and setRequestedFrameRate on a ViewGroup does NOT reach its children. So ask on every view, again after layouts
+    // (React Native adds/removes views all the time). Seen on a HyperOS/Android 16 phone: stuck at 60 Hz without this.
     try {
-      if (Build.VERSION.SDK_INT >= 35) window.decorView.setRequestedFrameRate(android.view.View.REQUESTED_FRAME_RATE_CATEGORY_HIGH)
+      if (Build.VERSION.SDK_INT >= 35) {
+        val root = window.decorView
+        root.viewTreeObserver.addOnGlobalLayoutListener { wantHighFrameRate(root) }
+      }
     } catch (e: Throwable) {}
+`;
+const HIGH_FN = `
+  private fun wantHighFrameRate(v: android.view.View) {
+    if (v.requestedFrameRate != android.view.View.REQUESTED_FRAME_RATE_CATEGORY_HIGH) v.requestedFrameRate = android.view.View.REQUESTED_FRAME_RATE_CATEGORY_HIGH
+    if (v is android.view.ViewGroup) for (i in 0 until v.childCount) wantHighFrameRate(v.getChildAt(i))
+  }
+
 `;
 const highRefreshRate = (config) => withMainActivity(config, (c) => {
   if (!c.modResults.contents.includes('High refresh rate')) {
-    c.modResults.contents = c.modResults.contents.replace('super.onCreate(null)', `super.onCreate(null)${HIGH_REFRESH}`);
+    c.modResults.contents = c.modResults.contents.replace('super.onCreate(null)', `super.onCreate(null)${HIGH_REFRESH}`)
+      .replace('  /**\n   * Returns the name of the main component', `${HIGH_FN}  /**\n   * Returns the name of the main component`);
   }
   return c;
 });
