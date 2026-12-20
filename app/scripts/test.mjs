@@ -489,4 +489,33 @@ strict.equal(logic.hash32(''), 0x811c9dc5); strict.equal(logic.hash32('a'), 0xe4
   strict.match(humanError(new TypeError('n.default.getValueWithKeyAsync is not a function')), /Beklenmedik/);
   console.log('humanError ok');
 }
+// ── yüklenmiş ödev: teslim hatırlatması (uydurma kimlik ve ders)
+{
+  const { submittedOnPage, odevToCheck, odevOpen, pruneChecked } = logic;
+  const form = (inner) => `<html><body><form method="post" action="x">${inner}</form></body></html>`;
+  strict.equal(submittedOnPage(form('<a id="ctl00_ContentPlaceHolder1_lbOdevDosyalar" href="javascript:__doPostBack()">indirin</a>')), true);
+  strict.equal(submittedOnPage(form('<span>Henüz dosya yüklemediniz</span>')), false);
+  strict.equal(submittedOnPage(form('<input name="ctl00$ContentPlaceHolder1$tbPassword" type="password">')), false); // giriş sayfası
+  strict.equal(submittedOnPage('<html><body>Bakımdayız</body></html>'), false); // form yok
+  strict.equal(submittedOnPage('lbOdevDosyalar'), false); // sayfa değil (düz metin)
+  strict.equal(submittedOnPage(''), false);
+
+  const H = 3600e3, now = 1e12, every = 3 * H, ahead = 24 * H;
+  const odev = (id, hoursToReminder) => ({ OdevId: id, DersKodu: 'XYZ 101', OdevBaslik: 'Deneme', OdevTeslimBitis: `/Date(${now + (hoursToReminder + 24) * H})/` });
+  const near = odev(1, 5), far = odev(2, 40), fired = odev(3, -1), late = odev(4, 23.9);
+  const ids = (xs) => xs.map((o) => o.OdevId);
+  const all = [near, far, fired, late];
+  strict.deepEqual(ids(odevToCheck(all, {}, now, ahead, every)), [1, 4]); // yakın olmayana ve zamanı gelmiş olana bakılmaz
+  strict.deepEqual(ids(odevToCheck(all, { 1: { done: true, at: now - 9 * H } }, now, ahead, every)), [4]); // yüklenmiş bir daha sorulmaz
+  strict.deepEqual(ids(odevToCheck(all, { 1: { at: now - H }, 4: { at: now - 2 * H } }, now, ahead, every)), []); // aralık dolmadan sorulmaz (hatalı deneme dahil)
+  strict.deepEqual(ids(odevToCheck(all, { 1: { at: now - 3 * H }, 4: { at: now - 4 * H } }, now, ahead, every)), [1, 4]); // aralık doldu
+  strict.deepEqual(odevToCheck([far, fired], {}, now, ahead, every), []); // bakılacak ödev yoksa oturum açılmaz
+
+  // yüklenmiş olan yeniden kurulmaz; kontrol başarısızsa (kayıt yok ya da done değil) hatırlatma kalır
+  strict.deepEqual(ids(odevOpen(all, { 1: { done: true, at: now } })), [2, 3, 4]);
+  strict.deepEqual(ids(odevOpen(all, { 1: { at: now }, 4: { at: now } })), [1, 2, 3, 4]);
+  // listeden düşen ödevin kaydı silinir
+  strict.deepEqual(pruneChecked({ 1: { done: true, at: 1 }, 99: { done: true, at: 1 } }, all), { 1: { done: true, at: 1 } });
+  console.log('submitted-odev reminders ok');
+}
 console.log('all logic tests passed');

@@ -2,8 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as BackgroundTask from 'expo-background-task';
 import * as Notifications from 'expo-notifications';
 import * as TaskManager from 'expo-task-manager';
-import { ituLive, kepler, loadSaved, type Notification } from './api';
-import { cleanText, diff, fmtDate, type Item, parseDate, take } from './logic';
+import { isSubmitted, ituLive, kepler, loadSaved, type Notification } from './api';
+import { type Checked, cleanText, diff, fmtDate, type Item, odevOpen, odevToCheck, parseDate, pruneChecked, take } from './logic';
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Appbar, Banner, Chip, List, Text } from 'react-native-paper';
@@ -12,7 +12,7 @@ import { Accordion, BarSpace, Header, LinkText, ListGroup, Placeholder, RefreshC
 // ─── notify ──────────────────────────────────────────────────────────────────────────────────────────────
 // Local notifications instead of the official app's Firebase push (we can't get those):
 //  - every ~30 min in the background: new ITU notifications, new Ninova assignments, new Kepler in-term grades;
-//  - a reminder 1 day before each open assignment's deadline (scheduled on the phone, no polling needed).
+//  - a reminder 1 day before each open assignment's deadline (scheduled on the phone), cancelled once the Ninova page shows it's uploaded.
 // A source's first successful load only records what exists, so old items don't fire (notifyState.ts). State lives in AsyncStorage.
 
 const TASK = 'itu-check';
@@ -28,6 +28,9 @@ const say = (title: string, body: string) => Notifications.scheduleNotificationA
 // Grades change rarely, but checking them is the heavy part (full girisv3 SSO + a request per class). Doing it every
 // 30 min drained the battery, so the background run only checks Kepler every few hours. Notifications/assignments stay 30 min.
 const KEPLER_EVERY = 3 * 3600e3;
+// Uploaded assignments are not in the API, only on their Ninova page (a web login + GET each). So only look at the
+// ones whose reminder fires within a day, and ask again after the same few hours at most.
+const UPLOAD_AHEAD = DAY;
 
 // Everything worth a notification right now, which sources loaded, and the Ninova feed (reused for deadlines).
 async function collect(withKepler: boolean) {
@@ -55,7 +58,7 @@ async function collect(withKepler: boolean) {
 }
 
 // Deadline reminders: one per open assignment, 24 h before; rescheduled each run (identifier = OdevId, so no dupes).
-// Reminders whose assignment is gone from the list (deleted by the instructor) are cancelled.
+// Reminders whose assignment is gone from the list (deleted by the instructor) or known uploaded are cancelled.
 async function scheduleDeadlines(odevler: any[]) {
   const live = new Set(odevler.map((o) => `deadline-${o.OdevId}`));
   for (const n of await Notifications.getAllScheduledNotificationsAsync()) if (n.identifier.startsWith('deadline-') && !live.has(n.identifier)) await Notifications.cancelScheduledNotificationAsync(n.identifier);
@@ -83,8 +86,32 @@ async function check() {
   const { items, ok, odevler } = await collect(withKepler);
   const { say: news, next } = diff(state, items, ok);
   for (const [, t, b] of news) await say(t, b);
-  await AsyncStorage.setItem(STATE, JSON.stringify({ ...next, lastKepler: withKepler ? now : state?.lastKepler }));
-  if (odevler) await scheduleDeadlines(odevler).catch(() => {});
+  // Upload checks: pick the assignments to look at and stamp them before asking, so a failed try also waits KEPLER_EVERY.
+  // chk (in STATE, wiped with it at sign-out): per assignment id, done = seen uploaded, at = last page check.
+  const chk: Checked = odevler ? pruneChecked(state?.chk ?? {}, odevler) : state?.chk ?? {};
+  const look = odevler ? odevToCheck(odevler, chk, now, UPLOAD_AHEAD, KEPLER_EVERY) : [];
+  for (const o of look) chk[o.OdevId] = { ...chk[o.OdevId], at: now };
+  const save = () => AsyncStorage.setItem(STATE, JSON.stringify({ ...next, lastKepler: withKepler ? now : state?.lastKepler, chk }));
+  await save();
+  if (!odevler) return;
+  await scheduleDeadlines(odevOpen(odevler, chk)).catch(() => {}); // reminders first; the page check can only cancel
+  for (const o of look) {
+    try {
+      if (!(await isSubmitted(o))) continue;
+      chk[o.OdevId] = { done: true, at: now };
+      await save();
+      await Notifications.cancelScheduledNotificationAsync(`deadline-${o.OdevId}`);
+    } catch { break; } // login/network trouble: the rest would fail too, try again after KEPLER_EVERY
+  }
+}
+
+// After an upload from the app: no reminder for it, and later runs don't schedule it again.
+export async function markUploaded(odevId: number) {
+  await running?.catch(() => {}); // a running check would overwrite the state we write
+  const raw = await AsyncStorage.getItem(STATE);
+  const state = raw ? JSON.parse(raw) : { seen: [] }; // no saved state = same as null for diff()
+  await AsyncStorage.setItem(STATE, JSON.stringify({ ...state, chk: { ...state.chk, [odevId]: { done: true, at: Date.now() } } }));
+  await Notifications.cancelScheduledNotificationAsync(`deadline-${odevId}`);
 }
 
 TaskManager.defineTask(TASK, async () => {
