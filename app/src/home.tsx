@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { Alert, Animated as RNAnimated, Dimensions, Easing as RNEasing, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
+import { Alert, Dimensions, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Avatar, Banner, Button, Card, Dialog, HelperText, Icon, IconButton, List, Portal, Text, TextInput, useTheme } from 'react-native-paper';
 import type { WebViewProps } from 'react-native-webview';
 import { fresh, getYurt, ituLive, kartView, KK, type LoginSession, NO_COOKIE_MODAL, type Odev, topUpRequest } from './api';
@@ -481,25 +482,33 @@ export function ServicesSheet({ open, onClose, go, who }: { open: boolean; onClo
   const [group, setGroup] = useState<string | null>(null);
   const [mounted, setMounted] = useState(open);
   const h = Dimensions.get('window').height;
-  const p = useRef(new RNAnimated.Value(0)).current;
+  // Reanimated (UI-thread worklets), like the screen transitions that run at the full refresh rate; the sheet used to run on
+  // RN's Animated and showed ~60 fps repeats on a 120 Hz screen. The texture hint keeps the big subtree a single GPU layer while it slides.
+  const p = useSharedValue(0);
+  const [moving, setMoving] = useState(false);
+  const done = () => { setMounted(false); setGroup(null); };
   useEffect(() => {
+    setMoving(true);
+    const t = setTimeout(() => setMoving(false), open ? 500 : 300);
     if (open) {
       setMounted(true);
-      RNAnimated.timing(p, { toValue: 1, duration: 450, easing: RNEasing.bezier(0.05, 0.7, 0.1, 1), useNativeDriver: true }).start();
+      p.value = withTiming(1, { duration: 450, easing: Easing.bezier(0.05, 0.7, 0.1, 1) });
     } else {
-      RNAnimated.timing(p, { toValue: 0, duration: 250, easing: RNEasing.bezier(0.3, 0, 0.8, 0.15), useNativeDriver: true })
-        .start(({ finished }) => { if (finished) { setMounted(false); setGroup(null); } });
+      p.value = withTiming(0, { duration: 250, easing: Easing.bezier(0.3, 0, 0.8, 0.15) }, (fin) => { if (fin) runOnJS(done)(); });
     }
-  }, [open, p]);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  const scrimStyle = useAnimatedStyle(() => ({ opacity: p.value * 0.5 }));
+  const sheetStyle = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - p.value) * h }] }));
   if (!mounted) return null;
   const groups = servicesGroups(), current = groups.find((g) => g[0] === group);
   return (
     <Portal>
-      <RNAnimated.View style={[StyleSheet.absoluteFill, { backgroundColor: '#000', opacity: p.interpolate({ inputRange: [0, 1], outputRange: [0, 0.5] }) }]}>
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: '#000' }, scrimStyle]}>
         <Pressable style={homeStyles.flex} onPress={onClose} accessibilityLabel="Kapat" />
-      </RNAnimated.View>
-      <RNAnimated.View style={[homeStyles.sheet, { backgroundColor: c.elevation.level2, paddingBottom: insets.bottom + 16,
-        transform: [{ translateY: p.interpolate({ inputRange: [0, 1], outputRange: [h, 0] }) }] }]}>
+      </Animated.View>
+      <Animated.View renderToHardwareTextureAndroid={moving} style={[homeStyles.sheet, { backgroundColor: c.elevation.level2, paddingBottom: insets.bottom + 16 }, sheetStyle]}>
         <View style={[homeStyles.grab, { backgroundColor: c.onSurfaceVariant }]} />
         {current ? (
           <>
@@ -522,7 +531,7 @@ export function ServicesSheet({ open, onClose, go, who }: { open: boolean; onClo
             </ScrollView>
           </>
         )}
-      </RNAnimated.View>
+      </Animated.View>
     </Portal>
   );
 }

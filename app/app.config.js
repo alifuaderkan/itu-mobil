@@ -33,11 +33,7 @@ const HIGH_REFRESH = `
       @Suppress("DEPRECATION") val disp = windowManager.defaultDisplay
       val cur = disp.mode
       val best = disp.supportedModes.filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }.maxByOrNull { it.refreshRate }
-      if (best != null) window.attributes = window.attributes.apply {
-        preferredDisplayModeId = best.modeId; preferredRefreshRate = best.refreshRate
-        // Android 14+: a refresh-rate RANGE request, a separate (and stronger) vote than the base display mode above.
-        if (Build.VERSION.SDK_INT >= 34) { preferredMinDisplayRefreshRate = best.refreshRate; preferredMaxDisplayRefreshRate = best.refreshRate }
-      }
+      if (best != null) window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId; preferredRefreshRate = best.refreshRate }
     } catch (e: Throwable) {}
     // Android 15+ (adaptive refresh rate): every View votes "Normal" (~60 Hz) unless it asks otherwise, only views that redraw
     // vote, and setRequestedFrameRate on a ViewGroup does NOT reach its children. So ask on every view, again after layouts
