@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { getRandomBytes } from 'expo-crypto';
 import { unzlibSync, zipSync } from 'fflate';
-import { allowedUrl, izinDates, loginStep, loginTargetOk, extOf, findSeats, freeRooms, hasDigits, hiddenFields, isPdfHead, parseUploadRows, parseOdevPage, pdfHeadError, type UploadSlot, pdfLinks, pdfPages, type PickedFile, planUpload, type Seat, type NinovaFile, parseBoard, parseCourses, parseFiles, parseKart, parseTables, parseThread, parsePlans, orderPrograms, prettyPrereq, section, selectValues, type DebtDekont, debtDekont, type Table, type Thread, trDate, unescapeHtml, type YoklamaHafta } from './logic';
+import { allowedUrl, izinDates, loginStep, loginTargetOk, extOf, findSeats, freeRooms, hasDigits, hiddenFields, isPdfHead, parseUploadRows, parseOdevPage, pdfHeadError, type UploadSlot, pdfLinks, pdfPages, type PickedFile, planUpload, type Seat, type NinovaFile, parseBoard, parseCourses, parseFiles, parseKart, parseTables, parseThread, parsePlans, orderPrograms, prettyPrereq, section, selectValues, submittedOnPage, type DebtDekont, debtDekont, type Table, type Thread, trDate, unescapeHtml, type YoklamaHafta } from './logic';
 import * as Sharing from 'expo-sharing';
 import { Directory, File, FileMode, Paths } from 'expo-file-system';
 
@@ -702,6 +702,12 @@ export async function downloadSubmitted(o: Odev) {
   if (!/zip/.test(r.res.headers.get('content-type') ?? '')) throw new Error('Ninova dosyayı vermedi, tekrar dene');
   const bytes = new Uint8Array(await r.res.arrayBuffer());
   await saveAndShare(`${o.DersKodu} ${o.OdevBaslik}.zip`, bytes, 'application/zip');
+}
+
+// Is this assignment already uploaded? One GET of its page. Throws on any failure (caller keeps the reminder).
+export async function isSubmitted(o: Odev) {
+  await ensureWebSession();
+  return submittedOnPage(await (await page(ninovaBASE + odevPath(o))).res.text());
 }
 
 // 3. Upload a submission (web only; the official app can't). REPLACES the previous submission.

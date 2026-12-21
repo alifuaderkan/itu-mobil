@@ -2,6 +2,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { Alert, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { Banner, Button, Checkbox, Chip, Dialog, HelperText, List, Menu, Portal, Searchbar, SegmentedButtons, Text, TextInput, useTheme } from 'react-native-paper';
 import { fresh, swr, type BoardThread, zipNinovaFiles, type Course, downloadSubmitted, type Duyuru, odevDetails, getThread, ituLive, listBoard, listCourses, listFiles, newThread, type NinovaFile, type Odev, openNinovaFile, openResourceFile, type Post, replyThread, uploadSubmission } from './api';
+import { markUploaded } from './notifications';
 import { cleanText, courseCounts, fmtDate, odevHtml, organize, parseDate, pruneSeen, seedSeen, type Seen, type SortMode, SORTS, take } from './logic';
 import { KbDialog, Accordion, BarSpace, Header, Lazy, LinkText, ListGroup, type LoadMode, useQuiet, useRowFx, useRun, Placeholder, RefreshControl, WebModal } from './ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -30,7 +31,7 @@ export function OdevItem({ o, run }: { o: Odev; run: Run }) {
     // Ninova keeps one submission per slot: a new upload replaces the old one, so confirm first.
     Alert.alert('Ödevi yükle', `${names}\n\n${o.DersKodu} · ${o.OdevBaslik}\nÖnceki yüklemenin yerine geçer.`, [
       { text: 'Vazgeç', style: 'cancel' },
-      { text: 'Yükle', onPress: () => run(files.length > 1 ? `${files.length} dosya` : files[0].name, () => uploadSubmission(o, files), 'yükleniyor…', 'Yüklendi ✓') },
+      { text: 'Yükle', onPress: () => run(files.length > 1 ? `${files.length} dosya` : files[0].name, async () => { await uploadSubmission(o, files); markUploaded(o.OdevId).catch(() => {}); }, 'yükleniyor…', 'Yüklendi ✓') },
     ]);
   };
   return (

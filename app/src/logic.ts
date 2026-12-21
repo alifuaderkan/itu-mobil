@@ -567,6 +567,34 @@ export function diff(state: State | null, items: Item[], ok: string[]): { say: I
   return { say, next: { seen: [...seen].slice(-2000), base: [...new Set([...base, ...ok])] } };
 }
 
+// ─── deadline reminders: skip assignments already uploaded ────────────────────────────────────────────────
+// GetNinovaSinif lists uploaded assignments too and says nothing about it, so the Ninova assignment page is the only
+// source: an uploaded one has the "download your files" link (lbOdevDosyalar), an open one doesn't (same mark as downloadSubmitted).
+// Safe default: only a real (WebForms) page with the mark counts. Login/error/empty/odd pages are "unknown" and the reminder stays.
+export const submittedOnPage = (html: string) => /<form[\s>]/i.test(html) && /lbOdevDosyalar/.test(html);
+
+// Per assignment id: done = seen uploaded (never asked again), at = last time the page was asked (also after a failure).
+export type Checked = Record<string, { done?: boolean; at: number }>;
+type OdevRef = { OdevId: number; OdevTeslimBitis: string };
+const remindAt = (o: OdevRef) => +parseDate(o.OdevTeslimBitis) - 864e5;
+
+// Assignments whose page is worth a request now: the reminder hasn't fired yet but will within `ahead` ms, it isn't
+// known uploaded, and it wasn't asked within `every` ms (a failed try counts, so a broken login isn't retried every run).
+export const odevToCheck = <T extends OdevRef>(odevler: T[], chk: Checked, now: number, ahead: number, every: number) =>
+  odevler.filter((o) => {
+    const at = remindAt(o), c = chk[o.OdevId];
+    return at > now && at - now <= ahead && !c?.done && !(c && now - c.at < every);
+  });
+
+// Reminders to keep scheduled: everything not known to be uploaded.
+export const odevOpen = <T extends OdevRef>(odevler: T[], chk: Checked) => odevler.filter((o) => !chk[o.OdevId]?.done);
+
+// Forget assignments that left the list.
+export const pruneChecked = (chk: Checked, odevler: OdevRef[]): Checked => {
+  const ids = new Set(odevler.map((o) => String(o.OdevId)));
+  return Object.fromEntries(Object.entries(chk).filter(([id]) => ids.has(id)));
+};
+
 // ─── ninova upload: several files (Muhlis Anıl Özkan) ────────────────────────────────────────────────────────
 // Pre-flight checks for Ninova submissions; files are placed on the form's file rows in order.
 // Ninova OdevGonder: one file input per accepted file type (gvOdevDosyaTipleri rows). A row's text lists its allowed
