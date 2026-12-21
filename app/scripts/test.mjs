@@ -255,6 +255,7 @@ assert.equal(cleanDescription('  '), '');
 const C = { bg: '#000', text: '#fff', muted: '#999', accent: '#0af', line: '#333', chip: '#222' };
 const h = odevHtml('BLG 1 · <b>x</b>', 'Son teslim: 1 Ocak', '<p>Aç</p>', [{ label: 'Rapor', exts: ['pdf'] }, { label: 'Kod', exts: [] }], C);
 assert.ok(h.includes('&lt;b&gt;x&lt;/b&gt;') && h.includes('.pdf') && h.includes('her tür') && h.includes('<p>Aç</p>'));
+assert.ok(/\.d \*\{color:inherit!important/.test(h) && h.includes('<div class="d"><p>Aç</p></div>')); // instructor colours can't override the theme
 assert.ok(odevHtml('t', 'd', '', [], C).includes('kapalı') && odevHtml('t', 'd', '', null, C).includes('alınamadı') && odevHtml('t', 'd', '', [], C).includes('Açıklama yok'));
 // Trimmed from a real Ninova assignment page (structure only; text is generic).
 const page = `<span class="title_field">Ödev Açıklaması</span><span class="data_field">

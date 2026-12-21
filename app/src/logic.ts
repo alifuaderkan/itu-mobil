@@ -652,11 +652,13 @@ export function odevHtml(title: string, deadline: string, description: string, s
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: data:; style-src 'unsafe-inline'">
 <style>body{margin:0;padding:16px;background:${c.bg};color:${c.text};font:16px/1.5 sans-serif;word-wrap:break-word}
 h1{font-size:20px;margin:0 0 2px}h2{font-size:14px;margin:24px 0 8px;color:${c.muted};text-transform:uppercase;letter-spacing:.06em}
-a{color:${c.accent}}img{max-width:100%;height:auto}.m{color:${c.muted}}pre,code{white-space:pre-wrap}
+a{color:${c.accent}}img{max-width:100%;height:auto}
+/* The instructor's editor bakes colours into the HTML (color:#000, white backgrounds); on the dark theme that is unreadable. */
+.d *{color:inherit!important;background:transparent!important;background-color:transparent!important}.d a{color:${c.accent}!important}.m{color:${c.muted}}pre,code{white-space:pre-wrap}
 table{width:100%;border-collapse:collapse}td{padding:8px 6px;border-top:1px solid ${c.line};vertical-align:top}td:first-child{color:${c.muted};width:1.5em}
 .t{display:inline-block;background:${c.chip};border-radius:8px;padding:1px 8px;font-size:14px}</style>
 <h1>${escHtml(title)}</h1><div class="m">${escHtml(deadline)}</div>
-<h2>Açıklama</h2>${desc || '<p class="m">Açıklama yok.</p>'}
+<h2>Açıklama</h2>${desc ? `<div class="d">${desc}</div>` : '<p class="m">Açıklama yok.</p>'}
 <h2>Yüklenmesi istenen dosyalar</h2>${rows}`;
 }
 
