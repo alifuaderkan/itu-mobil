@@ -1,9 +1,9 @@
 import * as DocumentPicker from 'expo-document-picker';
-import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { Banner, Button, Checkbox, Chip, Dialog, HelperText, List, Menu, Portal, Searchbar, SegmentedButtons, Text, TextInput, useTheme } from 'react-native-paper';
-import { fresh, swr, type BoardThread, zipNinovaFiles, type Course, downloadSubmitted, type Duyuru, getThread, ituLive, listBoard, listCourses, listFiles, newThread, type NinovaFile, type Odev, openNinovaFile, openResourceFile, type Post, replyThread, uploadSubmission } from './api';
-import { cleanText, courseCounts, fmtDate, organize, parseDate, pruneSeen, seedSeen, type Seen, type SortMode, SORTS, take } from './logic';
-import { KbDialog, Accordion, BarSpace, Header, Lazy, LinkText, ListGroup, type LoadMode, useQuiet, useRowFx, useRun, Placeholder, RefreshControl } from './ui';
+import { fresh, swr, type BoardThread, zipNinovaFiles, type Course, downloadSubmitted, type Duyuru, odevDetails, getThread, ituLive, listBoard, listCourses, listFiles, newThread, type NinovaFile, type Odev, openNinovaFile, openResourceFile, type Post, replyThread, uploadSubmission } from './api';
+import { cleanText, courseCounts, fmtDate, odevHtml, organize, parseDate, pruneSeen, seedSeen, type Seen, type SortMode, SORTS, take } from './logic';
+import { KbDialog, Accordion, BarSpace, Header, Lazy, LinkText, ListGroup, type LoadMode, useQuiet, useRowFx, useRun, Placeholder, RefreshControl, WebModal } from './ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Animated from 'react-native-reanimated';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -14,6 +14,13 @@ export type Run = (label: string, fn: () => Promise<void>, busy?: string, done?:
 // One assignment: deadline, instructor files, and the zip of what you submitted.
 export function OdevItem({ o, run }: { o: Odev; run: Run }) {
   const past = parseDate(o.OdevTeslimBitis) < new Date();
+  const t = useTheme(), c = t.colors;
+  const [detail, setDetail] = useState<{ html: string } | null>(null);
+  const openDetails = () => run('Ödev detayları', async () => {
+    const d = await odevDetails(o);
+    setDetail({ html: odevHtml(`${o.DersKodu} · ${o.OdevBaslik}`, `${past ? 'Bitti' : 'Son teslim'}: ${fmtDate(o.OdevTeslimBitis)}`, d.description, d.slots,
+      { bg: c.background, text: c.onSurface, muted: c.onSurfaceVariant, accent: c.primary, line: c.outlineVariant, chip: c.secondaryContainer }) });
+  }, 'açılıyor…');
   const upload = async () => {
     // Ninova has one file row per accepted type; the picked files fill them in order.
     const pick = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: true });
@@ -32,6 +39,10 @@ export function OdevItem({ o, run }: { o: Odev; run: Run }) {
       description={`${past ? 'Bitti' : 'Son teslim'}: ${fmtDate(o.OdevTeslimBitis)}`}
       left={(p) => <List.Icon {...p} icon={past ? 'clipboard-check-outline' : 'clipboard-text-clock-outline'} />}
     >
+      <List.Item title="Ödev detayları" description="Açıklama ve yüklenmesi istenen dosyalar" left={(p) => <List.Icon {...p} icon="text-box-search-outline" />}
+        onPress={openDetails} />
+      {detail && <WebModal title="Ödev detayları" source={{ html: detail.html, baseUrl: 'https://localhost/' }} onClose={() => setDetail(null)}
+        onLink={(u) => { if (/^(https?|mailto|tel):/i.test(u)) Linking.openURL(u).catch(() => {}); }} />}
       {o.DosyaList?.map((d) => (
         <List.Item key={d.Path} title={d.DosyaAdi} left={(p) => <List.Icon {...p} icon="file-download-outline" />}
           onPress={() => run(d.DosyaAdi, () => openResourceFile(o, d))} />

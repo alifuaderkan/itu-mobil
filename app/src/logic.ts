@@ -614,6 +614,52 @@ export function planUpload(rows: UploadRow[], files: PickedFile[]) {
 export const pdfHeadError = (name: string, head: Uint8Array) =>
   extOf(name) === 'pdf' && !isPdfHead(head) ? `${name} geçerli bir PDF değil (%PDF- imzası yok)` : null;
 
+// ─── ninova assignment details ────────────────────────────────────────────────────────────────────────
+// The instructor's description is rich text from Ninova (or plain text); render it as a small themed page. Scripts, frames,
+// inline handlers and javascript: links are stripped (the WebView also runs under a CSP that forbids scripts).
+const escHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+export function cleanDescription(raw: string): string {
+  const s = raw.trim();
+  if (!s) return '';
+  if (!/<\/?[a-z][^>]*>/i.test(s)) // plain text: keep line breaks, make bare links tappable
+    return escHtml(s).replace(/\r?\n/g, '<br>').replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1">$1</a>');
+  return s.replace(/<(script|style|iframe|object|embed|form)\b[\s\S]*?<\/\1\s*>/gi, '').replace(/<\/?(script|style|iframe|object|embed|link|meta|base)\b[^>]*>/gi, '')
+    .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/(href|src)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1=$2#$2');
+}
+
+export type UploadSlot = { label: string; exts: string[] };
+// Ninova's assignment page (/Sinif/{id}/Odev/{id}): "Ödev Açıklaması" (rich text, ends where the optional download panel,
+// the first data table or the next heading starts) and the "İstenen Dosyalar" table (gvOdevDosyaTipleri: label + "*.pdf;*.png;").
+// That table stays on the page after the deadline, unlike the upload form.
+export function parseOdevPage(html: string): { description: string; slots: UploadSlot[] } {
+  const d = /Ödev Açıklaması<\/span>\s*<span class="data_field">([\s\S]*?)<\/span>\s*(?=<div id="ctl00_ContentPlaceHolder1_pnOdevIndir"|<table[^>]*class="data"|<br\s*\/?>\s*<h2|<h2)/i.exec(html);
+  const t = /<table[^>]*id="ctl00_ContentPlaceHolder1_gvOdevDosyaTipleri"[^>]*>([\s\S]*?)<\/table>/i.exec(html);
+  const slots: UploadSlot[] = [];
+  for (const [, row] of (t?.[1] ?? '').matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)) {
+    const cells = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((m) => cellText(m[1]));
+    if (cells.length >= 2) slots.push({ label: cells[0], exts: [...cells[1].matchAll(/\*\.(\w+)/g)].map((m) => m[1].toLowerCase()) });
+  }
+  return { description: d?.[1].trim() ?? '', slots };
+}
+export type OdevColors = { bg: string; text: string; muted: string; accent: string; line: string; chip: string };
+// slots: null = could not be read, [] = the submission form is closed / defines no file types.
+export function odevHtml(title: string, deadline: string, description: string, slots: UploadSlot[] | null, c: OdevColors) {
+  const desc = cleanDescription(description);
+  const rows = slots === null ? '<p class="m">Dosya bilgisi alınamadı.</p>'
+    : !slots.length ? '<p class="m">Yükleme formu kapalı ya da bu ödev için dosya tipi tanımlı değil (süre dolmuş olabilir).</p>'
+    : `<table>${slots.map((s, i) => `<tr><td>${i + 1}</td><td>${escHtml(s.label || 'Dosya')}</td><td>${s.exts.length ? s.exts.map((e) => `<span class="t">.${escHtml(e)}</span>`).join(' ') : '<span class="t">her tür</span>'}</td></tr>`).join('')}</table>`;
+  return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: data:; style-src 'unsafe-inline'">
+<style>body{margin:0;padding:16px;background:${c.bg};color:${c.text};font:16px/1.5 sans-serif;word-wrap:break-word}
+h1{font-size:20px;margin:0 0 2px}h2{font-size:14px;margin:24px 0 8px;color:${c.muted};text-transform:uppercase;letter-spacing:.06em}
+a{color:${c.accent}}img{max-width:100%;height:auto}.m{color:${c.muted}}pre,code{white-space:pre-wrap}
+table{width:100%;border-collapse:collapse}td{padding:8px 6px;border-top:1px solid ${c.line};vertical-align:top}td:first-child{color:${c.muted};width:1.5em}
+.t{display:inline-block;background:${c.chip};border-radius:8px;padding:1px 8px;font-size:14px}</style>
+<h1>${escHtml(title)}</h1><div class="m">${escHtml(deadline)}</div>
+<h2>Açıklama</h2>${desc || '<p class="m">Açıklama yok.</p>'}
+<h2>Yüklenmesi istenen dosyalar</h2>${rows}`;
+}
+
 // ─── exam seat (Muhlis Anıl Özkan) ───────────────────────────────────────────────────────────────────────────
 // Exam hall lists published as PDFs on department sites: find a student number, read hall + seat order.
 //

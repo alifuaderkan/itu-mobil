@@ -1,17 +1,44 @@
 import * as Updates from 'expo-updates';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
+import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import * as Application from 'expo-application';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { File, Paths } from 'expo-file-system';
 import { getContentUriAsync } from 'expo-file-system/legacy';
 import * as Network from 'expo-network';
-import { Alert, Linking, ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Checkbox, Dialog, IconButton, List, Portal, SegmentedButtons, Switch, Text, useTheme } from 'react-native-paper';
+import { Alert, Animated as RNAnimated, Easing as RNEasing, Linking, ScrollView, StyleSheet, View } from 'react-native';
+import { Button, Checkbox, Dialog, Icon, IconButton, List, Portal, SegmentedButtons, Switch, Text, useTheme } from 'react-native-paper';
 import { BarSpace, haptic, Header, ListGroup, hueOf, setHaptics } from './ui';
 import { byKey, MODULES } from './app';
 import { setNotifications } from './notifications';
 import { isDynamicThemeSupported } from '@pchmn/expo-material3-theme';
+
+// ─── screen rate meter ─────────────────────────────────────────────────────────────────────────────────
+// Frames per second the display actually hands the app (requestAnimationFrame follows the vsync), measured while a native
+// animation runs, like the sheet does. Independent of screen recorders, which can change the rate themselves.
+function RateMeter() {
+  const [fps, setFps] = useState(0);
+  const spin = useRef(new RNAnimated.Value(0)).current;
+  useEffect(() => {
+    const loop = RNAnimated.loop(RNAnimated.timing(spin, { toValue: 1, duration: 1200, easing: RNEasing.linear, useNativeDriver: true }));
+    loop.start();
+    let n = 0, t0 = performance.now(), raf = 0, alive = true;
+    const tick = () => {
+      if (!alive) return;
+      n++;
+      const t = performance.now();
+      if (t - t0 >= 1000) { setFps(Math.round((n * 1000) / (t - t0))); n = 0; t0 = t; }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => { alive = false; cancelAnimationFrame(raf); loop.stop(); };
+  }, [spin]);
+  return (
+    <List.Item title="Ekran hızı testi" description={fps ? `${fps} kare/sn ölçüldü` : 'ölçülüyor…'}
+      left={(p) => <List.Icon {...p} icon="speedometer" />}
+      right={() => <RNAnimated.View style={{ transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }}><Icon source="loading" size={24} /></RNAnimated.View>} />
+  );
+}
 
 // ─── settings ────────────────────────────────────────────────────────────────────────────────────────────
 // User prefs (bottom-bar modules, theme), persisted in AsyncStorage.
@@ -211,6 +238,7 @@ export function SettingsScreen({ onSignOut }: { onSignOut: () => void }) {
             <List.Item key="haptics" title="Dokunsal geri bildirim" description="Dokunuş, sekme, anahtar ve sonuçlarda hafif titreşim (cihazın dokunma geri bildirimi kapalıysa çalışmaz)"
               descriptionNumberOfLines={3} left={(p) => <List.Icon {...p} icon="vibrate" />}
               right={() => <Switch value={settings.haptics} onValueChange={(v) => { setHaptics(v); update({ haptics: v }); if (v) haptic.toggle(true); }} />} />
+            <RateMeter />
           </ListGroup>
         </Section>
 

@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { getRandomBytes } from 'expo-crypto';
 import { unzlibSync, zipSync } from 'fflate';
-import { allowedUrl, izinDates, loginStep, loginTargetOk, extOf, findSeats, freeRooms, hasDigits, hiddenFields, isPdfHead, parseUploadRows, pdfHeadError, pdfLinks, pdfPages, type PickedFile, planUpload, type Seat, type NinovaFile, parseBoard, parseCourses, parseFiles, parseKart, parseTables, parseThread, parsePlans, orderPrograms, prettyPrereq, section, selectValues, type DebtDekont, debtDekont, type Table, type Thread, trDate, unescapeHtml, type YoklamaHafta } from './logic';
+import { allowedUrl, izinDates, loginStep, loginTargetOk, extOf, findSeats, freeRooms, hasDigits, hiddenFields, isPdfHead, parseUploadRows, parseOdevPage, pdfHeadError, type UploadSlot, pdfLinks, pdfPages, type PickedFile, planUpload, type Seat, type NinovaFile, parseBoard, parseCourses, parseFiles, parseKart, parseTables, parseThread, parsePlans, orderPrograms, prettyPrereq, section, selectValues, type DebtDekont, debtDekont, type Table, type Thread, trDate, unescapeHtml, type YoklamaHafta } from './logic';
 import * as Sharing from 'expo-sharing';
 import { Directory, File, FileMode, Paths } from 'expo-file-system';
 
@@ -675,6 +675,16 @@ export async function openResourceFile(o: Odev, file: Odev['DosyaList'][number])
   const r = await fetchNinovaFile({ href: `${odevPath(o)}?g${id}`, name: file.DosyaAdi, size: '', date: '' });
   if ('rows' in r) throw new Error('Ninova dosyayı vermedi, tekrar dene');
   await saveAndShare(r.name, r.bytes, r.mime);
+}
+
+// Assignment details, read from the assignment's own web page: the instructor's description (rich text) and the "İstenen
+// Dosyalar" table (what the submission must contain). If the page can't be read, fall back to the feed's description.
+export async function odevDetails(o: Odev): Promise<{ description: string; slots: UploadSlot[] | null }> {
+  try {
+    await ensureWebSession();
+    const d = parseOdevPage(await (await page(ninovaBASE + odevPath(o))).res.text());
+    return { description: d.description || (o as { OdevAciklama?: string }).OdevAciklama || '', slots: d.slots };
+  } catch { return { description: (o as { OdevAciklama?: string }).OdevAciklama ?? '', slots: null }; }
 }
 
 // 2. The files you submitted, as Ninova's zip ("Yüklediğiniz ödev dosyalarını indirin").

@@ -245,6 +245,34 @@ if (process.argv.includes('--live')) {
 console.log('prereq diagram ok');
 }
 
+// ── ninova assignment details page.
+{
+const assert = strict;
+const { cleanDescription, odevHtml, parseOdevPage } = logic;
+assert.equal(cleanDescription('Rapor: https://x.org/a?b=1\nSon'), 'Rapor: <a href="https://x.org/a?b=1">https://x.org/a?b=1</a><br>Son');
+assert.equal(cleanDescription('<p onclick="x()">Merhaba <a href="javascript:alert(1)">t</a><script>evil()</script></p>'), '<p>Merhaba <a href="#">t</a></p>');
+assert.equal(cleanDescription('  '), '');
+const C = { bg: '#000', text: '#fff', muted: '#999', accent: '#0af', line: '#333', chip: '#222' };
+const h = odevHtml('BLG 1 · <b>x</b>', 'Son teslim: 1 Ocak', '<p>Aç</p>', [{ label: 'Rapor', exts: ['pdf'] }, { label: 'Kod', exts: [] }], C);
+assert.ok(h.includes('&lt;b&gt;x&lt;/b&gt;') && h.includes('.pdf') && h.includes('her tür') && h.includes('<p>Aç</p>'));
+assert.ok(odevHtml('t', 'd', '', [], C).includes('kapalı') && odevHtml('t', 'd', '', null, C).includes('alınamadı') && odevHtml('t', 'd', '', [], C).includes('Açıklama yok'));
+// Trimmed from a real Ninova assignment page (structure only; text is generic).
+const page = `<span class="title_field">Ödev Açıklaması</span><span class="data_field">
+ <p>Dear all,&nbsp;</p>\n<p>See <a href="https://example.org/x">the rubric</a>.</p>
+ </span>
+ <div id="ctl00_ContentPlaceHolder1_pnOdevIndir"><a>zip</a></div>
+ <table class="data"><tr><td>&nbsp;</td></tr></table><br /><h2>Kaynak Dosyalar</h2>
+ <table class="data" id="ctl00_ContentPlaceHolder1_gvOdevDosyaTipleri"><tr><th>Açıklama</th><th>Uzantılar</th></tr>
+ <tr><td><strong>Screenshot Proof of Work</strong><br /></td><td>*.pdf;*.JPEG;*.png;</td></tr>
+ <tr><td><strong>Kaynak kod</strong></td><td>*.zip;</td></tr></table>`;
+const r = parseOdevPage(page);
+assert.ok(r.description.startsWith('<p>Dear all') && r.description.includes('the rubric</a>') && !r.description.includes('pnOdevIndir'));
+assert.deepEqual(r.slots, [{ label: 'Screenshot Proof of Work', exts: ['pdf', 'jpeg', 'png'] }, { label: 'Kaynak kod', exts: ['zip'] }]);
+// No description, no download panel (nothing submitted yet), no file table.
+assert.deepEqual(parseOdevPage('<span class="title_field">Ödev Açıklaması</span><span class="data_field">\n </span>\n<table class="data"><tr><td>x</td></tr></table>'), { description: '', slots: [] });
+console.log('odev details ok');
+}
+
 // ── notify: Self-check for src/notifyState.ts (what the background check announces).
 {
 const assert = loose;

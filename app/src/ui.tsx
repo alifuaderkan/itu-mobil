@@ -380,8 +380,9 @@ const lazyStyles = StyleSheet.create({ pad: { padding: 16 }, msg: { textAlign: '
 // keyboard, which left the bank's card form cut off with a blank area below (12-14).
 // Downloads are disabled natively (patches/react-native-webview+*.patch): Kampüs Kart's hidden privacy-PDF iframe
 // otherwise lands in Downloads on every page load.
-export function WebModal({ title, source, onClose, onNavigate, inject }: {
+export function WebModal({ title, source, onClose, onNavigate, inject, onLink }: {
   title: string; source: WebViewProps['source'] | null; onClose: () => void; onNavigate?: (url: string) => boolean | void;
+  onLink?: (url: string) => void; // set: the page is static content (scripts off); tapped links go here instead of navigating
   inject?: string; // JS run on every page before its content loads
 }) {
   const theme = useTheme();
@@ -392,6 +393,8 @@ export function WebModal({ title, source, onClose, onNavigate, inject }: {
     return () => sub.remove();
   }, [source, onClose]);
   if (!source) return null;
+  // Static page mode (onLink): internal loads pass, every tapped link is handed to the caller instead of navigating the WebView.
+  const linkProps: object = onLink ? { onShouldStartLoadWithRequest: (r: { url: string }) => { if (/^(about:blank|https:\/\/localhost\/?)$/.test(r.url)) return true; onLink(r.url); return false; } } : {};
   return (
     <Portal>
       <Animated.View entering={screenEnter()} style={StyleSheet.absoluteFill}>
@@ -404,6 +407,7 @@ export function WebModal({ title, source, onClose, onNavigate, inject }: {
         {progress < 1 && <ProgressBar progress={progress} />}
         <WebView source={source} userAgent={UA} sharedCookiesEnabled thirdPartyCookiesEnabled startInLoadingState
           injectedJavaScriptBeforeContentLoaded={inject} injectedJavaScriptBeforeContentLoadedForMainFrameOnly
+          javaScriptEnabled={!onLink} {...linkProps}
           style={{ flex: 1 }} onLoadProgress={(e) => setProgress(e.nativeEvent.progress)}
           onNavigationStateChange={(s) => { if (onNavigate?.(s.url)) onClose(); }} />
       </KeyboardAvoidingView>
