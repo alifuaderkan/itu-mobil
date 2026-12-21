@@ -43,6 +43,7 @@ function RateMeter() {
 // ─── settings ────────────────────────────────────────────────────────────────────────────────────────────
 // User prefs (bottom-bar modules, theme), persisted in AsyncStorage.
 
+export type Palette = 'dynamic' | 'itu' | 'custom';
 export type ThemePref = 'system' | 'light' | 'dark';
 // Home screen blocks the user can show, hide and reorder (Ayarlar › Ana ekran düzeni).
 export const HOME_BLOCKS: [key: string, title: string, icon: string][] = [
@@ -53,9 +54,9 @@ export const HOME_BLOCKS: [key: string, title: string, icon: string][] = [
   ['ders', 'Bugünün dersleri', 'school-outline'], ['duyuru', 'Son duyurular', 'bullhorn-outline'], ['yurt', 'Yurt özeti', 'bed-outline'], ['takvim', 'Akademik takvim: sıradaki tarih', 'calendar-star'],
   ['ring', 'Ring: sıradaki sefer', 'bus'], ['sinav', 'Sıradaki final', 'calendar-clock-outline'], ['devam', 'Devamsızlık özeti', 'account-check-outline'],
 ];
-export type Settings = { tabs: string[]; theme: ThemePref; notify: boolean; dynamicColor: boolean; haptics: boolean; home: string[]; shortcuts: string[] };
+export type Settings = { tabs: string[]; theme: ThemePref; notify: boolean; palette: Palette; haptics: boolean; home: string[]; shortcuts: string[] };
 export const MAX_SHORTCUTS = 8;
-export const DEFAULTS: Settings = { tabs: ['home', 'ninova', 'kepler', 'food', 'notif'], theme: 'system', notify: true, dynamicColor: true, haptics: true, home: ['kart', 'teslim', 'yemek'], shortcuts: [] };
+export const DEFAULTS: Settings = { tabs: ['home', 'ninova', 'kepler', 'food', 'notif'], theme: 'system', notify: true, palette: 'dynamic', haptics: true, home: ['kart', 'teslim', 'yemek'], shortcuts: [] };
 export const MAX_TABS = 5; // Material 3 bottom bar limit
 const KEY = 'itu.settings';
 
@@ -64,7 +65,7 @@ const Ctx = createContext<{ settings: Settings; update: (p: Partial<Settings>) =
 export function SettingsProvider({ children }: { children: (s: Settings) => ReactNode }) {
   const [settings, setSettings] = useState<Settings | null>(null);
   useEffect(() => {
-    AsyncStorage.getItem(KEY).then((v) => setSettings({ ...DEFAULTS, ...(v ? JSON.parse(v) : {}) }), () => setSettings(DEFAULTS));
+    AsyncStorage.getItem(KEY).then((v) => { const o = v ? JSON.parse(v) : {}; setSettings({ ...DEFAULTS, ...(o.dynamicColor === false && !o.palette ? { palette: 'itu' as Palette } : {}), ...o }); }, () => setSettings(DEFAULTS));
   }, []);
   if (!settings) return null;
   setHaptics(settings.haptics);
@@ -231,10 +232,10 @@ export function SettingsScreen({ onSignOut }: { onSignOut: () => void }) {
               { value: 'system', label: 'Sistem', icon: 'theme-light-dark' },
               { value: 'light', label: 'Açık', icon: 'white-balance-sunny' },
               { value: 'dark', label: 'Koyu', icon: 'weather-night' }]} />
-            <List.Item key="dyn" title="Dinamik renk" descriptionNumberOfLines={2}
-              description={isDynamicThemeSupported ? 'Duvar kağıdı renklerini kullan (Material You)' : 'Bu cihazda Material You yok; İTÜ mavisi kullanılır'}
-              left={(p) => <List.Icon {...p} icon="palette-outline" />}
-              right={() => <Switch value={settings.dynamicColor} onValueChange={(v) => { haptic.toggle(v); update({ dynamicColor: v }); }} />} />
+            <SegmentedButtons key="palette" style={styles.seg} value={settings.palette} onValueChange={(v) => update({ palette: v as Palette })} buttons={[
+              { value: 'dynamic', label: isDynamicThemeSupported ? 'Material You' : 'Material', icon: 'palette-outline' },
+              { value: 'itu', label: 'İTÜ', icon: 'school-outline' },
+              { value: 'custom', label: 'Özel', icon: 'leaf' }]} />
             <List.Item key="haptics" title="Dokunsal geri bildirim" description="Dokunuş, sekme, anahtar ve sonuçlarda hafif titreşim (cihazın dokunma geri bildirimi kapalıysa çalışmaz)"
               descriptionNumberOfLines={3} left={(p) => <List.Icon {...p} icon="vibrate" />}
               right={() => <Switch value={settings.haptics} onValueChange={(v) => { setHaptics(v); update({ haptics: v }); if (v) haptic.toggle(true); }} />} />

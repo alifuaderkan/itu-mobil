@@ -32,6 +32,10 @@ export const lightTheme = {
   colors: { ...MD3LightTheme.colors, ...withWarm(itu.light, warm.light), primary: ITU },
 };
 
+// Own palette ("Özel"): emerald seed + amber tertiary, generated light and dark variants.
+const emerald = createMaterial3Theme('#0E7C66'), amber = createMaterial3Theme('#E0A100', { colorFidelity: true });
+const ownTheme = (dark: boolean) => ({ ...(dark ? MD3DarkTheme : MD3LightTheme), colors: { ...(dark ? MD3DarkTheme : MD3LightTheme).colors, ...withWarm(dark ? emerald.dark : emerald.light, dark ? amber.dark : amber.light) } });
+
 // Alternate skin palette (warm ginger), see Kitty.
 const ginger = createMaterial3Theme('#E8833A');
 const SKIN = 0xfa5a3324;
@@ -277,10 +281,11 @@ export function App() {
     <SafeAreaProvider>
       <SettingsProvider>{(settings) => {
         const dark = settings.theme === 'system' ? system === 'dark' : settings.theme === 'dark';
-        // Dynamic color on → device/Material You palette; off → fixed ITU theme. Keep Paper's extra keys (elevation…).
+        // Palette: Material You (device) | fixed ITU | own emerald. Keep Paper's extra keys (elevation…).
         const kitty = !!session && hash32((session.UserName ?? '').toLowerCase().split('@')[0]) === SKIN;
         const theme = kitty ? (dark ? { ...MD3DarkTheme, colors: { ...MD3DarkTheme.colors, ...ginger.dark } } : { ...MD3LightTheme, colors: { ...MD3LightTheme.colors, ...ginger.light } })
-          : settings.dynamicColor
+          : settings.palette === 'custom' ? ownTheme(dark)
+          : settings.palette === 'dynamic'
           ? (dark ? { ...MD3DarkTheme, colors: { ...MD3DarkTheme.colors, ...m3.dark } } : { ...MD3LightTheme, colors: { ...MD3LightTheme.colors, ...m3.light } })
           : (dark ? darkTheme : lightTheme);
         return (
