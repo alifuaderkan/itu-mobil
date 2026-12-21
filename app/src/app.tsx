@@ -13,7 +13,7 @@ import { checkUpdate, type Release, SettingsProvider, SettingsScreen, UpdateDial
 import Animated from 'react-native-reanimated';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackCtx, BarInset, DrawerCtx, EMPHASIZED_RN, type Hue, hueOf, haptic, humanError, Kitty, ModuleIcon, screenEnter } from './ui';
-import { bumpUsage, hash32, prefetch, rankedUsage, type Usage } from './logic';
+import { bumpUsage, prefetch, rankedUsage, type Usage } from './logic';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { createMaterial3Theme, type Material3Scheme, useMaterial3Theme } from '@pchmn/expo-material3-theme';
 import { StatusBar } from 'expo-status-bar';
@@ -36,9 +36,8 @@ export const lightTheme = {
 const emerald = createMaterial3Theme('#0E7C66'), amber = createMaterial3Theme('#E0A100', { colorFidelity: true });
 const ownTheme = (dark: boolean) => ({ ...(dark ? MD3DarkTheme : MD3LightTheme), colors: { ...(dark ? MD3DarkTheme : MD3LightTheme).colors, ...withWarm(dark ? emerald.dark : emerald.light, dark ? amber.dark : amber.light) } });
 
-// Alternate skin palette (warm ginger), see Kitty.
+// Cat mode palette (warm ginger), see Kitty.
 const ginger = createMaterial3Theme('#E8833A');
-const SKIN = 0xfa5a3324;
 
 export const darkTheme = {
   ...MD3DarkTheme,
@@ -282,7 +281,7 @@ export function App() {
       <SettingsProvider>{(settings) => {
         const dark = settings.theme === 'system' ? system === 'dark' : settings.theme === 'dark';
         // Palette: Material You (device) | fixed ITU | own emerald. Keep Paper's extra keys (elevation…).
-        const kitty = !!session && hash32((session.UserName ?? '').toLowerCase().split('@')[0]) === SKIN;
+        const kitty = settings.kitty;
         const theme = kitty ? (dark ? { ...MD3DarkTheme, colors: { ...MD3DarkTheme.colors, ...ginger.dark } } : { ...MD3LightTheme, colors: { ...MD3LightTheme.colors, ...ginger.light } })
           : settings.palette === 'custom' ? ownTheme(dark)
           : settings.palette === 'dynamic'

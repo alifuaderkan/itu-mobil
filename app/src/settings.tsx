@@ -54,9 +54,9 @@ export const HOME_BLOCKS: [key: string, title: string, icon: string][] = [
   ['ders', 'Bugünün dersleri', 'school-outline'], ['duyuru', 'Son duyurular', 'bullhorn-outline'], ['yurt', 'Yurt özeti', 'bed-outline'], ['takvim', 'Akademik takvim: sıradaki tarih', 'calendar-star'],
   ['ring', 'Ring: sıradaki sefer', 'bus'], ['sinav', 'Sıradaki final', 'calendar-clock-outline'], ['devam', 'Devamsızlık özeti', 'account-check-outline'],
 ];
-export type Settings = { tabs: string[]; theme: ThemePref; notify: boolean; palette: Palette; haptics: boolean; home: string[]; shortcuts: string[] };
+export type Settings = { tabs: string[]; theme: ThemePref; notify: boolean; palette: Palette; haptics: boolean; kitty: boolean; home: string[]; shortcuts: string[] };
 export const MAX_SHORTCUTS = 8;
-export const DEFAULTS: Settings = { tabs: ['home', 'ninova', 'kepler', 'food', 'notif'], theme: 'system', notify: true, palette: 'dynamic', haptics: true, home: ['kart', 'teslim', 'yemek'], shortcuts: [] };
+export const DEFAULTS: Settings = { tabs: ['home', 'ninova', 'kepler', 'food', 'notif'], theme: 'system', notify: true, palette: 'dynamic', haptics: true, kitty: false, home: ['kart', 'teslim', 'yemek'], shortcuts: [] };
 export const MAX_TABS = 5; // Material 3 bottom bar limit
 const KEY = 'itu.settings';
 
@@ -236,6 +236,9 @@ export function SettingsScreen({ onSignOut }: { onSignOut: () => void }) {
               { value: 'dynamic', label: isDynamicThemeSupported ? 'Material You' : 'Material', icon: 'palette-outline' },
               { value: 'itu', label: 'İTÜ', icon: 'school-outline' },
               { value: 'custom', label: 'Özel', icon: 'leaf' }]} />
+            <List.Item key="kitty" title="Kedi modu" description="Kedi simgeleri ve zencefil renkleri (palet seçimini geçersiz kılar)" descriptionNumberOfLines={2}
+              left={(p) => <List.Icon {...p} icon="cat" />}
+              right={() => <Switch value={settings.kitty} onValueChange={(v) => { haptic.toggle(v); update({ kitty: v }); }} />} />
             <List.Item key="haptics" title="Dokunsal geri bildirim" description="Dokunuş, sekme, anahtar ve sonuçlarda hafif titreşim (cihazın dokunma geri bildirimi kapalıysa çalışmaz)"
               descriptionNumberOfLines={3} left={(p) => <List.Icon {...p} icon="vibrate" />}
               right={() => <Switch value={settings.haptics} onValueChange={(v) => { setHaptics(v); update({ haptics: v }); if (v) haptic.toggle(true); }} />} />

@@ -118,7 +118,7 @@ function palette(source: string) {
   return p;
 }
 export const hueOf = (h: Hue, t: { dark: boolean; colors: { primary: string } }) => palette(t.colors.primary)[h][t.dark ? 'dark' : 'light'];
-// Alternate playful skin (cat), switched on per account in App.
+// Alternate playful skin (cat), the "Kedi modu" setting.
 export const Kitty = createContext(false);
 
 export function useHue(h: Hue) { return hueOf(h, useTheme()); }
