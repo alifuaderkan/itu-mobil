@@ -90,6 +90,16 @@ export type Release = { build: number; notes: string; apk: string; page: string;
 export const currentBuild = () => Number(Application.nativeBuildVersion) || 0;
 // The running OTA, if any: short id + publish date, so "did the update arrive?" has an answer.
 const otaLabel = () => (Updates.isEmbeddedLaunch || !Updates.updateId ? '' : ` · güncelleme ${Updates.updateId.slice(0, 8)}${Updates.createdAt ? ` (${Updates.createdAt.toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })})` : ''}`);
+// JS-only update (OTA): download it and restart; say why when there is none, so a stuck device is diagnosable.
+async function checkOta() {
+  if (!Updates.isEnabled) return 'Güncelsin';
+  const r = await Updates.checkForUpdateAsync();
+  if (!r.isAvailable) return `Güncelsin${'reason' in r ? ` (${r.reason})` : ''}`;
+  await Updates.fetchUpdateAsync();
+  await Updates.reloadAsync();
+  return 'Yeniden başlatılıyor…';
+}
+
 // Expo Go / dev builds report the host app's version; only the real APK can update itself.
 export const canUpdate = () => Application.applicationId === APP_ID;
 
@@ -217,7 +227,11 @@ export function SettingsScreen({ onSignOut }: { onSignOut: () => void }) {
   const [upd, setUpd] = useState<string | null>(null);
   const check = async () => {
     setUpd('Denetleniyor…');
-    try { const r = await checkUpdate(); setRelease(r); setUpd(r ? null : 'Güncelsin'); } catch { setUpd('Denetlenemedi'); }
+    try {
+      const r = await checkUpdate(); setRelease(r);
+      if (r) return setUpd(null);
+      setUpd(await checkOta());
+    } catch (e) { setUpd(`Denetlenemedi: ${e instanceof Error ? e.message : e}`); }
   };
   const shortcuts = settings.shortcuts.filter((k) => byKey[k]);
   const home = settings.home.filter((k) => HOME_BLOCKS.some((b) => b[0] === k));
