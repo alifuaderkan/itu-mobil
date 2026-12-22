@@ -337,6 +337,17 @@ assert.match(pdfHeadError('a.pdf', enc('<html>')), /geçerli bir PDF değil/);
 assert.equal(pdfHeadError('a.zip', enc('PK')), null); // only .pdf names are signature-checked
 assert.equal(extOf('Rapor.Final.PDF'), 'pdf');
 assert.equal(extOf('noext'), '');
+// ── files shared from another app
+{
+  const p = (o) => ({ value: 'content://x/1', contentUri: 'file:/data/cache/expo-sharing/u/a%20b.pdf', originalName: 'a b.pdf', contentMimeType: 'application/pdf', ...o });
+  const [a, noExt, code] = logic.sharedFiles([p(), p({ originalName: 'Rapor' }), p({ originalName: 'main', contentMimeType: 'text/x-csrc' }),
+    p({ value: 'https://itu.edu.tr', contentUri: 'https://itu.edu.tr' }), p({ value: 'file:///data/data/dev.itumaterial.app/x' }), p({ contentUri: null })]);
+  strict.deepEqual(a, { uri: 'file:///data/cache/expo-sharing/u/a%20b.pdf', name: 'a b.pdf', mimeType: 'application/pdf' });
+  strict.equal(noExt.name, 'Rapor.pdf'); strict.equal(code.name, 'main');
+  strict.equal(logic.sharedFiles([p({ value: 'https://itu.edu.tr' }), p({ value: 'file:///x' }), p({ contentUri: null })]).length, 0);
+  strict.ok(logic.isDocument([a]) && logic.isDocument([{ uri: 'u', name: 'foto.JPG' }]));
+  strict.ok(!logic.isDocument([a, a]) && !logic.isDocument([{ uri: 'u', name: 'x.zip', mimeType: 'application/zip' }]));
+}
 console.log('upload ok');
 }
 

@@ -4,7 +4,7 @@
 
 **İTÜ öğrencileri için gayriresmî, Material You tasarımlı, hızlı bir kampüs uygulaması.**
 
-Ninova'ya ödev yükle, Kepler notlarını ve devamsızlığını gör, finallerini ve mezuniyete kalanı takip et, Kampüs Kart'a para yükle, ringi canlı izle — hepsi tek uygulamada.
+Ninova'ya ödev yükle (başka uygulamadan **Paylaş** diyerek de), Kepler notlarını ve devamsızlığını gör, finallerini ve mezuniyete kalanı takip et, Kampüs Kart'a para yükle, ringi canlı izle — hepsi tek uygulamada.
 
 [![APK](https://github.com/alifuaderkan/itu-mobil/actions/workflows/apk.yml/badge.svg)](https://github.com/alifuaderkan/itu-mobil/actions/workflows/apk.yml)
 [![Son sürüm](https://img.shields.io/github/v/release/alifuaderkan/itu-mobil?label=s%C3%BCr%C3%BCm)](https://github.com/alifuaderkan/itu-mobil/releases/latest)
@@ -28,6 +28,7 @@ Resmî uygulama mobil Ninova'da salt-okunur, notlar için tarayıcıya gönderir
 | | Resmî İTÜ Mobil | İTÜ'm |
 |---|:---:|:---:|
 | Ninova'ya ödev yükleme | ❌ | ✅ |
+| Başka uygulamadan "Paylaş" ile ödev, dekont, izin belgesi yükleme | ❌ | ✅ |
 | Yüklediğin ödev dosyalarını indirme | ❌ | ✅ |
 | Ders ve sınıf dosyaları | ⚠️ | ✅ |
 | Kepler notları (dönem içi + harf, sınıf ortalaması/sıralama) | Web | ✅ |
@@ -38,19 +39,22 @@ Resmî uygulama mobil Ninova'da salt-okunur, notlar için tarayıcıya gönderir
 | Yeni not / ödev / duyuru bildirimi, teslim hatırlatması | Kısmen | ✅ |
 | Tek seferlik giriş, oturum hiç düşmez | ✅ | ✅ |
 | Alt menüyü kendin düzenle | ❌ | ✅ |
-| Paket boyutu (JS) | 4.4 MB | ~2 MB |
+| APK boyutu | 88 MB | ~32 MB |
 
 ## Ekranlar
 
-| Ana sayfa | Ninova | Kepler | Yemekhane |
-|:---:|:---:|:---:|:---:|
-| <img src="docs/ana-sayfa.png" width="200"> | <img src="docs/ninova.png" width="200"> | <img src="docs/kepler.png" width="200"> | <img src="docs/yemek.png" width="200"> |
+| Ana sayfa | Paylaş → yükle | Ninova |
+|:---:|:---:|:---:|
+| <img src="docs/ana-sayfa.png" width="240"> | <img src="docs/paylas.png" width="240"> | <img src="docs/ninova.png" width="240"> |
+| **Kepler** | **Yemekhane** | **Tüm hizmetler** |
+| <img src="docs/kepler.png" width="240"> | <img src="docs/yemek.png" width="240"> | <img src="docs/hizmetler.png" width="240"> |
 
-<sub>Görsellerdeki kişi, not ve bakiye bilgileri örnektir; yemek menüsü İTÜ'nün gerçek menüsüdür.</sub>
+<sub>Görsellerdeki kişi, ders, not, borç ve bakiye bilgileri örnektir; yemek menüsü İTÜ'nün gerçek menüsüdür.</sub>
 
 ## Özellikler
 
 - ✨ **Android'in kendi animasyonları** — ekran geçişleri Android 14'ün (AOSP) açılış/kapanış hareketiyle; alt sekmeler, açılan listeler ve yüklenen içerik yumuşak geçişle. Telefonda "Animasyonları kaldır" açıksa hepsi kapanır.
+- 📤 **Paylaş ile yükleme** — Dosyalar, WhatsApp, Drive ya da galeride dosyaya **Paylaş → İTÜ'm** de; uygulama nereye yükleneceğini sorar: teslimi açık bir ödev, dekont bekleyen yurt borcu ya da izin belgesi (raporlu / idari izin). Onaylamadan hiçbir şey gönderilmez. (Düz metin `.txt` dosyaları bu yolla alınmaz, uygulama içinden seç.)
 - 📚 **Ninova** — tüm derslerin ödev, duyuru ve mesaj panoları tek akışta (ara, derse göre süz, sırala, yeni mesajları gör, konu aç, cevap yaz); bir ya da birkaç dosya seç → ödevi yükle (uzantı, 50 MB ve PDF imzası göndermeden önce denetlenir); yüklediklerini zip olarak indir; ders/sınıf dosyaları klasör klasör; dosya ve klasörleri işaretleyip ya da tümünü zip olarak indir.
 - 🎓 **Kepler** — GNO, dönem ortalaması, dönem içi notlar (ağırlık, sınıf ortalaması, sıralama), dönem dönem harf notları, ders saatleri ve derslikler.
 - 📋 **Devamsızlık** — her dersin katılım yüzdesi ve %70 sınırına göre **kaç saat daha devamsızlık hakkın kaldığı**; en riskli ders en üstte.
@@ -65,7 +69,7 @@ Resmî uygulama mobil Ninova'da salt-okunur, notlar için tarayıcıya gönderir
 - 🛏️ **Yurt** — aylık borçlar, her borcun dekontu yüklendi mi, onay bekleyen dekontlar ve izinler (portalla birebir); dekontu olmayan borca fotoğraf/PDF olarak dekont yükleme; izin talebi oluşturma (evci, raporlu, idari, yoklama) ve bekleyen talebi geri çekme.
 - 🍽️ **Yemekhane** — 1 ay ileriye öğle/akşam/vegan menü, kalori ve makrolar, alerjenler, yemeğe özel ikonlar; toplam kalori seçtiğin tatlı/salata/içeceğe göre hesaplanır.
 - 🚌 **Ring** — sıradaki sefer, tam sefer çizelgesi ve araçların canlı konumu: rotaya oturan, konumlar arasında akıcı ilerleyen işaretler ve sonraki durağa varış süresi.
-- 🔔 **Bildirimler** — İTÜ bildirimleri (tam metin, okundu / tümünü okundu), arka planda yeni not-ödev-duyuru kontrolü, teslimden 1 gün önce hatırlatma.
+- 🔔 **Bildirimler** — İTÜ bildirimleri (tam metin, okundu / tümünü okundu), arka planda yeni not-ödev-duyuru kontrolü, teslimden 1 gün önce hatırlatma (ödevi yüklediysen gelmez).
 - 🗺️ **Harita**, 📻 **İTÜ Radyo** (şu an çalan parça ile), 🔎 **Rehber**, 💊 **Nöbetçi eczane**, ❓ **Yardım (SSS)**, 🚨 **Acil durum telefonları**, 🔗 İTÜ bağlantıları.
 - ⬆️ **Uygulama içi güncelleme** — küçük değişiklikler ~2 MB'lık imzalı güncelleme olarak açılışta kendiliğinden gelir; büyük sürümler GitHub Releases'ten indirilip kurulur.
 - 🎨 Material 3 Expressive: kutu (bento) düzeninde, blokları açıp kapatıp sıralayabildiğin ana sayfa (kart, teslim, GNO, bildirim, yemek, ödevler, kısayollar, bugünün dersleri, duyurular, yurt, takvim, ring, final, devamsızlık) ve alttan kayan "Tüm hizmetler" sayfası; yüzen alt menü, her modülün kendi canlı rengi (duvar kağıdı rengiyle uyumlanır), açık/koyu tema, 16 renk paleti (Material You dahil; kedi modunun rengi ayrı seçilir), alt menüyü seç ve sırala, çevrimdışıyken son veriler (internet yokken ekranın üstünde uyarı çıkar). Yüklenirken boş yazı yerine iskelet, hata olunca Türkçe ve anlaşılır mesaj + tekrar dene; yeniden tasarlanmış giriş ekranı; alt menüde olmayan ekranlarda geri oku; okunaklı yurt borç/izin kartları; gece gözü yormayan koyu tema renkleri.
@@ -82,9 +86,9 @@ Resmî uygulama mobil Ninova'da salt-okunur, notlar için tarayıcıya gönderir
 ```bash
 cd app
 npm install
-npx expo start          # Expo Go ile telefonda aç (Node >= 22.13)
+npx expo start          # Expo Go ile telefonda aç (Node >= 22.13); "Paylaş" ile alma için APK gerekir
 npx tsc --noEmit        # tip kontrolü
-node scripts/test.mjs   # saf mantık testleri: ayrıştırıcı, ikon, GPA, boş sınıf, devamsızlık, bildirim
+node scripts/test.mjs   # testler: ayrıştırıcılar, GPA, devamsızlık, bildirim, yükleme, paylaşılan dosya, API önbelleği
 ```
 
 `main`'e her push'ta [GitHub Actions](.github/workflows/apk.yml) yerel parmak izine bakar: yalnız JS değiştiyse [expo-updates](https://docs.expo.dev/versions/latest/sdk/updates/) güncellemesini imzalayıp Cloudflare Worker'a ([ota/](ota/)) yükler; yerel kod değiştiyse imzalı bir release APK derleyip Releases'e yayınlar. Güncellemeleri imzalayan özel anahtar yalnız CI secret'ında durur; uygulama `app/certs/certificate.pem` ile doğrular.
@@ -98,8 +102,9 @@ app/src/                   her işlev tek dosya (KISS)
 │                          girisv3 SSO, Ninova, Kepler, Kampüs Kart, portal, itu-helper verisi
 ├─ logic.ts                saf kod (RN'siz, testli): HTML ayrıştırıcılar, GPA, devamsızlık, yemek ikonları…
 ├─ ui.tsx                  ortak parçalar: başlık, gruplu liste, hareket, WebView, harita
+├─ share.tsx               başka uygulamadan "Paylaş" ile gelen dosya: nereye yükleneceğini sorar, yükler
 ├─ home.tsx  ninova.tsx  kepler.tsx  campus.tsx  notifications.tsx  settings.tsx   ekranlar
-app/scripts/               test.mjs, canlı API CLI araçları, OTA yayınlama
+app/scripts/               test.mjs, canlı API CLI araçları, OTA yayınlama, uygulama ikonu (icon.mjs)
 ```
 
 İTÜ servislerinin nasıl çalıştığına dair notlar: [REVERSE_ENGINEERING.md](REVERSE_ENGINEERING.md).

@@ -53,9 +53,15 @@ const HIGH_FN = `
   }
 
 `;
+// Files shared to us ("Paylaş → İTÜ'm", expo-sharing in app.json; no text/plain there, so links and text don't list us). Android replays
+// the intent that first opened the app when it is restored or reopened from recents: without this, an old share would be offered again.
+const DROP_OLD_SHARE = `// Drop an old share (see app.config.js)
+    if ((savedInstanceState != null || (intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) &&
+      intent.action?.startsWith(android.content.Intent.ACTION_SEND) == true) intent = android.content.Intent(android.content.Intent.ACTION_MAIN)
+    `;
 const highRefreshRate = (config) => withMainActivity(config, (c) => {
   if (!c.modResults.contents.includes('High refresh rate')) {
-    c.modResults.contents = c.modResults.contents.replace('super.onCreate(null)', `super.onCreate(null)${HIGH_REFRESH}`)
+    c.modResults.contents = c.modResults.contents.replace('super.onCreate(null)', `${DROP_OLD_SHARE}super.onCreate(null)${HIGH_REFRESH}`)
       .replace('  /**\n   * Returns the name of the main component', `${HIGH_FN}  /**\n   * Returns the name of the main component`);
   }
   return c;

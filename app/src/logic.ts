@@ -647,6 +647,18 @@ export function planUpload(rows: UploadRow[], files: PickedFile[]) {
   return plan;
 }
 
+// What another app handed over with "Paylaş", as files ready to upload. Shared text and links (no copied file) are dropped, and so
+// is anything that isn't a content: address (a file: one could point into our own storage). Android builds these URIs as
+// "file:/data/…"; some apps give a name without its extension, which Ninova would refuse.
+const EXT_OF: Record<string, string> = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'application/zip': 'zip' };
+export type Shared = { value: string; contentUri?: string | null; originalName?: string | null; contentMimeType?: string | null };
+export const sharedFiles = (ps: Shared[]): PickedFile[] => ps.filter((p) => p.contentUri && p.value.startsWith('content:')).map((p) => {
+  const mimeType = p.contentMimeType ?? undefined, name = p.originalName || 'dosya', ext = EXT_OF[mimeType ?? ''];
+  return { uri: p.contentUri!.replace(/^file:\/+/, 'file:///'), name: ext && !extOf(name) ? `${name}.${ext}` : name, mimeType };
+});
+// The dorm portal takes one photo or PDF at a time.
+export const isDocument = (files: PickedFile[]) => files.length === 1 && (/^image\/|^application\/pdf$/.test(files[0].mimeType ?? '') || ['pdf', 'jpg', 'jpeg', 'png'].includes(extOf(files[0].name)));
+
 // A file as a FormData part. Expo's fetch (the global one since SDK 58) rejects React Native's { uri } parts, so hand it the bytes.
 export const filePart = (f: { name: string; mimeType?: string }, bytes: () => Promise<Uint8Array>) =>
   ({ name: f.name, type: f.mimeType ?? 'application/octet-stream', bytes });

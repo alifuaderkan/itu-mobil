@@ -126,7 +126,7 @@ export function useHue(h: Hue) { return hueOf(h, useTheme()); }
 export const BarInset = createContext(0);
 export function BarSpace() { return <View style={{ height: useContext(BarInset) }} />; }
 
-// Expressive header: module icon in a squircle of the module's hue, big bold title; extra actions in children, menu last (drawer opens right).
+// Expressive header: module icon in a squircle of the module's hue, big bold title; extra actions in children, menu last (opens the "Tüm hizmetler" sheet).
 export function Header({ title, subtitle, children }: { title: string; subtitle?: string; children?: ReactNode }) {
   const openDrawer = useContext(DrawerCtx);
   const mod = useContext(ModuleIcon);

@@ -3,7 +3,7 @@ import { Alert, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { Banner, Button, Checkbox, Chip, Dialog, HelperText, List, Menu, Portal, Searchbar, SegmentedButtons, Text, TextInput, useTheme } from 'react-native-paper';
 import { fresh, swr, type BoardThread, zipNinovaFiles, type Course, downloadSubmitted, type Duyuru, odevDetails, getThread, ituLive, listBoard, listCourses, listFiles, newThread, type NinovaFile, type Odev, openNinovaFile, openResourceFile, type Post, replyThread, uploadSubmission } from './api';
 import { markUploaded } from './notifications';
-import { cleanText, courseCounts, fmtDate, odevHtml, organize, parseDate, pruneSeen, seedSeen, type Seen, type SortMode, SORTS, take } from './logic';
+import { cleanText, courseCounts, fmtDate, odevHtml, organize, type PickedFile, parseDate, pruneSeen, seedSeen, type Seen, type SortMode, SORTS, take } from './logic';
 import { KbDialog, Accordion, BarSpace, Header, Lazy, LinkText, ListGroup, type LoadMode, useQuiet, useRowFx, useRun, Placeholder, RefreshControl, WebModal, humanError } from './ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Animated from 'react-native-reanimated';
@@ -11,6 +11,16 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // ─── OdevItem ────────────────────────────────────────────────────────────────────────────────────────────
 export type Run = (label: string, fn: () => Promise<void>, busy?: string, done?: string) => void;
+
+// Ask, then send. Used by the assignment's own row and for files shared from another app (share.tsx).
+export function confirmOdev(o: Odev, files: PickedFile[], run: Run, sent?: () => void) {
+  const names = files.map((f, i) => `${i + 1}. ${f.name}`).join('\n');
+  // Ninova keeps one submission per slot: a new upload replaces the old one, so confirm first.
+  Alert.alert('Ödevi yükle', `${names}\n\n${o.DersKodu} · ${o.OdevBaslik}\nÖnceki yüklemenin yerine geçer.`, [
+    { text: 'Vazgeç', style: 'cancel' },
+    { text: 'Yükle', onPress: () => run(files.length > 1 ? `${files.length} dosya` : files[0].name, async () => { await uploadSubmission(o, files); markUploaded(o.OdevId).catch(() => {}); sent?.(); }, 'yükleniyor…', 'Yüklendi ✓') },
+  ]);
+}
 
 // One assignment: deadline, instructor files, and the zip of what you submitted.
 export function OdevItem({ o, run }: { o: Odev; run: Run }) {
@@ -25,14 +35,7 @@ export function OdevItem({ o, run }: { o: Odev; run: Run }) {
   const upload = async () => {
     // Ninova has one file row per accepted type; the picked files fill them in order.
     const pick = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: true });
-    if (pick.canceled) return;
-    const files = pick.assets;
-    const names = files.map((f, i) => `${i + 1}. ${f.name}`).join('\n');
-    // Ninova keeps one submission per slot: a new upload replaces the old one, so confirm first.
-    Alert.alert('Ödevi yükle', `${names}\n\n${o.DersKodu} · ${o.OdevBaslik}\nÖnceki yüklemenin yerine geçer.`, [
-      { text: 'Vazgeç', style: 'cancel' },
-      { text: 'Yükle', onPress: () => run(files.length > 1 ? `${files.length} dosya` : files[0].name, async () => { await uploadSubmission(o, files); markUploaded(o.OdevId).catch(() => {}); }, 'yükleniyor…', 'Yüklendi ✓') },
-    ]);
+    if (!pick.canceled) confirmOdev(o, pick.assets, run);
   };
   return (
     <Accordion

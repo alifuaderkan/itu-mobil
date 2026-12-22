@@ -8,6 +8,7 @@ import { NinovaScreen } from './ninova';
 import { AttendanceScreen, fetchKepler, ExamSeatScreen, FinalsScreen, GpaScreen, GradesScreen, GraduationScreen, PrereqScreen } from './kepler';
 import { CalendarScreen, DirectoryScreen, EmergencyScreen, FoodScreen, HelpScreen, LinksScreen, MapScreen, PharmacyScreen, RadioScreen, RoomsScreen, ShuttleScreen, YurtScreen } from './campus';
 import { NotificationsScreen, setNotifications } from './notifications';
+import { ShareSheet } from './share';
 import * as Updates from 'expo-updates';
 import { checkUpdate, type Release, SettingsProvider, SettingsScreen, UpdateDialog, useSettings } from './settings';
 import Animated from 'react-native-reanimated';
@@ -136,10 +137,10 @@ const styles = StyleSheet.create({
 });
 
 // ─── modules ─────────────────────────────────────────────────────────────────────────────────────────────
-// Every module of the app. The side drawer lists all; the user picks up to MAX_TABS for the bottom bar.
+// Every module of the app. The "Tüm hizmetler" sheet lists all; the user picks up to MAX_TABS for the bottom bar.
 
 export type Ctx = { session: LoginSession; setUnread: (n: number) => void; onSignOut: () => void; go: (k: string) => void; gno: number | null; unread: number };
-// group: drawer section title (MODULES is ordered by group); '' = top, untitled.
+// group: section title in that sheet (MODULES is ordered by group); '' = top, untitled.
 export type Module = { key: string; group: string; hue: Hue; title: string; icon: string; iconActive?: string; render: (c: Ctx) => ReactNode };
 
 export const MODULES: Module[] = [
@@ -176,7 +177,7 @@ export const byKey = Object.fromEntries(MODULES.map((m) => [m.key, m]));
 const BAR_H = 80; // Paper's MD3 bar height without labels
 const BAR_GAP = 12;
 
-// Shell: swipe-in side drawer with every module + user-chosen bottom bar.
+// Shell: "Tüm hizmetler" sheet with every module + user-chosen bottom bar.
 export function MainTabs({ session, onSignOut }: { session: LoginSession; onSignOut: () => void }) {
   const { settings } = useSettings();
   const theme = useTheme();
@@ -270,7 +271,7 @@ export function MainTabs({ session, onSignOut }: { session: LoginSession; onSign
   return (
     <DrawerCtx.Provider value={() => setOpen(true)}>
       <KeyboardAvoidingView style={mainTabsStyles.flex} behavior="padding">
-        {/* Bottom-bar switches animate inside BottomNavigation; leaving or entering the bar (drawer modules) re-keys this view. */}
+        {/* Bottom-bar switches animate inside BottomNavigation; leaving or entering the bar (sheet-only modules) re-keys this view. */}
         <Animated.View key={tabIndex >= 0 ? 'tabs' : current} entering={screenEnter(back.current)}
           style={[mainTabsStyles.flex, { backgroundColor: theme.colors.background }]}>
           {tabIndex >= 0 ? (
@@ -288,6 +289,7 @@ export function MainTabs({ session, onSignOut }: { session: LoginSession; onSign
         </Animated.View>
         <ServicesSheet open={open} onClose={() => setOpen(false)} go={go} who={`${session.FirstName} ${session.LastName} · ${session.ITUNumber}`} />
       </KeyboardAvoidingView>
+      <BarInset.Provider value={BAR_H + BAR_GAP * 2 + insets.bottom}><ShareSheet /></BarInset.Provider>
       <UpdateDialog release={update} onClose={() => setUpdate(null)} />
       <Snackbar visible={isUpdatePending && !otaLater} onDismiss={() => setOtaLater(true)} duration={Number.MAX_SAFE_INTEGER}
         wrapperStyle={{ bottom: BAR_H + BAR_GAP + insets.bottom }}

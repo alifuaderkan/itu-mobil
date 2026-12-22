@@ -28,7 +28,16 @@
     },
     "plugins": [
       "expo-secure-store",
-      "expo-sharing",
+      [
+        "expo-sharing",
+        {
+          "android": {
+            "enabled": true,
+            "singleShareMimeTypes": ["application/*", "image/*", "video/*", "audio/*", "text/csv", "text/comma-separated-values", "text/html", "text/markdown", "text/x-csrc", "text/x-chdr", "text/x-c++src", "text/x-java", "text/x-python", "text/x-tex"],
+            "multipleShareMimeTypes": ["application/*", "image/*", "video/*", "audio/*", "text/csv", "text/comma-separated-values", "text/html", "text/markdown", "text/x-csrc", "text/x-chdr", "text/x-c++src", "text/x-java", "text/x-python", "text/x-tex"]
+          }
+        }
+      ],
       "expo-audio",
       "expo-background-task",
       [

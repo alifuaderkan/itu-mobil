@@ -672,7 +672,7 @@ const ensureWebSession = async () => {
 export function purgeCache(all = false) {
   const walk = (dir: Directory) => {
     for (const f of dir.list()) {
-      if (f instanceof Directory) { if (f.name === 'DocumentPicker') walk(f); continue; } // picked upload files live in there
+      if (f instanceof Directory) { if (/^(DocumentPicker|expo-sharing)$/.test(f.name) || dir.name === 'expo-sharing') walk(f); continue; } // picked and shared-to-us files live in there
       try { if (all || Date.now() - (f.info().modificationTime ?? 0) > 864e5) f.delete(); } catch { /* in use: next time */ }
     }
   };

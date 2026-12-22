@@ -51,13 +51,13 @@ INTERNET, ACCESS_FINE/COARSE_LOCATION, NETWORK/WIFI_STATE, WAKE_LOCK, READ/WRITE
 - API sözleşmesi net ve basit (GET + method adı). Yeni istemci bu 58 metoda doğrudan konuşabilir; önce anonim metotlarla (yemek, eczane, ring, duyuru) PoC yapılabilir — kimlik gerekmez.
 - Dinamik içerik sunucuda: `PortalServicesGetMenuItemList` ve `GetWidgetDesignInformationV243` menüyü/dashboard'u sürüyor → UI'yi yeniden tasarlarken bu "server-driven UI"yı ya taklit et ya da sadece veriyi kullanıp kendi Material düzenini kur.
 - Radyo stream HTTP cleartext ve tek IP'ye bağlı (kırılgan). Yeni istemcide yeniden deneme/HLS kontrolü gerekebilir.
-- Auth akışının detayı (Token/SecurityId'nin nasıl alındığı — SIS login) bu turda derinleştirilmedi; yeni istemci için bir sonraki adım bu.
+- Auth akışının detayı (Token/SecurityId nasıl alınıyor): §5b.
 
 ## 5b. Mobil API login (CANLI DOĞRULANDI 12-13)
 - `method=LoginSessionEncoded` + `UserName=base64(user)`, `Password=base64(pass)`, `SecurityId=<cihaz id, 16 hex>`, `DeviceName`, `DeviceModel`, `OSType` (0=android,1=ios), `Locale`. Token/SecurityId gönderilmez.
 - Yanıt `Session`: IsAuthenticated, Token (64 hex), ValidUntil `/Date(ms)/` (~31 gün), FirstName/LastName, ITUMail, ITUNumber, UnitName, PersonObjectId, ContactList...
 - Sonraki authed çağrılar: `Token=<Session.Token>&SecurityId=<login'de gönderilen cihaz id>`.
-- Resmi app şifreyi saklamıyor, sadece Session'ı (redux-persist `auth`). Kullanıcılar yılda bir kez giriş yaptıklarını söylüyor → sunucu ValidUntil'i ya uygulamıyor ya kaydırıyor. Bizim app: Session + bilgiler SecureStore'da, süresi bitince sessiz yeniden login.
+- Resmi app şifreyi saklamıyor, sadece Session'ı (redux-persist `auth`). Kullanıcılar yılda bir kez giriş yaptıklarını söylüyor → sunucu ValidUntil'i ya uygulamıyor ya kaydırıyor. Bizim app: Session + bilgiler SecureStore'da, her açılışta sessiz yeniden login.
 - Doğrulanan authed yanıtlar: NinovaGetirKisiYaklasanOdevlerV2 → `OdevList[]{OdevId, DersKodu, DersAdi, CRN, OdevBaslik, OdevAciklama, OdevTeslimBaslangic, OdevTeslimBitis, DosyaList[]{DosyaAdi, Path}, DetailQuery}`; GetCardBalanceList → `CardList[]{Bakiye(string), KartTipi, KartTipiId, KartNumarasi, BirimAdi}`; NinovaGetKisiSinifList → `SinifList[]`; GetPersonNotificationList → `NotificationList[], CountAll, CountUnread, TagNameList, TagColorList`. GetPersonNextLessonV2 / NextFinalV2 → StatusCode=1 (veri yok).
 
 ## 6. Kimlik doğrulama (SSO) ve Ninova ödev yükleme
@@ -93,7 +93,7 @@ Kendi hesabımızla canlı yakalamadan çıkarılan akış. **Not: mobil `servic
 
 ### Uygulamadaki auth mimarisi (son hali)
 - **Mobil API:** `LoginSessionEncoded` → Token. Kullanıcı adı/şifre cihazda SecureStore'da (Android Keystore); her açılışta token sessizce yenilenir.
-- **Web siteleri (Ninova, Kepler/OBS, Kampüs Kart):** hepsi girisv3 SSO. WebView/cookie kütüphanesi gerekmedi: düz HTTP ile girisv3 formu doldurulur, native cookie jar (OkHttp ↔ `CookieManager`) oturumu taşır. Kod: `app/app/src/api.ts` (`webLogin`).
+- **Web siteleri (Ninova, Kepler/OBS, Kampüs Kart):** hepsi girisv3 SSO. WebView/cookie kütüphanesi gerekmedi: düz HTTP ile girisv3 formu doldurulur, native cookie jar (OkHttp ↔ `CookieManager`) oturumu taşır. Kod: `app/src/api.ts` (`webLogin`).
 - **Tuzak 2:** girisv3 gizli alanları HTML entity'li (ör. `hfAppName` = `Öğrenci&#32;…`). Çözülmeden geri gönderilirse `Error.aspx` döngüsü.
 
 ## 7. Kepler (OBS) notları

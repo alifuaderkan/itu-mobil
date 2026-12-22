@@ -1,37 +1,62 @@
-import { Resvg } from "@resvg/resvg-js"; // npm i --no-save @resvg/resvg-js && node scripts/icon.mjs assets
+import { Resvg } from '@resvg/resvg-js'; // npm i --no-save @resvg/resvg-js && node scripts/icon.mjs assets
 import { writeFileSync } from 'fs';
-const BLUE = '#0B57B0', DEEP = '#003C7A', AMBER = '#FFC247', INK = '#16263A', WING = '#D6E6FF';
-// Geometric bee centred at (512,512) in a 1024 box, tilted; `mono` draws a single-colour silhouette with cut-outs.
-function bee(mono = false) {
-  const body = mono ? '#fff' : AMBER, ink = mono ? '#000' : INK, wing = mono ? '#fff' : WING;
-  const cut = mono ? `mask="url(#cut)"` : '';
-  return `<defs>
-      <clipPath id="b"><rect x="422" y="420" width="180" height="300" rx="90"/></clipPath>
-      ${mono ? `<mask id="cut"><rect width="1024" height="1024" fill="#fff"/><rect x="400" y="520" width="230" height="44" fill="#000"/><rect x="400" y="608" width="230" height="44" fill="#000"/><circle cx="512" cy="365" r="24" fill="#000"/></mask>` : ''}
-    </defs>
-    <g transform="translate(560 512) scale(1.18) translate(-512 -480) rotate(28 512 540)">
-      <g ${cut}>
-      <ellipse cx="420" cy="440" rx="92" ry="140" transform="rotate(-38 420 440)" fill="${wing}" ${mono ? '' : 'opacity="0.95"'}/>
-      <ellipse cx="604" cy="440" rx="92" ry="140" transform="rotate(38 604 440)" fill="${wing}" ${mono ? '' : 'opacity="0.95"'}/>
-      ${mono ? '' : `<path d="M420 440 L470 500 M604 440 L554 500" stroke="${BLUE}" stroke-opacity=".25" stroke-width="10" stroke-linecap="round"/>`}
-      <rect x="422" y="420" width="180" height="300" rx="90" fill="${body}"/>
-      ${mono ? '' : `<g clip-path="url(#b)"><rect x="400" y="520" width="230" height="44" fill="${ink}"/><rect x="400" y="608" width="230" height="44" fill="${ink}"/></g>`}
-      <circle cx="512" cy="365" r="74" fill="${mono ? '#fff' : ink}"/>
-      ${mono ? '' : `<circle cx="536" cy="350" r="16" fill="#fff"/>`}
-      <path d="M480 305 Q455 245 420 230 M544 305 Q569 245 604 230" fill="none" stroke="${mono ? '#fff' : ink}" stroke-width="20" stroke-linecap="round"/>
-      <circle cx="420" cy="230" r="22" fill="${mono ? '#fff' : AMBER}"/><circle cx="604" cy="230" r="22" fill="${mono ? '#fff' : AMBER}"/>
-      </g>
-    </g>`;
+// The app mark: our own bee, drawn from the side (not İTÜ's emblem: this app is unofficial). Shapes run back to front; `halo`
+// cuts a gap into everything behind a shape, so it stays readable in one colour (themed icons) and at small sizes.
+const BG = ['#1259B5', '#06264F'], GOLD = ['#FFD766', '#FFC93F', '#FFB923', '#FAA51A', '#F08C12'];
+const HEAD = '#FFC93F', THORAX = '#FFF4DA', WING = '#FFFFFF', WING2 = '#A8CBF7', LEG = '#FFFFFF', LEG2 = '#7FB0EE';
+
+const ellipse = (cx, cy, rx, ry, a) => {
+  const r = a * Math.PI / 180, x = rx * Math.cos(r), y = rx * Math.sin(r);
+  return `M${cx - x} ${cy - y}A${rx} ${ry} ${a} 1 1 ${cx + x} ${cy + y}A${rx} ${ry} ${a} 1 1 ${cx - x} ${cy - y}Z`;
+};
+// Abdomen: n bands along a cubic curve, wide near the body, the last one ending in the sting.
+function bands([p0, p1, p2, p3], width, n, gap, peak = 0.32) {
+  const at = (t, i) => (1 - t) ** 3 * p0[i] + 3 * (1 - t) ** 2 * t * p1[i] + 3 * (1 - t) * t * t * p2[i] + t ** 3 * p3[i];
+  const w = (t) => width * (t < peak ? 0.62 + 0.38 * Math.sin(t / peak * Math.PI / 2) : Math.max(0, Math.cos((t - peak) / (1 - peak) * Math.PI / 2)) ** 0.8);
+  const edge = (t, k) => {
+    const a = Math.max(0, t - 0.001), b = Math.min(1, t + 0.001), dx = at(b, 0) - at(a, 0), dy = at(b, 1) - at(a, 1), l = Math.hypot(dx, dy);
+    return `${(at(t, 0) - k * w(t) * dy / l).toFixed(2)} ${(at(t, 1) + k * w(t) * dx / l).toFixed(2)}`;
+  };
+  const mid = (t) => `${at(Math.min(1, t), 0).toFixed(2)} ${at(Math.min(1, t), 1).toFixed(2)}`;
+  return Array.from({ length: n }, (_, i) => {
+    const a = i / n, b = (i + 1) / n - (i < n - 1 ? gap : 0), ts = Array.from({ length: 15 }, (_, j) => j / 14);
+    const side = (k) => ts.map((s) => edge(a + (b - a) * s, k * (1 + 0.06 * Math.sin(s * Math.PI))));
+    const L = side(1), R = side(-1).reverse();
+    return `M${L.join('L')}Q${mid(b + 0.035)} ${R[0]}L${R.join('L')}Q${mid(a + 0.035)} ${L[0]}Z`;
+  });
 }
-const bg = (s) => `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${BLUE}"/><stop offset="1" stop-color="${DEEP}"/></linearGradient></defs><rect width="${s}" height="${s}" fill="url(#g)"/>`;
-const scaled = (k, body) => `<g transform="translate(512 512) scale(${k}) translate(-512 -512)">${body}</g>`;
-const svg = (s, body) => `<svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="0 0 ${s} ${s}">${body}</svg>`;
-const out = (name, s, body, w = s) => writeFileSync(name, new Resvg(svg(s, body), { fitTo: { mode: 'width', value: w } }).render().asPng());
+const BEE = [
+  { d: 'M18 -22C-6 -44 -14 -74 -2 -100C26 -84 38 -54 28 -22Z', fill: WING2, halo: 5, t: 'rotate(8 18 -22)' },
+  { d: 'M8 -18C-34 -30 -62 -58 -66 -92C-28 -92 10 -62 20 -22Z', fill: WING, halo: 5, vein: 'M8 -26C-12 -42 -32 -60 -48 -78' },
+  // six legs: the three far ones, then the three near ones
+  { d: 'M15 18L13 45L21 65M33 16L46 38L59 54M42 6L64 17L83 19', fill: LEG2, line: 5.5 },
+  { d: 'M5 16L-5 45L1 73M24 18L30 47L42 71M38 11L57 29L74 38', fill: LEG, line: 6, halo: 3.5 },
+  ...bands([[-2, 4], [-58, 8], [-66, 58], [-14, 92]], 31, 5, 0.035).map((d, i) => ({ d, fill: GOLD[i], halo: 5, group: 'abdomen' })),
+  { d: ellipse(20, -2, 27, 23, -14), fill: THORAX, halo: 5 },
+  { d: 'M60 -28Q62 -48 78 -56M68 -22Q78 -38 94 -38', fill: LEG, line: 5.5 },
+  { d: ellipse(58, -12, 19, 17, 20), fill: HEAD, halo: 5, hole: ellipse(64, -15, 5.5, 5.5, 0) },
+];
+const CENTRE = [5, -9], RADIUS = 114; // the bee's enclosing circle
+
+const shape = (s, color, grow = 0) => `<path d="${s.d}" ${s.t ? `transform="${s.t}"` : ''} stroke-linecap="round" stroke-linejoin="round" ` +
+  (s.line ? `fill="none" stroke="${color}" stroke-width="${s.line + grow * 2}"/>` : `fill="${color}"${grow ? ` stroke="${color}" stroke-width="${grow * 2}"` : ''}/>`);
+// `r` = the bee's radius as a share of the canvas.
+function bee(r, mono) {
+  const k = 1024 * r / RADIUS, area = 'x="-200" y="-200" width="400" height="400"';
+  return `<g transform="translate(512 512) scale(${k}) translate(${-CENTRE[0]} ${-CENTRE[1]})">` + BEE.map((s, i) => {
+    const cut = BEE.slice(i + 1).filter((o) => o.halo && !(o.group && o.group === s.group)).map((o) => shape(o, '#000', o.halo)).join('')
+      + (s.hole ? `<path d="${s.hole}" fill="#000"/>` : '') + (s.vein ? `<path d="${s.vein}" fill="none" stroke="#000" stroke-width="4.5" stroke-linecap="round"/>` : '');
+    return `<mask id="m${i}" maskUnits="userSpaceOnUse" ${area}><rect ${area} fill="#fff"/>${cut}</mask><g mask="url(#m${i})">${shape(s, mono ? '#fff' : s.fill)}</g>`;
+  }).join('') + '</g>';
+}
+const bg = `<defs><radialGradient id="g" cx=".34" cy=".26" r=".95"><stop offset="0" stop-color="${BG[0]}"/><stop offset="1" stop-color="${BG[1]}"/></radialGradient></defs><rect width="1024" height="1024" fill="url(#g)"/>`;
 const dir = process.argv[2] ?? '.';
-out(`${dir}/android-icon-foreground.png`, 1024, bee(), 512);
-out(`${dir}/android-icon-background.png`, 1024, bg(1024), 512);
-out(`${dir}/android-icon-monochrome.png`, 1024, bee(true), 432);
-out(`${dir}/icon.png`, 1024, bg(1024) + scaled(1.3, bee()));
-// Splash: the bee's drawn centre is (636,482), not (512,512); centre it and keep it inside Android 12's circle mask (r ≈ 1/3).
-out(`${dir}/splash-icon.png`, 1024, `<g transform="translate(512 512) scale(0.8) translate(-636 -482)">${bee()}</g>`);
-out(`${dir}/favicon.png`, 1024, bg(1024) + scaled(1.5, bee()), 48);
+const out = (name, px, body) => writeFileSync(`${dir}/${name}.png`, new Resvg(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">${body}</svg>`, { fitTo: { mode: 'width', value: px } }).render().asPng());
+// Android shows only the middle of an adaptive icon: a circle of radius 1/3 is visible in every launcher shape, .306 is guaranteed.
+out('android-icon-foreground', 512, bee(0.29));
+out('android-icon-background', 512, bg);
+out('android-icon-monochrome', 432, bee(0.29, true));
+out('icon', 1024, bg + bee(0.4));
+out('splash-icon', 1024, bee(0.3)); // Android 12+ masks the splash icon to a circle too
+out('favicon', 48, bg + bee(0.46));

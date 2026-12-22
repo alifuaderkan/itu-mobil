@@ -3,8 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { Appbar, Banner, Button, Card, Chip, Dialog, List, Portal, Searchbar, SegmentedButtons, Text, TextInput, TouchableRipple, useTheme } from 'react-native-paper';
 import { KbDialog, Accordion, BarSpace, Header, Hero, LeafletMap, LinkText, ListGroup, LoadScroll, Pill, type LoadMode, type Tone, useLoad, useQuiet, useRun, useTone, WebModal, Placeholder, humanError, RefreshControl } from './ui';
-import { fresh, cancelIzin, createIzin, IZIN_TYPES, type Besin, buildings, type DailyMenu, emptyRooms, getYurt, ituLive, page, type ShuttleInfo, type DebtDekont, openDekont, type Table as yurtTable, uploadDekont } from './api';
-import { isoDay, izinDay, vehicleFix, buildNet, type CalRow, cleanText, fmtDate, fmtEta, foodIcon, glide, nextStops, parseCalendar, type RouteData, track, type Tracked, type TrackState } from './logic';
+import { fresh, cancelIzin, createIzin, IZIN_TYPES, type Besin, buildings, type DailyMenu, emptyRooms, getYurt, type YurtData, ituLive, page, type ShuttleInfo, type DebtDekont, openDekont, type Table as yurtTable, uploadDekont } from './api';
+import { isoDay, izinDay, vehicleFix, buildNet, type CalRow, cleanText, fmtDate, fmtEta, foodIcon, glide, nextStops, parseCalendar, type PickedFile, type RouteData, track, type Tracked, type TrackState } from './logic';
 import ringRoute from './ringRoute.json';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
@@ -761,17 +761,18 @@ function Section({ title, table, dekont, onUpload, onView, onCancel, show }: { t
 }
 
 // "İzin Talebi Oluştur": type, dates (d.M.yyyy, today by default), description; Raporlu needs a file, İdari İzin may add one.
-function IzinDialog({ onClose, onSend }: { onClose: () => void; onSend: (r: Parameters<typeof createIzin>[1]) => void }) {
+// `shared` = a file that came from another app: only the types that take a file are offered.
+export function IzinDialog({ shared, onClose, onSend }: { shared?: PickedFile; onClose: () => void; onSend: (r: Parameters<typeof createIzin>[1]) => void }) {
   const n = new Date(), today = `${n.getDate()}.${String(n.getMonth() + 1).padStart(2, '0')}.${n.getFullYear()}`;
-  const [type, setType] = useState('2'), [desc, setDesc] = useState(''), [start, setStart] = useState(today), [end, setEnd] = useState(today);
-  const [file, setFile] = useState<DocumentPicker.DocumentPickerAsset | null>(null);
+  const [type, setType] = useState(shared ? '3' : '2'), [desc, setDesc] = useState(''), [start, setStart] = useState(today), [end, setEnd] = useState(today);
+  const [file, setFile] = useState<PickedFile | null>(shared ?? null);
   const okDate = (s: string) => !isNaN(izinDay(s));
   const ok = okDate(start) && okDate(end) && izinDay(end) >= izinDay(start) && desc.trim() && (type !== '3' || file);
   return (
     <KbDialog visible onDismiss={onClose}>
       <Dialog.Title>İzin talebi oluştur</Dialog.Title>
       <Dialog.ScrollArea><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={yurtStyles.form}>
-        <View style={yurtStyles.chips}>{IZIN_TYPES.map(([v, l]) => <Chip key={v} selected={type === v} onPress={() => setType(v)}>{l}</Chip>)}</View>
+        <View style={yurtStyles.chips}>{IZIN_TYPES.filter(([v]) => !shared || v === '3' || v === '5').map(([v, l]) => <Chip key={v} selected={type === v} onPress={() => setType(v)}>{l}</Chip>)}</View>
         <TextInput mode="outlined" label="Başlangıç (GG.AA.YYYY)" value={start} onChangeText={setStart} error={!okDate(start)} />
         <TextInput mode="outlined" label="Bitiş (GG.AA.YYYY)" value={end} onChangeText={setEnd} error={!okDate(end) || izinDay(end) < izinDay(start)} />
         <TextInput mode="outlined" label="Açıklama (neden ve kalacağın adres)" value={desc} onChangeText={setDesc} multiline numberOfLines={4} />
@@ -790,6 +791,22 @@ function IzinDialog({ onClose, onSend }: { onClose: () => void; onSend: (r: Para
   );
 }
 
+// Debts still without a dekont: this month's first, then the newest (İşlem Tarihi dd.mm.yyyy).
+export function openDebts(d: YurtData | null) {
+  const t = d?.borclar, di = t?.headers.indexOf('İşlem Tarihi') ?? -1;
+  if (!t || di < 0) return [];
+  const now = new Date(), cur = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  return t.rows.map((row, i) => ({ row, k: d!.borcDekont[i], ym: row[di].split('.').reverse().slice(0, 2).join('-') })).filter((x) => x.k?.field && !x.k.doc)
+    .sort((a, b) => +(b.ym === cur) - +(a.ym === cur) || b.ym.localeCompare(a.ym))
+    .map((x) => ({ key: x.k.key, row: x.row.filter((_, i) => !SKIP.has(t.headers[i])), ay: AYLAR[+x.ym.slice(5) - 1] }));
+}
+
+// Ask, then send. The portal takes one dekont per debt and it can't be replaced, so confirm which debt it goes to.
+export const confirmDekont = (row: string[], f: PickedFile, send: () => void) =>
+  Alert.alert('Dekont yükle', `${f.name}\n\n${row.filter(Boolean).join(' · ')}\n\nHer borca tek dekont yüklenebilir, sonradan değiştirilemez.`, [
+    { text: 'Vazgeç', style: 'cancel' }, { text: 'Yükle', onPress: send },
+  ]);
+
 export function YurtScreen() {
   const y = useLoad(() => getYurt());
   const { run, snackbar } = useRun();
@@ -802,25 +819,13 @@ export function YurtScreen() {
     { text: 'Vazgeç', style: 'cancel' },
     { text: 'Geri çek', style: 'destructive', onPress: () => run('İzin talebi', () => cancelIzin(d!.poolId!, id).finally(() => y.reload(true)), 'geri çekiliyor…', 'Talep geri çekildi ✓') },
   ]);
-  // The debt the top button uploads for: among debts still without a dekont, this month's, else the latest (İşlem Tarihi dd.mm.yyyy).
-  const target = (() => {
-    const t = d?.borclar, di = t?.headers.indexOf('İşlem Tarihi') ?? -1;
-    if (!t || di < 0) return null;
-    const open = t.rows.map((row, i) => ({ row, k: d!.borcDekont[i], ym: row[di].split('.').reverse().slice(0, 2).join('-') })).filter((x) => x.k?.field && !x.k.doc);
-    const now = new Date(), cur = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    const x = open.find((o) => o.ym === cur) ?? open.sort((a, b) => b.ym.localeCompare(a.ym))[0];
-    return x ? { key: x.k.key, row: x.row, ay: AYLAR[+x.ym.slice(5) - 1] } : null;
-  })();
+  const target = openDebts(d)[0]; // what the top button uploads for
   const empty = d && !d.borclar?.rows.length && !d.dekontlar?.rows.length && !d.izinler?.rows.length && !d.izinTalepleri?.rows.length;
   const upload = async (key: string, row: string[]) => {
     const pick = await DocumentPicker.getDocumentAsync({ type: ['image/*', 'application/pdf'], copyToCacheDirectory: true });
     if (pick.canceled) return;
     const f = pick.assets[0];
-    // The portal takes one dekont per debt and it can't be replaced, so confirm which debt it goes to.
-    Alert.alert('Dekont yükle', `${f.name}\n\n${row.filter(Boolean).join(' · ')}\n\nHer borca tek dekont yüklenebilir, sonradan değiştirilemez.`, [
-      { text: 'Vazgeç', style: 'cancel' },
-      { text: 'Yükle', onPress: () => run(f.name, () => uploadDekont(key, f).finally(() => y.reload(true)), 'yükleniyor…', 'Dekont yüklendi ✓') },
-    ]);
+    confirmDekont(row, f, () => run(f.name, () => uploadDekont(key, f).finally(() => y.reload(true)), 'yükleniyor…', 'Dekont yüklendi ✓'));
   };
   return (
     <View style={yurtStyles.flex}>
