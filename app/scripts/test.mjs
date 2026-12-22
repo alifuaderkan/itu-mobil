@@ -343,6 +343,8 @@ assert.equal(extOf('noext'), '');
   const [a, noExt, code] = logic.sharedFiles([p(), p({ originalName: 'Rapor' }), p({ originalName: 'main', contentMimeType: 'text/x-csrc' }),
     p({ value: 'https://itu.edu.tr', contentUri: 'https://itu.edu.tr' }), p({ value: 'file:///data/data/dev.itumaterial.app/x' }), p({ contentUri: null })]);
   strict.deepEqual(a, { uri: 'file:///data/cache/expo-sharing/u/a%20b.pdf', name: 'a b.pdf', mimeType: 'application/pdf' });
+  for (const [mime, name] of [['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'x.docx'], ['video/mp4', 'x.mp4'], ['image/jpeg', 'x.jpg']])
+    strict.equal(logic.sharedFiles([p({ originalName: 'x', contentMimeType: mime })])[0].name, name);
   strict.equal(noExt.name, 'Rapor.pdf'); strict.equal(code.name, 'main');
   strict.equal(logic.sharedFiles([p({ value: 'https://itu.edu.tr' }), p({ value: 'file:///x' }), p({ contentUri: null })]).length, 0);
   strict.ok(logic.isDocument([a]) && logic.isDocument([{ uri: 'u', name: 'foto.JPG' }]));

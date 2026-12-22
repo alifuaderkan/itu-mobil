@@ -650,7 +650,14 @@ export function planUpload(rows: UploadRow[], files: PickedFile[]) {
 // What another app handed over with "Paylaş", as files ready to upload. Shared text and links (no copied file) are dropped, and so
 // is anything that isn't a content: address (a file: one could point into our own storage). Android builds these URIs as
 // "file:/data/…"; some apps give a name without its extension, which Ninova would refuse.
-const EXT_OF: Record<string, string> = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'application/zip': 'zip' };
+const OOXML = 'application/vnd.openxmlformats-officedocument.';
+const EXT_OF: Record<string, string> = {
+  'application/pdf': 'pdf', 'application/zip': 'zip', 'application/x-zip-compressed': 'zip', 'application/vnd.rar': 'rar', 'application/x-rar-compressed': 'rar',
+  'application/msword': 'doc', 'application/vnd.ms-excel': 'xls', 'application/vnd.ms-powerpoint': 'ppt',
+  [`${OOXML}wordprocessingml.document`]: 'docx', [`${OOXML}spreadsheetml.sheet`]: 'xlsx', [`${OOXML}presentationml.presentation`]: 'pptx',
+  'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/gif': 'gif',
+  'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm', 'video/x-matroska': 'mkv', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a',
+};
 export type Shared = { value: string; contentUri?: string | null; originalName?: string | null; contentMimeType?: string | null };
 export const sharedFiles = (ps: Shared[]): PickedFile[] => ps.filter((p) => p.contentUri && p.value.startsWith('content:')).map((p) => {
   const mimeType = p.contentMimeType ?? undefined, name = p.originalName || 'dosya', ext = EXT_OF[mimeType ?? ''];
