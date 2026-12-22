@@ -1,6 +1,6 @@
 import { ActivityIndicator, BottomNavigation, Button, Icon, MD3DarkTheme, MD3LightTheme, PaperProvider, Snackbar, Text, TextInput, useTheme } from 'react-native-paper';
 import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, KeyboardAvoidingView, ScrollView, StyleSheet, useColorScheme, View } from 'react-native';
+import { AppState, BackHandler, KeyboardAvoidingView, ScrollView, StyleSheet, useColorScheme, View } from 'react-native';
 import { getYurt, ituLive, kartView, type LoginSession, pruneCache, purgeCache, restore, warmNinovaFiles, signIn, signOut } from './api';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { HomeScreen, KampusKartScreen, ProfileScreen, ServicesSheet } from './home';
@@ -209,8 +209,20 @@ export function MainTabs({ session, onSignOut }: { session: LoginSession; onSign
   const [update, setUpdate] = useState<Release | null>(null);
   useEffect(() => { purgeCache(); checkUpdate().then(setUpdate, () => {}); }, []);
   // An OTA downloaded in the background otherwise only applies on the next cold start; offer it now.
-  const { isUpdatePending } = Updates.useUpdates();
+  const { isUpdatePending, downloadedUpdate } = Updates.useUpdates();
   const [otaLater, setOtaLater] = useState(false);
+  useEffect(() => setOtaLater(false), [downloadedUpdate?.updateId]); // a newer OTA asks again
+  // expo-updates only checks on a cold start; an app resumed from recents would never see new OTAs.
+  useEffect(() => {
+    if (!Updates.isEnabled) return;
+    let busy = false;
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s !== 'active' || busy) return;
+      busy = true;
+      Updates.checkForUpdateAsync().then((r) => { if (r.isAvailable) return Updates.fetchUpdateAsync(); }).catch(() => {}).finally(() => { busy = false; });
+    });
+    return () => sub.remove();
+  }, []);
 
   const tabs = settings.tabs.filter((k) => byKey[k]);
   const routes = useMemo(() => tabs.map((k) => ({
