@@ -549,4 +549,112 @@ strict.equal(logic.notifText('Düz & metin'), 'Düz & metin');
   strict.deepEqual(pruneChecked({ 1: { done: true, at: 1 }, 99: { done: true, at: 1 } }, all), { 1: { done: true, at: 1 } });
   console.log('submitted-odev reminders ok');
 }
+// ── denetim 12-22: hata sayfaları, dosya parçası, ring tarihi, izin tarihi, tek haneli saat.
+{
+  const { filePart, humanError, isoDay, isSitePage, izinDay, todayLessons, vehicleFix } = logic;
+  const H = 'ninova.itu.edu.tr', ok = '<form id="aspnetForm"></form>';
+  strict.equal(isSitePage(ok, `https://${H}/Kampus1`, H), true);
+  strict.equal(isSitePage('<h1>Service Unavailable</h1>', `https://${H}/Kampus1`, H), false);
+  strict.equal(isSitePage(ok, 'https://girisv3.itu.edu.tr/Login.aspx', H), false);
+  strict.equal(isSitePage('<form><input name="tbPassword"></form>', `https://${H}/x`, H), false);
+  // Live shape 12-22: "/Date(ms)/", which Date.parse can't read (the ring was never snapped to its route).
+  strict.equal(vehicleFix({ LastUpdate: '/Date(1797927665000)/', Latitude: 41.1, Longitude: 29, Speed: 27 }).t, 1797927665);
+  strict.equal(vehicleFix({ LastUpdate: null, Latitude: 0, Longitude: 0, Speed: 0 }).t, 0);
+  strict.deepEqual(['24.12.2026', '1.1.2027'].map((d) => +new Date(izinDay(d)).getDate()), [24, 1]);
+  for (const bad of ['12.24.2026', '31.02.2026', '5.5.26', '']) strict.ok(Number.isNaN(izinDay(bad)), bad);
+  strict.equal(isoDay(new Date(2026, 0, 5, 0, 30)), '2026-01-05');
+  strict.equal(todayLessons([{ code: 'A 1', name: 'x', yerZaman: 'Salı 9:30-11:29 / Ayazağa, EEB 1' }], 2, 600)[0].state, 'now');
+  strict.match(humanError(new Error('fetch failed: Unable to resolve host "mobil.itu.edu.tr"')), /İnternet/);
+  strict.match(humanError(new Error('fetch failed: Fetch request has been canceled')), /yanıt vermedi/);
+  // The real converter behind Expo's fetch: { uri } parts throw there, ours must go through with its bytes and name.
+  const conv = readFileSync(new URL('../node_modules/expo/src/winter/fetch/convertFormData.ts', import.meta.url), 'utf8').replace(/^import .*$/gm, '');
+  const { convertFormDataAsync } = await import(`data:text/javascript,${encodeURIComponent(ts.transpileModule(conv, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText)}`);
+  const part = filePart({ name: 'rapor.pdf', mimeType: 'application/pdf' }, async () => new TextEncoder().encode('%PDF-1'));
+  const { body } = await convertFormDataAsync({ entries: () => [['a$fuUpload', part]] });
+  strict.match(new TextDecoder().decode(body), /name="a\$fuUpload"; filename="rapor\.pdf"\r\ncontent-type: application\/pdf\r\n\r\n%PDF-1\r\n/);
+  console.log('audit 12-22 ok');
+}
+
+// ── api.ts itself, with the native modules faked: cache, sign-out race, error pages, courses.psv.
+{
+  const store = new Map(), secure = new Map(), files = {};
+  let hits = [], reply = () => { throw new Error('no reply set'); };
+  const mocks = {
+    './logic': logic, fflate: {}, 'expo-sharing': {}, 'expo-file-system': { Directory: class { list() { return []; } }, File: class { constructor(u) { this.u = u; } bytes() { return Promise.resolve(files[this.u]); } }, FileMode: {}, Paths: {} },
+    '@react-native-async-storage/async-storage': { __esModule: true, default: {
+      getItem: async (k) => { const v = store.get(k) ?? null; if (v && v.length > 2 ** 21) throw new Error('Row too big to fit into CursorWindow'); return v; },
+      setItem: async (k, v) => { store.set(k, v); }, getAllKeys: async () => [...store.keys()], removeMany: async (ks) => { ks.forEach((k) => store.delete(k)); } } },
+    'expo-secure-store': { getItemAsync: async (k) => secure.get(k) ?? null, setItemAsync: async (k, v) => { secure.set(k, v); }, deleteItemAsync: async (k) => { secure.delete(k); } },
+    'expo-crypto': { getRandomBytes: (n) => new Uint8Array(n) },
+    'react-native/Libraries/Network/RCTNetworking': { default: { clearCookies: (cb) => cb() } },
+  };
+  const js = ts.transpileModule(readFileSync(new URL('../src/api.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const api = {};
+  const fakeFetch = async (url, init) => { hits.push(url); const r = await reply(url, init); return { ok: (r.status ?? 200) < 400, status: r.status ?? 200, url: r.url ?? url, headers: new Headers(r.headers), text: async () => r.body, json: async () => JSON.parse(r.body) }; };
+  new Function('exports', 'require', 'fetch', js)(api, (m) => { if (!(m in mocks)) throw new Error(`unmocked ${m}`); return mocks[m]; }, fakeFetch);
+  const tick = () => new Promise((r) => setTimeout(r, 5));
+
+  // cached(): stored copy at once; fetched again only when older than FRESH; listeners see the new copy.
+  let n = 0, told = [];
+  const get = () => api.cached('x', async () => ++n);
+  api.swr.listeners.add(async () => { told.push(store.get('c:x')); });
+  strict.equal(await get(), 1); await get(); await tick(); strict.equal(n, 1);
+  api.swr.at.clear(); strict.equal(await get(), 1); await tick(); strict.equal(n, 2); strict.deepEqual(told, ['2']);
+  strict.equal(await api.fresh(true, get), 3); // pull-to-refresh ignores FRESH
+  api.swr.listeners.clear();
+
+  // Background check: a forced feed read returns the new assignment itself (not the stored copy) and tells open screens once.
+  const feed = (...ids) => ({ body: JSON.stringify({ StatusCode: 0, NinovaOdevListesi: ids.map((OdevId) => ({ OdevId })) }) });
+  const read = async (force) => (await api.fresh(force, () => api.ituLive.getNinovaFeed())).NinovaOdevListesi.length;
+  let calls = 0; api.swr.listeners.add(() => { calls++; });
+  reply = () => feed(1); strict.equal(await read(true), 1);
+  reply = () => feed(1, 2); strict.equal(await read(false), 1); // screens: stored copy first
+  strict.equal(await read(true), 2); await tick(); strict.equal(calls, 1);
+  await read(true); await tick(); strict.equal(calls, 1); // unchanged: quiet
+  reply = () => { throw new Error('offline'); }; strict.equal(await read(true), 2);
+  api.swr.listeners.clear();
+
+  // Portal: an error page is an error, never "withdrawn ✓" or an empty dorm record.
+  const P = 'https://portal.itu.edu.tr', row = `<form><table><tr><td><a onclick="cancelVacationDemand('7')">x</a></td></tr></table></form>`;
+  let posted = false;
+  reply = (u, i) => (i?.method === 'POST' ? (posted = true, { body: '<form></form>' }) : /geri-cek/.test(u) ? { body: '<form><input id="btnEvet"></form>' } : posted ? { status: 503, body: '<h1>Service Unavailable</h1>' } : { body: row });
+  await strict.rejects(api.cancelIzin('1', '7'), /doğrulanamadı/);
+  strict.ok(posted);
+  reply = () => ({ body: '<h1>Bakım</h1>' });
+  await strict.rejects(api.getYurt(), /Portal sayfası açılmadı/);
+  strict.equal(store.has('c:yurt'), false);
+
+  // Ninova: a broken page isn't "upload closed"; a good one gets the file's bytes.
+  const o = { OdevId: 9, DetailQuery: '&DersId=1&SinifId=2&OdevId=9' };
+  reply = (u) => (/Login\.aspx/.test(u) ? { body: '' } : { status: 503, body: 'x' });
+  await strict.rejects(api.uploadSubmission(o, [{ uri: 'u', name: 'a.zip', size: 1 }]), /Ninova sayfası açılmadı/);
+  files.u = new Uint8Array([1, 2]);
+  let sent;
+  const RealFD = globalThis.FormData;
+  globalThis.FormData = class { p = []; append(k, v) { this.p.push([k, v]); } };
+  reply = (u, i) => (i?.method === 'POST' ? (sent = i.body.p, { body: 'uyari-yesil' }) : { body: '<form><table><tr><td>Kod</td><td><input type="file" name="f1"></td><td>*.zip</td></tr></table></form>' });
+  await api.uploadSubmission(o, [{ uri: 'u', name: 'a.zip', size: 2 }]);
+  globalThis.FormData = RealFD;
+  strict.deepEqual(await sent.find(([k]) => k === 'f1')[1].bytes(), files.u);
+
+  // Boards: the course list comes from the cache, so the session must be opened first.
+  store.set('c:ninova:courses', JSON.stringify([{ path: '/Sinif/1.2', code: 'A 1', label: 'x' }]));
+  await api.signOut(); store.set('c:ninova:courses', JSON.stringify([{ path: '/Sinif/1.2', code: 'A 1', label: 'x' }])); api.swr.at.set('c:ninova:courses', Date.now());
+  hits = []; reply = () => ({ body: '<form></form>' });
+  strict.deepEqual(await api.listBoard(), { threads: [], failed: [] });
+  strict.match(hits[0], /Login\.aspx/);
+
+  // courses.psv: 16 readers, one download; what is stored can be read back (under Android's 2 MB).
+  hits = []; reply = () => ({ body: Array.from({ length: 11000 }, (_, i) => `BLG ${100 + i}|Ders|tr|3|5|${i ? 'BLG 100 MIN DD' : 'Yok'}|t|${'uzun açıklama '.repeat(25)}`).join('\n') });
+  const r = await Promise.all([api.searchCourses('BLG100'), ...Array.from({ length: 15 }, () => api.unlocks('BLG 100'))]);
+  strict.equal(hits.length, 1); strict.equal(r[1].length, 10999);
+  strict.ok(store.get('ituhelper:courses.psv').length < 2 ** 21);
+
+  // Sign out while the start-up login is still running: the old session must not come back.
+  secure.set('itu.creds', '{"userName":"a","password":"b"}'); secure.set('itu.session', '{"Token":"old"}');
+  let answer; reply = () => new Promise((res) => { answer = () => res({ body: '{"StatusCode":0,"Session":{"IsAuthenticated":true,"Token":"new"}}' }); });
+  await api.restore(); await tick(); await api.signOut(); answer(); await tick();
+  strict.equal(secure.has('itu.session'), false);
+  console.log('api (faked natives) ok');
+}
 console.log('all logic tests passed');

@@ -37,7 +37,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
+      # Third-party code next to the signing key: pinned to a commit, a moved tag can't change what runs.
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
       - run: npm ci
       # Every push is a release: stop before shipping a type error or a broken parser.
       - run: npx tsc --noEmit
@@ -101,14 +102,13 @@ jobs:
           # expo-updates keeps it as the expo_runtime_version string resource
           if unzip -p itu-material.apk resources.arsc | grep -aq "${{ steps.rt.outputs.v }}"; then echo "embedded runtime OK"
           else echo "::error::APK doesn't embed runtime ${{ steps.rt.outputs.v }}; OTA updates would never apply"; exit 1; fi
-      - uses: softprops/action-gh-release@v2
+      - name: GitHub release
         if: steps.rt.outputs.ota != 'true'
-        with:
-          tag_name: build-${{ github.run_number }}
-          name: İTÜ'm · build ${{ github.run_number }}
-          body: ${{ github.event.head_commit.message || format('Commit {0}', github.sha) }}
-          files: app/itu-material.apk
-          make_latest: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: build-${{ github.run_number }}
+          NOTES: ${{ github.event.head_commit.message || format('Commit {0}', github.sha) }} # env, not inline: it is free text
+        run: gh release create "$TAG" itu-material.apk --target "$GITHUB_SHA" --title "İTÜ'm · build ${{ github.run_number }}" --notes "$NOTES" --latest
       - name: Mark APK runtime
         if: steps.rt.outputs.ota != 'true'
         env:

@@ -1,7 +1,7 @@
 import { ActivityIndicator, BottomNavigation, Button, Icon, MD3DarkTheme, MD3LightTheme, PaperProvider, Snackbar, Text, TextInput, useTheme } from 'react-native-paper';
 import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, BackHandler, KeyboardAvoidingView, ScrollView, StyleSheet, useColorScheme, View } from 'react-native';
-import { getYurt, ituLive, kartView, type LoginSession, pruneCache, purgeCache, restore, warmNinovaFiles, signIn, signOut } from './api';
+import { getYurt, ituLive, kartView, type LoginSession, pruneCache, purgeCache, restore, swr, warmNinovaFiles, signIn, signOut } from './api';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { HomeScreen, KampusKartScreen, ProfileScreen, ServicesSheet } from './home';
 import { NinovaScreen } from './ninova';
@@ -12,8 +12,8 @@ import * as Updates from 'expo-updates';
 import { checkUpdate, type Release, SettingsProvider, SettingsScreen, UpdateDialog, useSettings } from './settings';
 import Animated from 'react-native-reanimated';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BackCtx, BarInset, DrawerCtx, EMPHASIZED_RN, type Hue, hueOf, haptic, humanError, Kitty, ModuleIcon, screenEnter } from './ui';
-import { bumpUsage, prefetch, rankedUsage, type Usage } from './logic';
+import { BackCtx, BarInset, DrawerCtx, EMPHASIZED_RN, type Hue, haptic, humanError, Kitty, ModuleIcon, screenEnter } from './ui';
+import { bumpUsage, isoDay, prefetch, rankedUsage, type Usage } from './logic';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { createMaterial3Theme, type Material3Scheme, useMaterial3Theme } from '@pchmn/expo-material3-theme';
 import { StatusBar } from 'expo-status-bar';
@@ -181,7 +181,7 @@ export function MainTabs({ session, onSignOut }: { session: LoginSession; onSign
   const usage = useRef<Usage>({}), usageLoaded = useRef(false);
   const learn = (k: string) => { usage.current = bumpUsage(usage.current, k); AsyncStorage.setItem('usage', JSON.stringify(usage.current)).catch(() => {}); };
   useEffect(() => {
-    const day = new Date(), iso = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+    const day = new Date(), iso = isoDay(day);
     const jobs: Record<string, () => unknown> = {
       notif: () => prefetch('notif', () => ituLive.getNotifications()).then((r) => setUnread(r.CountUnread ?? 0), () => {}),
       ninova: () => { prefetch('ninova', () => ituLive.getNinovaFeed()).catch(() => {}); return warmNinovaFiles(); },
@@ -220,6 +220,19 @@ export function MainTabs({ session, onSignOut }: { session: LoginSession; onSign
       if (s !== 'active' || busy) return;
       busy = true;
       Updates.checkForUpdateAsync().then((r) => { if (r.isAvailable) return Updates.fetchUpdateAsync(); }).catch(() => {}).finally(() => { busy = false; });
+    });
+    return () => sub.remove();
+  }, []);
+
+  // Back from recents after a while: the mounted screens still show what they loaded then (yesterday's menu), so re-read them.
+  useEffect(() => {
+    let left = 0;
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'background') left = Date.now();
+      if (s !== 'active' || !left || Date.now() - left < 10 * 60e3) return;
+      left = 0;
+      ituLive.getNotifications().then((r) => setUnread(r.CountUnread ?? 0), () => {});
+      swr.listeners.forEach((f) => f());
     });
     return () => sub.remove();
   }, []);

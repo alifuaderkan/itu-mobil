@@ -3,8 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { ActivityIndicator, Banner, Button, Card, Chip, HelperText, Icon, IconButton, List, Searchbar, SegmentedButtons, Text, TextInput, useTheme } from 'react-native-paper';
-import { BarSpace, Header, Hero, Lazy, ListGroup, LoadScroll, Meter, Pill, Placeholder, haptic, type LoadMode, type Tone, useLoad, useQuiet, useTone, RefreshControl } from './ui';
-import { cached, fresh, findExamSeat, type SeatResult, type AkademikDurum, type CatalogCourse as Course, type Donem, type DonemIciNot, type Final, type HarfNotu, type KayitliSinif, kepler, type MezunDers, myDepartments, planPrereqs, saveAndShare, searchCourses, unlocks } from './api';
+import { BarSpace, Header, Hero, Lazy, ListGroup, LoadScroll, Meter, Pill, Placeholder, haptic, type LoadMode, type Tone, useLoad, useQuiet, useTone, RefreshControl, humanError } from './ui';
+import { cached, fresh, swr, findExamSeat, type SeatResult, type AkademikDurum, type CatalogCourse as Course, type Donem, type DonemIciNot, type Final, type HarfNotu, type KayitliSinif, kepler, type MezunDers, myDepartments, planPrereqs, saveAndShare, searchCourses, unlocks } from './api';
 import { allowedUrl, type Att, attendance, termWeeks, validNo, GRADE_POINTS, GRADES, gradedCredits, MIN_RATE, type Planned, prereqGroups, prereqSvg, simulate, take } from './logic';
 
 // ─── GradesScreen ────────────────────────────────────────────────────────────────────────────────────────
@@ -41,7 +41,7 @@ export function GradesScreen() {
     try {
       const { ds, st, sc } = await ((mode === 'force' ? undefined : take<Awaited<ReturnType<typeof fetchKepler>>>('kepler')) ?? fresh(mode === 'force', fetchKepler));
       setDonemler(ds); setDurum(st); setSiniflar(sc);
-    } catch (e: any) { setError(e?.message ?? 'Notlar yüklenemedi'); }
+    } catch (e) { setError(humanError(e)); }
     setLoading(false);
   }, []);
 
@@ -108,10 +108,11 @@ export const pct = (n: number) => `%${Math.round(n)}`;
 
 // This term's classes: attendance rate so far, hours missed, and how many more the %70 rule allows.
 export async function fetchAttendance() {
-  const ds = [...await kepler.donemler()].sort((a, b) => b.akademikDonemId - a.akademikDonemId);
-  const sc = await kepler.siniflar(ds[0].akademikDonemId);
-  const ys = await Promise.all(sc.map((s) => kepler.yoklama(s.sinifId).catch(() => null)));
-  const weeks = termWeeks(ds[0].donemKodu);
+  const force = swr.force; // pull-to-refresh covers the second round of calls too
+  const { ds, sc } = await fetchKepler();
+  // Cached per class, so one failed class falls back to its own last copy.
+  const ys = await fresh(force, () => Promise.all(sc.map((s) => cached(`yoklama:${s.sinifId}`, () => kepler.yoklama(s.sinifId)).catch(() => null))));
+  const weeks = termWeeks(ds[0]?.donemKodu);
   const rows = sc.map((s, i) => ({ s, a: attendance(ys[i]?.katilim, ys[i]?.yoklamaHaftaListe, weeks) }));
   // Most at risk first; courses without data last.
   return rows.sort((x, y) => (x.a?.left ?? 1e9) - (y.a?.left ?? 1e9));
@@ -209,7 +210,7 @@ export function PrereqScreen() {
         const found = await searchCourses(q);
         const hits = await Promise.all(found.slice(0, 15).map(async (c) => ({ ...c, opens: await unlocks(c.code) })));
         if (live) { setRows(hits); setErr(null); }
-      } catch (e: any) { if (live) setErr(e?.message ?? 'Yüklenemedi'); }
+      } catch (e) { if (live) setErr(humanError(e)); }
       if (live) setBusy(false);
     }, 250);
     return () => { live = false; clearTimeout(h); };
@@ -388,7 +389,7 @@ export function GraduationScreen() {
   const transcript = async () => {
     setBusy(true); setMsg(null);
     try { await saveAndShare('ITU_Transkript.pdf', b64bytes(await kepler.transkript()), 'application/pdf'); }
-    catch (e: any) { setMsg(e?.message ?? 'Transkript alınamadı'); }
+    catch (e) { setMsg(humanError(e)); }
     setBusy(false);
   };
 
@@ -560,8 +561,10 @@ const finalsToneOf = (n: number): Tone => (n <= 1 ? 'bad' : n <= 3 ? 'warn' : 'i
 
 // Upcoming finals of the current term (Kepler dates are local time, no offset), soonest first.
 export async function fetchFinals(): Promise<Exam[]> {
-  const ds = [...await kepler.donemler()].sort((a, b) => b.akademikDonemId - a.akademikDonemId);
-  const list = await kepler.finalTakvimi(ds[0].akademikDonemId);
+  const force = swr.force;
+  const id = (await fetchKepler()).ds[0]?.akademikDonemId;
+  if (!id) return [];
+  const list = await fresh(force, () => cached(`finals:${id}`, () => kepler.finalTakvimi(id)));
   const now = Date.now(), today = new Date().setHours(0, 0, 0, 0);
   return list.filter((f) => new Date(f.bitisTarihi).getTime() >= now)
     .map((f) => { const start = new Date(f.baslangicTarihi); return { f, start, days: Math.round((new Date(start).setHours(0, 0, 0, 0) - today) / 86400000) }; })
@@ -644,7 +647,7 @@ export function ExamSeatScreen({ studentNo }: { studentNo?: string }) {
     try {
       setResults(await findExamSeat(url.trim(), no.trim()));
       AsyncStorage.setItem(SEAT_URL, url.trim()).catch(() => {});
-    } catch (e: any) { setError(e?.message ?? 'Aranamadı'); }
+    } catch (e) { setError(humanError(e)); }
     setBusy(false);
   };
   const found = results?.flatMap((r) => r.seats.map((s) => ({ ...s, url: r.url }))) ?? [];

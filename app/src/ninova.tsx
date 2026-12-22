@@ -4,8 +4,8 @@ import { Banner, Button, Checkbox, Chip, Dialog, HelperText, List, Menu, Portal,
 import { fresh, swr, type BoardThread, zipNinovaFiles, type Course, downloadSubmitted, type Duyuru, odevDetails, getThread, ituLive, listBoard, listCourses, listFiles, newThread, type NinovaFile, type Odev, openNinovaFile, openResourceFile, type Post, replyThread, uploadSubmission } from './api';
 import { markUploaded } from './notifications';
 import { cleanText, courseCounts, fmtDate, odevHtml, organize, parseDate, pruneSeen, seedSeen, type Seen, type SortMode, SORTS, take } from './logic';
-import { KbDialog, Accordion, BarSpace, Header, Lazy, LinkText, ListGroup, type LoadMode, useQuiet, useRowFx, useRun, Placeholder, RefreshControl, WebModal } from './ui';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { KbDialog, Accordion, BarSpace, Header, Lazy, LinkText, ListGroup, type LoadMode, useQuiet, useRowFx, useRun, Placeholder, RefreshControl, WebModal, humanError } from './ui';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Animated from 'react-native-reanimated';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -124,7 +124,7 @@ export function NinovaFiles({ run }: { run: Run }) {
   const [courses, setCourses] = useState<Course[] | string | null>(null);
   const [active, setActive] = useState<Set<string>>(new Set()); // this term's course paths (IsActive)
   useEffect(() => {
-    const get = () => listCourses().then(setCourses, (e) => setCourses((c) => c ?? e?.message ?? 'Dersler yüklenemedi'));
+    const get = () => listCourses().then(setCourses, (e) => setCourses((c) => c ?? humanError(e)));
     get();
     swr.listeners.add(get); // a background refresh found a new course
     // Mobile class list carries IsActive; failure just means one flat list.
@@ -199,7 +199,7 @@ export function NinovaBoard({ refreshKey }: { refreshKey: number }) {
       const s = pruneSeen(seedSeen(t, stored), t, f);
       if (!stored || Object.keys(s).length !== Object.keys(stored).length) AsyncStorage.setItem(SEEN_KEY, JSON.stringify(s)).catch(() => {});
       setSeen(s); setThreads(t); setFailed(f);
-    }, (e) => setError(e?.message ?? 'Mesaj panoları yüklenemedi'));
+    }, (e) => setError(humanError(e)));
   }, []);
   useEffect(load, [load, refreshKey]);
 
@@ -272,7 +272,7 @@ function ThreadItem({ t, isNew, onSeen }: { t: BoardThread; isNew: boolean; onSe
   const send = () => {
     setBusy(true); setErr(null);
     replyThread(t.href, text.trim())
-      .then((p) => { setPosts(p); setText(''); onSeen(t.href, Date.now()); }, (e) => setErr(e?.message ?? 'Gönderilemedi'))
+      .then((p) => { setPosts(p); setText(''); onSeen(t.href, Date.now()); }, (e) => setErr(humanError(e)))
       .finally(() => setBusy(false));
   };
   return (
@@ -281,7 +281,7 @@ function ThreadItem({ t, isNew, onSeen }: { t: BoardThread; isNew: boolean; onSe
       left={(p) => <List.Icon {...p} icon={isNew ? 'forum' : 'forum-outline'} />}
       onPress={() => {
         onSeen(t.href, t.ts);
-        if (posts === null) getThread(t.href).then(setPosts, (e) => setPosts(e?.message ?? 'Yüklenemedi'));
+        if (posts === null) getThread(t.href).then(setPosts, (e) => setPosts(humanError(e)));
       }}>
       {posts === null ? <View style={ninovaBoardStyles.pad}><Placeholder lines={3} /></View>
         : typeof posts === 'string' ? <Text style={ninovaBoardStyles.pad}>{posts}</Text>
@@ -309,12 +309,12 @@ function NewThreadDialog({ onClose }: { onClose: (sent: boolean) => void }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  useEffect(() => { listCourses().then(setCourses, (e) => setErr(e?.message ?? 'Dersler yüklenemedi')); }, []);
+  useEffect(() => { listCourses().then(setCourses, (e) => setErr(humanError(e))); }, []);
   const send = () => {
     if (!course) return;
     setBusy(true); setErr(null);
     newThread(course.path, title.trim(), text.trim())
-      .then(() => onClose(true), (e) => { setErr(e?.message ?? 'Gönderilemedi'); setBusy(false); });
+      .then(() => onClose(true), (e) => { setErr(humanError(e)); setBusy(false); });
   };
   return (
     <Portal>
@@ -381,7 +381,7 @@ export function NinovaScreen() {
         return (da < now ? 1 : 0) - (db < now ? 1 : 0) || (da < now ? db - da : da - db);
       }));
       setDuyurular(r.NinovaDuyuruListesi ?? []);
-    } catch (e: any) { setError(e?.message ?? 'Ninova yüklenemedi'); }
+    } catch (e) { setError(humanError(e)); }
     setLoading(false);
   }, []);
 

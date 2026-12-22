@@ -8,7 +8,7 @@ import { getContentUriAsync } from 'expo-file-system/legacy';
 import * as Network from 'expo-network';
 import { Alert, Animated as RNAnimated, Easing as RNEasing, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Checkbox, Dialog, Icon, IconButton, List, Portal, SegmentedButtons, Switch, Text, useTheme } from 'react-native-paper';
-import { BarSpace, haptic, Header, ListGroup, hueOf, setHaptics } from './ui';
+import { BarSpace, haptic, Header, humanError, ListGroup, hueOf, setHaptics } from './ui';
 import { byKey, MODULES } from './app';
 import { setNotifications } from './notifications';
 import { isDynamicThemeSupported } from '@pchmn/expo-material3-theme';
@@ -105,7 +105,7 @@ export const canUpdate = () => Application.applicationId === APP_ID;
 
 export async function latestRelease(): Promise<Release | null> {
   const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } });
-  if (!r.ok) return null;
+  if (!r.ok) throw new Error(`GitHub şu an yanıt vermiyor, biraz sonra dene (HTTP ${r.status})`); // e.g. 60 requests/hour per shared IP
   const j = await r.json();
   const asset = j.assets?.find((a: any) => a.name.endsWith('.apk'));
   const build = Number(/build-(\d+)/.exec(j.tag_name ?? '')?.[1]);
@@ -150,7 +150,7 @@ export function UpdateDialog({ release, onClose }: { release: Release | null; on
     if (!(await okToDownload(release))) return;
     setBusy(true); setError(null);
     try { await installUpdate(release); onClose(); }
-    catch (e: any) { setError(e?.message ?? 'İndirme başarısız'); }
+    catch (e) { setError(humanError(e)); }
     setBusy(false);
   };
   return (

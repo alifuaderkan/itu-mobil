@@ -3,16 +3,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { Appbar, Banner, Button, Card, Chip, Dialog, List, Portal, Searchbar, SegmentedButtons, Text, TextInput, TouchableRipple, useTheme } from 'react-native-paper';
 import { KbDialog, Accordion, BarSpace, Header, Hero, LeafletMap, LinkText, ListGroup, LoadScroll, Pill, type LoadMode, type Tone, useLoad, useQuiet, useRun, useTone, WebModal, Placeholder, humanError, RefreshControl } from './ui';
-import { fresh, cancelIzin, createIzin, IZIN_TYPES, type Besin, buildings, type DailyMenu, emptyRooms, getYurt, ituLive, type Marker as M, page, type ShuttleInfo, type DebtDekont, openDekont, type Table as yurtTable, uploadDekont } from './api';
-import { buildNet, type CalRow, cleanText, fmtDate, fmtEta, foodIcon, glide, nextStops, parseCalendar, type RouteData, track, type Tracked, type TrackState } from './logic';
+import { fresh, cancelIzin, createIzin, IZIN_TYPES, type Besin, buildings, type DailyMenu, emptyRooms, getYurt, ituLive, page, type ShuttleInfo, type DebtDekont, openDekont, type Table as yurtTable, uploadDekont } from './api';
+import { isoDay, izinDay, vehicleFix, buildNet, type CalRow, cleanText, fmtDate, fmtEta, foodIcon, glide, nextStops, parseCalendar, type RouteData, track, type Tracked, type TrackState } from './logic';
 import ringRoute from './ringRoute.json';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 
 // ─── FoodScreen ──────────────────────────────────────────────────────────────────────────────────────────
 const DAYS = 14;
-const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const days = Array.from({ length: DAYS }, (_, i) => { const d = new Date(); d.setDate(d.getDate() + i); return d; });
+// Counted from now on every use: Android keeps the app in memory for days, a list built once would call yesterday "Bugün".
+const dayAt = (i: number) => { const d = new Date(); d.setDate(d.getDate() + i); return d; };
 const dayLabel = (d: Date, i: number) => i === 0 ? 'Bugün' : i === 1 ? 'Yarın'
   : d.toLocaleDateString('tr-TR', { weekday: 'short', day: 'numeric', month: 'short' });
 // "Enerji (kcal)" → ["Enerji", "kcal"]
@@ -44,8 +44,8 @@ export function FoodScreen() {
   const load = useCallback(async (mode?: LoadMode) => {
     if (mode !== 'quiet') setLoading(true);
     setError(null);
-    try { setMenu(await fresh(mode === 'force', () => ituLive.getDailyMenu(iso(days[day]), (+meal + (vegan ? 2 : 0)) as 0 | 1 | 2 | 3))); }
-    catch (e: any) { setMenu(null); setError(e?.message ?? 'Menü yüklenemedi'); }
+    try { setMenu(await fresh(mode === 'force', () => ituLive.getDailyMenu(isoDay(dayAt(day)), (+meal + (vegan ? 2 : 0)) as 0 | 1 | 2 | 3))); }
+    catch (e) { setMenu(null); setError(humanError(e)); }
     setLoading(false);
   }, [day, meal, vegan]);
 
@@ -62,7 +62,7 @@ export function FoodScreen() {
     <View style={styles.flex}>
       <Header title="Yemekhane" />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.daysRow} contentContainerStyle={styles.days}>
-        {days.map((d, i) => <Chip key={i} selected={i === day} showSelectedOverlay onPress={() => setDay(i)}>{dayLabel(d, i)}</Chip>)}
+        {Array.from({ length: DAYS }, (_, i) => <Chip key={i} selected={i === day} showSelectedOverlay onPress={() => setDay(i)}>{dayLabel(dayAt(i), i)}</Chip>)}
       </ScrollView>
       <View style={styles.controls}>
         <SegmentedButtons style={styles.flex} value={meal} onValueChange={(v) => setMeal(v as '0' | '1')} buttons={[
@@ -195,9 +195,9 @@ export function ShuttleScreen() {
   const snapped = useMemo(() => {
     const out = new Map<string, Tracked>();
     for (const v of vehicles) {
-      const prev = states.current.get(v.DeviceNo), stamp = v.LastUpdate, t = Date.parse(stamp) / 1000;
-      if (prev?.stamp === stamp || !Number.isFinite(t)) { if (prev) out.set(v.DeviceNo, prevRes.current.get(v.DeviceNo)!); continue; }
-      const r = track(ringNet, prev, { t, lat: v.Latitude, lon: v.Longitude, speed: v.Speed });
+      const prev = states.current.get(v.DeviceNo), stamp = v.LastUpdate, fix = vehicleFix(v);
+      if (prev?.stamp === stamp || !fix.t) { if (prev) out.set(v.DeviceNo, prevRes.current.get(v.DeviceNo)!); continue; }
+      const r = track(ringNet, prev, fix);
       states.current.set(v.DeviceNo, { ...r.state, stamp }); prevRes.current.set(v.DeviceNo, r.res); out.set(v.DeviceNo, r.res);
     }
     return out;
@@ -765,16 +765,15 @@ function IzinDialog({ onClose, onSend }: { onClose: () => void; onSend: (r: Para
   const n = new Date(), today = `${n.getDate()}.${String(n.getMonth() + 1).padStart(2, '0')}.${n.getFullYear()}`;
   const [type, setType] = useState('2'), [desc, setDesc] = useState(''), [start, setStart] = useState(today), [end, setEnd] = useState(today);
   const [file, setFile] = useState<DocumentPicker.DocumentPickerAsset | null>(null);
-  const day = (s: string) => { const [d, m, y] = s.split('.').map(Number); const t = new Date(y, m - 1, d); return /^\d{1,2}\.\d{1,2}\.\d{4}$/.test(s) && t.getDate() === d ? +t : NaN; };
-  const okDate = (s: string) => !isNaN(day(s));
-  const ok = okDate(start) && okDate(end) && day(end) >= day(start) && desc.trim() && (type !== '3' || file);
+  const okDate = (s: string) => !isNaN(izinDay(s));
+  const ok = okDate(start) && okDate(end) && izinDay(end) >= izinDay(start) && desc.trim() && (type !== '3' || file);
   return (
     <KbDialog visible onDismiss={onClose}>
       <Dialog.Title>İzin talebi oluştur</Dialog.Title>
       <Dialog.ScrollArea><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={yurtStyles.form}>
         <View style={yurtStyles.chips}>{IZIN_TYPES.map(([v, l]) => <Chip key={v} selected={type === v} onPress={() => setType(v)}>{l}</Chip>)}</View>
         <TextInput mode="outlined" label="Başlangıç (GG.AA.YYYY)" value={start} onChangeText={setStart} error={!okDate(start)} />
-        <TextInput mode="outlined" label="Bitiş (GG.AA.YYYY)" value={end} onChangeText={setEnd} error={!okDate(end) || day(end) < day(start)} />
+        <TextInput mode="outlined" label="Bitiş (GG.AA.YYYY)" value={end} onChangeText={setEnd} error={!okDate(end) || izinDay(end) < izinDay(start)} />
         <TextInput mode="outlined" label="Açıklama (neden ve kalacağın adres)" value={desc} onChangeText={setDesc} multiline numberOfLines={4} />
         {(type === '3' || type === '5') && (
           <Button icon="paperclip" mode="outlined" onPress={async () => {
@@ -801,7 +800,7 @@ export function YurtScreen() {
   const view = (doc: string) => run('Dekont', () => openDekont(doc), 'açılıyor…');
   const cancel = (id: string, row: string[]) => Alert.alert('Talebi geri çek', row.filter(Boolean).join(' · '), [
     { text: 'Vazgeç', style: 'cancel' },
-    { text: 'Geri çek', style: 'destructive', onPress: () => run('İzin talebi', () => cancelIzin(d!.poolId!, id).finally(y.reload), 'geri çekiliyor…', 'Talep geri çekildi ✓') },
+    { text: 'Geri çek', style: 'destructive', onPress: () => run('İzin talebi', () => cancelIzin(d!.poolId!, id).finally(() => y.reload(true)), 'geri çekiliyor…', 'Talep geri çekildi ✓') },
   ]);
   // The debt the top button uploads for: among debts still without a dekont, this month's, else the latest (İşlem Tarihi dd.mm.yyyy).
   const target = (() => {
@@ -820,7 +819,7 @@ export function YurtScreen() {
     // The portal takes one dekont per debt and it can't be replaced, so confirm which debt it goes to.
     Alert.alert('Dekont yükle', `${f.name}\n\n${row.filter(Boolean).join(' · ')}\n\nHer borca tek dekont yüklenebilir, sonradan değiştirilemez.`, [
       { text: 'Vazgeç', style: 'cancel' },
-      { text: 'Yükle', onPress: () => run(f.name, () => uploadDekont(key, f).finally(y.reload), 'yükleniyor…', 'Dekont yüklendi ✓') },
+      { text: 'Yükle', onPress: () => run(f.name, () => uploadDekont(key, f).finally(() => y.reload(true)), 'yükleniyor…', 'Dekont yüklendi ✓') },
     ]);
   };
   return (
@@ -855,7 +854,7 @@ export function YurtScreen() {
       {izin && d?.poolId && (
         <Portal><IzinDialog onClose={() => setIzin(false)} onSend={(r) => {
           setIzin(false);
-          run('İzin talebi', () => createIzin(d.poolId!, r).finally(y.reload), 'gönderiliyor…', 'Talep gönderildi ✓');
+          run('İzin talebi', () => createIzin(d.poolId!, r).finally(() => y.reload(true)), 'gönderiliyor…', 'Talep gönderildi ✓');
         }} /></Portal>
       )}
       {snackbar}

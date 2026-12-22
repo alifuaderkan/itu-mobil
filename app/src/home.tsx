@@ -1,10 +1,10 @@
-import { type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import { Alert, Dimensions, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Avatar, Banner, Button, Card, Dialog, HelperText, Icon, IconButton, List, Portal, Text, TextInput, useTheme } from 'react-native-paper';
 import type { WebViewProps } from 'react-native-webview';
 import { fresh, getYurt, ituLive, kartView, KK, type LoginSession, NO_COOKIE_MODAL, type Odev, topUpRequest } from './api';
-import { fmtDate, foodIcon, todayLessons, type Kart, parseDate, parseTL } from './logic';
+import { isoDay, fmtDate, foodIcon, todayLessons, type Kart, parseDate, parseTL } from './logic';
 import { KbDialog, BarSpace, DrawerCtx, Header, humanError, Kitty, ListGroup, LoadScroll, type LoadMode, Offline, Placeholder, Roll, useHue, useLoad, useQuiet, WebModal, RefreshControl, Pressable } from './ui';
 import { byKey, MODULES } from './app';
 import { daysLabel, fetchKepler, fetchAttendance, fetchFinals, pct, room, time } from './kepler';
@@ -28,8 +28,8 @@ export function KartCard() {
   const [web, setWeb] = useState<WebViewProps['source'] | null>(null);
   const [sawBank, setSawBank] = useState(false);
 
-  const load = useCallback(() => { setError(null); kartView().then(setKart, (e) => setError(humanError(e))); }, []);
-  useEffect(load, [load]);
+  const load = useCallback((mode?: LoadMode) => { setError(null); fresh(mode === 'force', kartView).then(setKart, (e) => setError(humanError(e))); }, []);
+  useEffect(() => { load(); }, [load]);
   useQuiet(load); // newer balance found in the background: the digits roll
 
   const tl = parseTL(amount);
@@ -65,7 +65,7 @@ export function KartCard() {
             {kart ? <Roll variant="displaySmall" style={[on, styles.big]}>{main?.[1] ?? '—'}</Roll>
               : error ? <Text style={on}>{error}</Text> : <Placeholder lines={1} color={fg} />}
           </View>
-          {!kart && !!error ? <Button textColor={fg} onPress={load}>Tekrar dene</Button>
+          {!kart && !!error ? <Button textColor={fg} onPress={() => load()}>Tekrar dene</Button>
             : <Button mode="contained" icon="plus" buttonColor={dark ? c.primary : c.primaryContainer} textColor={dark ? c.onPrimary : c.onPrimaryContainer}
                 disabled={!kart} onPress={() => setAsking(true)}>Yükle</Button>}
         </View>
@@ -89,7 +89,7 @@ export function KartCard() {
         </KbDialog>
       </Portal>
       <WebModal title="Para yükleme" source={web} inject={NO_COOKIE_MODAL} onClose={() => {
-          const close = () => { setWeb(null); load(); };
+          const close = () => { setWeb(null); load('force'); };
           // An abandoned 3D step leaves a pending provision that blocks new top-ups for a while.
           if (!sawBank) return close();
           Alert.alert('Ödeme yarıda kalacak', 'Bankadaki provizyon bir süre açık kalabilir ve bu sürede yeni yükleme yapılamaz. Kapatılsın mı?',
@@ -98,7 +98,7 @@ export function KartCard() {
         onNavigate={(url) => {
           if (!url.startsWith(KK)) setSawBank(true);
           // Back on the Kampüs Kart home after the bank step → done; close and refresh the balance.
-          if (sawBank && (url === `${KK}/` || url.startsWith(`${KK}/Home`))) { setWeb(null); load(); }
+          if (sawBank && (url === `${KK}/` || url.startsWith(`${KK}/Home`))) { setWeb(null); load('force'); }
         }} />
     </Card>
   );
@@ -127,8 +127,8 @@ const left = (d: Date) => {
 
 // GetFoodMenus is always lunch; take today's menu by meal like the Yemekhane screen (dinner from 14:00).
 async function todayMenu(): Promise<Food> {
-  const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const m = await ituLive.getDailyMenu(day, d.getHours() >= 14 ? 1 : 0);
+  const d = new Date();
+  const m = await ituLive.getDailyMenu(isoDay(d), d.getHours() >= 14 ? 1 : 0);
   if (m.FoodList?.length) return { Baslik: m.Baslik, Tarih: m.Tarih, Yemek: m.FoodList.map((x) => x.FoodName) };
   const f = await ituLive.getFoodMenus(); // no menu by date (weekend/holiday): whatever the old endpoint has
   return { Baslik: f.Baslik, Tarih: f.Tarih, Yemek: f.Yemek ?? [] };

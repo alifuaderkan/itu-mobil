@@ -4,8 +4,9 @@
 // Messages the app already wrote in Turkish pass through unchanged.
 export function humanError(e: unknown): string {
   const m = String((e as Error)?.message ?? e ?? '');
-  if (/network request failed|failed to fetch|network error/i.test(m)) return 'İnternet bağlantısı yok gibi görünüyor. Bağlanınca tekrar dene.';
-  if (/abort|timed? ?out/i.test(m)) return 'İTÜ sunucusu yanıt vermedi. Biraz sonra tekrar dene.';
+  // Expo's fetch prefixes everything with "fetch failed: ", our own timeout included ("…has been canceled"), so timeouts go first.
+  if (/abort|cancell?ed|timed? ?out/i.test(m)) return 'İTÜ sunucusu yanıt vermedi. Biraz sonra tekrar dene.';
+  if (/fetch failed|network request failed|failed to fetch|network error/i.test(m)) return 'İnternet bağlantısı yok gibi görünüyor. Bağlanınca tekrar dene.';
   if (/HTTP 5\d\d|\(5\d\d\)/.test(m)) return 'İTÜ sunucusunda bir sorun var. Biraz sonra tekrar dene.';
   if (/HTTP 4\d\d|JSON|Unexpected token/i.test(m)) return 'İTÜ beklenmedik bir yanıt verdi. Tekrar dene.';
   // programming errors (a bug, not the network) shouldn't reach the student as JS jargon
@@ -19,6 +20,9 @@ export const parseDate = (v: string) => new Date(Number(/\d+/.exec(v ?? '')?.[0]
 
 export const fmtDate = (v: string) =>
   parseDate(v).toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+
+// Local calendar day as YYYY-MM-DD (the menu API's Day parameter).
+export const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 // Ninova text uses "\n\r\n" paragraph breaks.
 export const cleanText = (s: string) => (s ?? '').replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim();
@@ -77,6 +81,11 @@ export function hiddenFields(html: string) {
   }
   return out;
 }
+
+// Is this the page we asked for? An error/maintenance page or the login form would otherwise parse as "nothing here".
+// Every real Ninova/portal page is a WebForms page, so it has a <form>.
+export const isSitePage = (html: string, url: string, host: string) =>
+  new URL(url).host === host && !/tbPassword/.test(html) && /<form[\s>]/i.test(html);
 
 export type Table = { headers: string[]; rows: string[][]; raw: string[] };
 const cellText = (h: string) => unescapeHtml(h.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
@@ -141,15 +150,13 @@ export type Course = { path: string; code: string; label: string };
 // kind = Ninova's row icon token (ikon-<kind>.png): pdf, word, excel, ppt, zip, html, jpg, klasor… → file type/extension.
 export type NinovaFile = { href: string; name: string; size: string; date: string; kind?: string };
 
-const strip = (h: string) => unescapeHtml(h.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
-
 // Left menu of /Kampus1: <strong>BLG 223E</strong> … <a href="/Sinif/{dersId}.{sinifId}">CRN: 12472</a>
 export function parseCourses(html: string): Course[] {
   const seen = new Set<string>(), out: Course[] = [];
   let code = '';
   for (const m of html.matchAll(/<strong>([\s\S]*?)<\/strong>|<a[^>]*href="(\/Sinif\/\d+\.\d+)"[^>]*>([\s\S]*?)<\/a>/g)) {
-    if (m[1] !== undefined) code = strip(m[1]);
-    else if (!seen.has(m[2])) { seen.add(m[2]); out.push({ path: m[2], code, label: strip(m[3]) }); }
+    if (m[1] !== undefined) code = cellText(m[1]);
+    else if (!seen.has(m[2])) { seen.add(m[2]); out.push({ path: m[2], code, label: cellText(m[3]) }); }
   }
   return out;
 }
@@ -159,9 +166,9 @@ export function parseFiles(html: string): NinovaFile[] {
   return [...html.matchAll(/<tr[\s\S]*?<\/tr>/g)].flatMap(([tr]) => {
     const a = /<a[^>]*href="([^"]*\?g\d+)"[^>]*>([\s\S]*?)<\/a>/.exec(tr);
     if (!a) return [];
-    const td = [...tr.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((x) => strip(x[1]));
+    const td = [...tr.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((x) => cellText(x[1]));
     const kind = /\/ds\/(?:ikon-)?([a-z0-9]+)\.png/i.exec(tr)?.[1]?.toLowerCase().replace(/^folder$/, 'klasor'); // folders use /images/ds/folder.png
-    return [{ href: unescapeHtml(a[1]), name: strip(a[2]), size: td[1] ?? '', date: td[2] ?? '', kind }];
+    return [{ href: unescapeHtml(a[1]), name: cellText(a[2]), size: td[1] ?? '', date: td[2] ?? '', kind }];
   });
 }
 
@@ -169,9 +176,9 @@ export function parseFiles(html: string): NinovaFile[] {
 // Kampüs Kart home page (kampuskart.itu.edu.tr, Utarit): card no, "LABEL:" → value rows, and the top-up form's fields.
 export type Kart = { cardNo: string; rows: [string, string][]; form: Record<string, string> };
 export function parseKart(html: string): Kart {
-  const cardNo = strip(/KART NO([\s\S]*?)<\/span>/.exec(html)?.[1] ?? '');
+  const cardNo = cellText(/KART NO([\s\S]*?)<\/span>/.exec(html)?.[1] ?? '');
   const rows = [...html.matchAll(/<td[^>]*>\s*([^<]*?):\s*<\/td>\s*<td[^>]*>\s*([^<]*?)\s*<\/td>/g)]
-    .map((m) => [strip(m[1]), strip(m[2])] as [string, string]);
+    .map((m) => [cellText(m[1]), cellText(m[2])] as [string, string]);
   const formHtml = /<form[^>]*id="FORM_PARA_YUKLEME"[\s\S]*?<\/form>/.exec(html)?.[0] ?? '';
   return { cardNo, rows, form: hiddenFields(formHtml) };
 }
@@ -640,6 +647,10 @@ export function planUpload(rows: UploadRow[], files: PickedFile[]) {
   return plan;
 }
 
+// A file as a FormData part. Expo's fetch (the global one since SDK 58) rejects React Native's { uri } parts, so hand it the bytes.
+export const filePart = (f: { name: string; mimeType?: string }, bytes: () => Promise<Uint8Array>) =>
+  ({ name: f.name, type: f.mimeType ?? 'application/octet-stream', bytes });
+
 // A ".pdf" that isn't a PDF is what Ninova rejects with no explanation; check the signature locally.
 export const pdfHeadError = (name: string, head: Uint8Array) =>
   extOf(name) === 'pdf' && !isPdfHead(head) ? `${name} geçerli bir PDF değil (%PDF- imzası yok)` : null;
@@ -818,6 +829,10 @@ export const DIR_PENALTY = 30;  // metres added for a segment against the vehicl
 export const DEFAULT_SPEED = 6.25; // m/s (0.16 s/m)
 const M = 111320;
 
+// GetShuttlePositionList row → fix. LastUpdate is "/Date(ms)/" like every API date (t = 0 if it is missing).
+export const vehicleFix = (v: { LastUpdate: string; Latitude: number; Longitude: number; Speed: number }): Fix =>
+  ({ t: +parseDate(v.LastUpdate) / 1000, lat: v.Latitude, lon: v.Longitude, speed: v.Speed });
+
 const rad = (d: number) => (d * Math.PI) / 180;
 const angDiff = (a: number, b: number) => Math.abs(((a - b + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
 
@@ -963,14 +978,13 @@ export const fmtEta = (sn: number) => (sn < 45 ? 'şimdi' : `${Math.round(sn / 6
 const DAYS = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
 export type Lesson = { code: string; name: string; start: string; end: string; place: string; state: 'now' | 'next' | 'later' | 'done' };
 export function todayLessons(classes: { code: string; name: string; yerZaman: string }[], day: number, nowMin: number): Lesson[] {
-  const mins = (t: string) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
   const out = classes.flatMap((c) => (c.yerZaman ?? '').split(' - ').flatMap((x) => {
     const m = /^(\S+)\s+(\d{1,2}:\d\d)-(\d{1,2}:\d\d)\s*(?:\/\s*(.*))?$/.exec(x.trim());
     return m && m[1] === DAYS[day] ? [{ code: c.code, name: c.name, start: m[2], end: m[3], place: (m[4] ?? '').replace(/^Ayazağa,\s*/, '') }] : [];
-  })).sort((a, b) => mins(a.start) - mins(b.start));
+  })).sort((a, b) => toMin(a.start) - toMin(b.start));
   let nextSet = false;
   return out.map((l) => {
-    const state = mins(l.end) < nowMin ? 'done' : mins(l.start) <= nowMin ? 'now' : nextSet ? 'later' : (nextSet = true, 'next');
+    const state = toMin(l.end) < nowMin ? 'done' : toMin(l.start) <= nowMin ? 'now' : nextSet ? 'later' : (nextSet = true, 'next');
     return { ...l, state } as Lesson;
   });
 }
@@ -997,6 +1011,11 @@ export function loginStep(html: string, base: string): LoginStep | null {
 // ─── dorm leave request: Telerik date picker fields ──────────────────────────────────────────────────────────
 // `d` is d.M.yyyy. The portal reads the *_ClientState JSON, not the visible text; without it it files today's date.
 export const izinIso = (d: string) => d.split('.').reverse().map((x, i) => (i ? x.padStart(2, '0') : x)).join('-'); // → yyyy-MM-dd
+// Typed d.M.yyyy → ms; NaN if there is no such day (31.02, or 12.24: month and day swapped).
+export const izinDay = (s: string) => {
+  const [d, m, y] = s.split('.').map(Number), t = new Date(y, m - 1, d);
+  return /^\d{1,2}\.\d{1,2}\.\d{4}$/.test(s) && t.getDate() === d && t.getMonth() === m - 1 ? +t : NaN;
+};
 export const izinDates = (k: 'Start' | 'End', d: string) => ({
   [`RadDatePicker${k}Date`]: izinIso(d), [`RadDatePicker${k}Date$dateInput`]: d,
   [`RadDatePicker${k}Date_dateInput_ClientState`]: JSON.stringify({ enabled: true, emptyMessage: '', validationText: `${izinIso(d)}-00-00-00`, valueAsString: `${izinIso(d)}-00-00-00`, minDateStr: '1980-01-01-00-00-00', maxDateStr: '2099-12-30-00-00-00', lastSetTextBoxValue: d }),

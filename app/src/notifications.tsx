@@ -2,12 +2,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as BackgroundTask from 'expo-background-task';
 import * as Notifications from 'expo-notifications';
 import * as TaskManager from 'expo-task-manager';
-import { isSubmitted, ituLive, kepler, loadSaved, type Notification } from './api';
+import { fresh, isSubmitted, ituLive, kepler, loadSaved, type Notification, swr } from './api';
 import { type Checked, cleanText, diff, fmtDate, type Item, odevOpen, notifText, odevToCheck, parseDate, pruneChecked, take } from './logic';
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Appbar, Banner, Chip, List, Text } from 'react-native-paper';
-import { Accordion, BarSpace, Header, LinkText, ListGroup, Placeholder, RefreshControl } from './ui';
+import { Accordion, BarSpace, Header, humanError, LinkText, ListGroup, type LoadMode, Placeholder, RefreshControl, useQuiet } from './ui';
 
 // ─── notify ──────────────────────────────────────────────────────────────────────────────────────────────
 // Local notifications instead of the official app's Firebase push (we can't get those):
@@ -35,7 +35,7 @@ const UPLOAD_AHEAD = DAY;
 // Everything worth a notification right now, which sources loaded, and the Ninova feed (reused for deadlines).
 async function collect(withKepler: boolean) {
   const items: Item[] = [], ok: string[] = [];
-  const [notif, feed] = await Promise.allSettled([ituLive.getNotifications(), ituLive.getNinovaFeed()]);
+  const [notif, feed] = await Promise.allSettled([ituLive.getNotifications(), fresh(true, () => ituLive.getNinovaFeed())]); // not the cached copy: a new assignment would wait for the next run
   if (notif.status === 'fulfilled') {
     ok.push('n');
     for (const n of notif.value.NotificationList ?? []) if (!n.IsRead) items.push([`n:${n.NotificationObjectId}`, (n.Title ?? '').trim(), n.SummaryText ?? '']);
@@ -59,10 +59,11 @@ async function collect(withKepler: boolean) {
 
 // Deadline reminders: one per open assignment, 24 h before; rescheduled each run (identifier = OdevId, so no dupes).
 // Reminders whose assignment is gone from the list (deleted by the instructor) or known uploaded are cancelled.
-async function scheduleDeadlines(odevler: any[]) {
+async function scheduleDeadlines(odevler: any[], alive: () => boolean) {
   const live = new Set(odevler.map((o) => `deadline-${o.OdevId}`));
   for (const n of await Notifications.getAllScheduledNotificationsAsync()) if (n.identifier.startsWith('deadline-') && !live.has(n.identifier)) await Notifications.cancelScheduledNotificationAsync(n.identifier);
   for (const o of odevler) {
+    if (!alive()) return;
     const at = +parseDate(o.OdevTeslimBitis) - DAY;
     if (at <= Date.now()) continue;
     await Notifications.scheduleNotificationAsync({
@@ -78,12 +79,14 @@ let running: Promise<void> | null = null;
 export const runCheck = () => running ??= check().finally(() => { running = null; });
 
 async function check() {
+  const epoch = swr.epoch, alive = () => epoch === swr.epoch; // false once the user signs out: write and announce nothing more
   if (!(await loadSaved())) return;
   const raw = await AsyncStorage.getItem(STATE);
   const state = raw ? JSON.parse(raw) : null;
   const now = Date.now();
   const withKepler = !state?.lastKepler || now - state.lastKepler > KEPLER_EVERY;
   const { items, ok, odevler } = await collect(withKepler);
+  if (!alive()) return;
   const { say: news, next } = diff(state, items, ok);
   for (const [, t, b] of news) await say(t, b);
   // Upload checks: pick the assignments to look at and stamp them before asking, so a failed try also waits KEPLER_EVERY.
@@ -91,11 +94,12 @@ async function check() {
   const chk: Checked = odevler ? pruneChecked(state?.chk ?? {}, odevler) : state?.chk ?? {};
   const look = odevler ? odevToCheck(odevler, chk, now, UPLOAD_AHEAD, KEPLER_EVERY) : [];
   for (const o of look) chk[o.OdevId] = { ...chk[o.OdevId], at: now };
-  const save = () => AsyncStorage.setItem(STATE, JSON.stringify({ ...next, lastKepler: withKepler ? now : state?.lastKepler, chk }));
+  const save = async () => { if (alive()) await AsyncStorage.setItem(STATE, JSON.stringify({ ...next, lastKepler: withKepler ? now : state?.lastKepler, chk })); };
   await save();
   if (!odevler) return;
-  await scheduleDeadlines(odevOpen(odevler, chk)).catch(() => {}); // reminders first; the page check can only cancel
+  await scheduleDeadlines(odevOpen(odevler, chk), alive).catch(() => {}); // reminders first; the page check can only cancel
   for (const o of look) {
+    if (!alive()) return;
     try {
       if (!(await isSubmitted(o))) continue;
       chk[o.OdevId] = { done: true, at: now };
@@ -148,17 +152,19 @@ export function NotificationsScreen({ onUnread }: { onUnread: (n: number) => voi
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true); setError(null);
+  const load = useCallback(async (mode?: LoadMode) => {
+    if (mode !== 'quiet') setLoading(true);
+    setError(null);
     try {
       const r = await (take<Awaited<ReturnType<typeof ituLive.getNotifications>>>('notif') ?? ituLive.getNotifications());
       setItems(r.NotificationList ?? []);
       setUnread(r.CountUnread ?? 0);
-    } catch (e: any) { setError(e?.message ?? 'Bildirimler yüklenemedi'); }
+    } catch (e) { setError(humanError(e)); }
     setLoading(false);
   }, []);
 
   useEffect(() => { load(); }, [load]);
+  useQuiet(load);
   useEffect(() => { onUnread(unread); }, [unread, onUnread]);
 
   // Optimistic: flip locally, roll back if the server refuses.
@@ -177,7 +183,7 @@ export function NotificationsScreen({ onUnread }: { onUnread: (n: number) => voi
   };
   const markAll = async () => {
     try { await ituLive.markAllNotificationsRead(); setItems((xs) => xs.map((x) => ({ ...x, IsRead: true }))); setUnread(0); }
-    catch (e: any) { setError(e?.message ?? 'İşaretlenemedi'); }
+    catch (e) { setError(humanError(e)); }
   };
 
   return (
@@ -185,10 +191,10 @@ export function NotificationsScreen({ onUnread }: { onUnread: (n: number) => voi
       <Header title="Bildirimler" subtitle={unread ? `${unread} okunmamış` : undefined}>
         {unread > 0 && <Appbar.Action icon="email-open-multiple-outline" accessibilityLabel="Tümünü okundu işaretle" onPress={markAll} />}
       </Header>
-      <ScrollView refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}>
-        {error && <Banner visible actions={[{ label: 'Tekrar dene', onPress: load }]}>{error}</Banner>}
+      <ScrollView refreshControl={<RefreshControl refreshing={loading} onRefresh={() => load()} />}>
+        {error && <Banner visible actions={[{ label: 'Tekrar dene', onPress: () => load() }]}>{error}</Banner>}
         <ListGroup>{items.map((n) => (
-          <Accordion key={n.NotificationObjectId} title={n.Title.trim()} titleNumberOfLines={2}
+          <Accordion key={n.NotificationObjectId} title={(n.Title ?? '').trim() || 'Bildirim'} titleNumberOfLines={2}
             titleStyle={!n.IsRead && styles.unread} description={[courseOf(n), fmtDate(n.CreateDate)].filter(Boolean).join(' · ')}
             onPress={() => markRead(n)}
             left={(p) => <List.Icon {...p} icon={n.IsRead ? 'bell-outline' : 'bell-badge'} />}>

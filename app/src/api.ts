@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { getRandomBytes } from 'expo-crypto';
 import { unzlibSync, zipSync } from 'fflate';
-import { allowedUrl, izinDates, loginStep, loginTargetOk, extOf, findSeats, freeRooms, hasDigits, hiddenFields, isPdfHead, parseUploadRows, parseOdevPage, pdfHeadError, type UploadSlot, pdfLinks, pdfPages, type PickedFile, planUpload, type Seat, type NinovaFile, parseBoard, parseCourses, parseFiles, parseKart, parseTables, parseThread, parsePlans, orderPrograms, prettyPrereq, section, selectValues, submittedOnPage, type DebtDekont, debtDekont, type Table, type Thread, trDate, unescapeHtml, type YoklamaHafta } from './logic';
+import { allowedUrl, filePart, isoDay, isSitePage, izinDates, loginStep, loginTargetOk, extOf, findSeats, freeRooms, hasDigits, hiddenFields, isPdfHead, parseUploadRows, parseOdevPage, pdfHeadError, type UploadSlot, pdfLinks, pdfPages, type PickedFile, planUpload, type Seat, type NinovaFile, parseBoard, parseCourses, parseFiles, parseKart, parseTables, parseThread, parsePlans, orderPrograms, prettyPrereq, section, selectValues, submittedOnPage, type DebtDekont, debtDekont, type Table, type Thread, trDate, unescapeHtml, type YoklamaHafta } from './logic';
 import * as Sharing from 'expo-sharing';
 import { Directory, File, FileMode, Paths } from 'expo-file-system';
 
@@ -55,18 +55,25 @@ const LIVE = /^(GetShuttlePositionList|GetPersonNotificationList|GetCardBalanceL
 // Stale-while-revalidate: a cached read is returned at once and refreshed in the background; when the refresh differs,
 // listeners (useLoad) re-read silently. `force` (pull-to-refresh) skips the cache for the next reads.
 // `epoch` bumps on sign-out: a refresh that started before it must not write the old user's data back after the wipe.
-export const swr = { force: false, epoch: 0, listeners: new Set<() => void>(), pending: new Set<string>() };
+// `at`: when each key was last fetched. A key fetched under FRESH ms ago isn't fetched again: every notification makes all
+// mounted screens re-read their keys, and each re-read used to start a new request.
+export const swr = { force: false, epoch: 0, listeners: new Set<() => void>(), pending: new Set<string>(), at: new Map<string, number>() };
+const FRESH = 30e3;
+const isFresh = (k: string) => Date.now() - (swr.at.get(k) ?? 0) < FRESH;
 // Same idea for anything that isn't a plain API read (web scrapes): stored under `c:`, shown at once, refreshed quietly.
 export async function cached<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const force = swr.force, k = `c:${key}`, epoch = swr.epoch;
   const stored = await AsyncStorage.getItem(k).catch(() => null);
   const refresh = async () => {
     const d = await fn(), j = JSON.stringify(d);
-    if (j !== stored && epoch === swr.epoch) { AsyncStorage.setItem(k, j).catch(() => {}); if (stored) swr.listeners.forEach((f) => f()); }
+    if (epoch !== swr.epoch) return d;
+    swr.at.set(k, Date.now());
+    // Written before anyone is told: a listener that re-reads too early would keep showing the old copy.
+    if (j !== stored) { await AsyncStorage.setItem(k, j).catch(() => {}); if (stored) swr.listeners.forEach((f) => f()); }
     return d;
   };
   if (stored && !force) {
-    if (!swr.pending.has(k)) { swr.pending.add(k); refresh().catch(() => {}).finally(() => swr.pending.delete(k)); }
+    if (!swr.pending.has(k) && !isFresh(k)) { swr.pending.add(k); refresh().catch(() => {}).finally(() => swr.pending.delete(k)); }
     return JSON.parse(stored) as T;
   }
   try { return await refresh(); } catch (e) { if (stored) return JSON.parse(stored) as T; throw e; }
@@ -82,7 +89,7 @@ const NO_CACHE = /^(Login|Update|Delete|Save|Panic|YardimSubmit|YardimReply|Nino
 
 // Offline cache housekeeping at app start: past days' menus are never asked again; searches from older builds go too.
 export async function pruneCache() {
-  const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; // local, like the keys
+  const today = isoDay(new Date()); // local, like the keys
   const keys = await AsyncStorage.getAllKeys();
   await AsyncStorage.removeMany(keys.filter((k) => k.startsWith('api:SearchPerson')
     || (/^api:GetDailyFoodMenuByDate:Day=(\d{4}-\d\d-\d\d)/.exec(k)?.[1] ?? '9') < today));
@@ -122,12 +129,13 @@ export class ItuClient {
     };
     const stored = key ? await AsyncStorage.getItem(key).catch(() => null) : null;
     if (key && stored && !force && !LIVE.test(method)) {
-      if (!swr.pending.has(key)) {
+      if (!swr.pending.has(key) && !isFresh(key)) {
         swr.pending.add(key);
-        get().then((d) => {
+        get().then(async (d) => {
           if (d.StatusCode || epoch !== swr.epoch) return;
+          swr.at.set(key, Date.now());
           const j = JSON.stringify(d);
-          if (j !== stored) { AsyncStorage.setItem(key, j).catch(() => {}); swr.listeners.forEach((f) => f()); }
+          if (j !== stored) { await AsyncStorage.setItem(key, j).catch(() => {}); swr.listeners.forEach((f) => f()); }
         }).catch(() => {}).finally(() => swr.pending.delete(key));
       }
       return JSON.parse(stored) as T;
@@ -138,7 +146,12 @@ export class ItuClient {
     // A dead token comes back as StatusCode 1 "Invalid Token." (live 12-14) with null lists: an error, not "nothing here".
     // StatusCode 1 alone also means "no data" for some methods, so match the message.
     if (data.StatusCode && /invalid token/i.test(data.ResultMessage ?? '')) throw new Error('Oturum geçersiz: Ayarlar → Çıkış yap, sonra tekrar giriş yap');
-    if (key && !data.StatusCode && epoch === swr.epoch) AsyncStorage.setItem(key, JSON.stringify(data)).catch(() => {});
+    if (key && !data.StatusCode && epoch === swr.epoch) {
+      swr.at.set(key, Date.now());
+      const j = JSON.stringify(data), saved = AsyncStorage.setItem(key, j).catch(() => {});
+      // Only forced reads tell the other screens: LIVE ones change on every poll and would keep re-triggering themselves.
+      if (force && stored && j !== stored) saved.then(() => swr.listeners.forEach((f) => f()));
+    }
     return data;
   }
 
@@ -264,11 +277,12 @@ export async function restore(onRejected?: () => void): Promise<LoginSession | n
   ]);
   if (!creds) return null;
   const { userName, password } = JSON.parse(creds);
-  const relogin = () => ituLive.login(userName, password, sid).then((s) => apply(s, sid));
+  const epoch = swr.epoch; // signed out while the login was on its way: don't bring the old session back
+  const relogin = () => ituLive.login(userName, password, sid).then((s) => (epoch === swr.epoch ? apply(s, sid) : null));
   const saved: LoginSession | null = raw ? JSON.parse(raw) : null;
   if (saved) {
     // A refusal (not a network error) means the password changed: cached screens would look fine with old data, so say so.
-    relogin().catch((e) => { if (e?.rejected) onRejected?.(); });
+    relogin().catch((e) => { if (e?.rejected && epoch === swr.epoch) onRejected?.(); });
     return apply(saved, sid);
   }
   return relogin().catch(() => null);
@@ -290,6 +304,7 @@ export async function getCreds(): Promise<{ userName: string; password: string }
 
 export async function signOut() {
   swr.epoch++;
+  swr.at.clear();
   purgeCache(true);
   await Promise.all([K.creds, K.session].map((k) => SecureStore.deleteItemAsync(k)));
   // Personal data cached for offline use and the notification state go too.
@@ -322,9 +337,19 @@ export async function page(url: string, init: RequestInit = {}) {
     finally { clearTimeout(t); }
   };
   const upload = init.body instanceof FormData;
-  const res = await send(!upload).catch((e) => { if (init.body) throw e; return send(true); })
-    .catch(() => { throw new Error('Bağlantı zaman aşımına uğradı, tekrar dene'); });
+  const res = await send(!upload).catch((e) => { if (init.body) throw e; return send(true); }); // humanError words it for the user
   return { res, url: res.url };
+}
+
+// shortcut: the whole file goes through memory; Ninova caps a submission at 50 MB, stream it if a site ever allows more.
+const attach = (fd: FormData, field: string, file: PickedFile) => fd.append(field, filePart(file, () => new File(file.uri).bytes()) as any);
+
+// GET a page of a logged-in site, or throw (see isSitePage).
+async function sitePage(url: string, site: string) {
+  const { res, url: at } = await page(url);
+  const html = await res.text();
+  if (!res.ok || !isSitePage(html, at, new URL(url).host)) throw new Error(`${site} sayfası açılmadı, tekrar dene`);
+  return html;
 }
 
 const post = (url: string, f: Record<string, string>) =>
@@ -400,15 +425,13 @@ function parseMali(html: string) {
     dekontlar: pick(parseTables(section(html, 'Onay Bekleyen Dekontlar')), 'Dekont No'),
   };
 }
-const getMali = async () => (await page(maliURL)).res.text();
+const portalHtml = (url: string) => sitePage(url, 'Portal');
+const getMali = () => portalHtml(maliURL);
 
 export const getYurt = (): Promise<YurtData> => cached('yurt', getYurtLive);
 async function getYurtLive(): Promise<YurtData> {
   await ensureSession();
-  const [mali, izin] = await Promise.all([
-    getMali(),
-    page(`${portalBASE}/apps/yurt/yurt-bilgileri/izin-bilgileri.aspx`).then((p) => p.res.text()),
-  ]);
+  const [mali, izin] = await Promise.all([getMali(), izinList()]);
   const it = parseTables(izin);
   return {
     ...parseMali(mali),
@@ -421,12 +444,12 @@ async function getYurtLive(): Promise<YurtData> {
 // Leave request (izin talebi). Types are the portal's dropdown values; 3 Raporlu needs a report file, 5 İdari İzin takes an optional one.
 export const IZIN_TYPES = [['2', 'Evci İzni'], ['3', 'Raporlu'], ['5', 'İdari İzin'], ['4', 'Yoklama İzni']] as const;
 const izinURL = (poolId: string) => `${portalBASE}/apps/yurt/basvuru/izin-talebi-olustur.aspx?assignmentPoolId=${encodeURIComponent(poolId)}`;
-const izinList = () => page(`${portalBASE}/apps/yurt/yurt-bilgileri/izin-bilgileri.aspx`).then((p) => p.res.text());
+const izinList = () => portalHtml(`${portalBASE}/apps/yurt/yurt-bilgileri/izin-bilgileri.aspx`);
 const pendingIds = (html: string) => [...html.matchAll(/cancelVacationDemand\('(\d+)'/g)].map((m) => m[1]);
 const postForm = (url: string, f: Record<string, string>, file?: { uri: string; name: string; mimeType?: string }) => {
   const fd = new FormData();
   for (const [k, v] of Object.entries(f)) fd.append(k, v);
-  if (file) fd.append('fileUploadSaglikBelgesi', { uri: file.uri, name: file.name, type: file.mimeType ?? 'application/octet-stream' } as any); // RN file part
+  if (file) attach(fd, 'fileUploadSaglikBelgesi', file);
   return page(url, { method: 'POST', body: fd, headers: { Origin: portalBASE, Referer: url } }).then((p) => p.res.text());
 };
 // Captured 12-16: picking the type autoposts (the server resets the dates and adds the file input), then "Kaydet" posts the
@@ -438,7 +461,7 @@ export async function createIzin(poolId: string, r: { type: string; desc: string
   const url = izinURL(poolId);
   const before = pendingIds(await izinList());
   const base = { DropDownListVacationTypes: r.type, TextBoxDescription: r.desc, ...izinDates('Start', r.start), ...izinDates('End', r.end) };
-  const step = await postForm(url, { ...hiddenFields(await (await page(url)).res.text()), ...base, __EVENTTARGET: 'DropDownListVacationTypes' });
+  const step = await postForm(url, { ...hiddenFields(await portalHtml(url)), ...base, __EVENTTARGET: 'DropDownListVacationTypes' });
   if (!/btnCreateDormSubDemand/.test(step)) throw new Error('Portal izin formunu açmadı');
   const sent = await postForm(url, { ...hiddenFields(step), ...base, __EVENTTARGET: '', btnCreateDormSubDemand: 'Kaydet' }, r.file).then(() => null, (e) => e);
   const now = await izinList().then(pendingIds, () => { throw new Error('Gönderim doğrulanamadı, Yurt ekranını yenileyip bak'); });
@@ -450,7 +473,7 @@ export async function createIzin(poolId: string, r: { type: string; desc: string
 export async function cancelIzin(poolId: string, id: string) {
   await ensureSession();
   const url = `${portalBASE}/apps/yurt/basvuru/izin-talebi-geri-cek.aspx?assignmentPoolId=${encodeURIComponent(poolId)}&SubDemandObjectId=${encodeURIComponent(id)}`;
-  const html = await (await page(url)).res.text();
+  const html = await portalHtml(url);
   if (!/id="btnEvet"/.test(html) || /btnEvet"[^>]*disabled/.test(html)) throw new Error('Bu talep artık geri çekilemez, Yurt ekranını yenile');
   const sent = await postForm(url, { ...hiddenFields(html), __EVENTTARGET: '', btnEvet: 'Evet, Sil' }).then(() => null, (e) => e);
   const left = await izinList().then(pendingIds, () => { throw new Error('Durum doğrulanamadı, Yurt ekranını yenileyip bak'); });
@@ -480,11 +503,8 @@ export async function openDekont(doc: string) {
   }
   if (!bytes) bytes = new Uint8Array(await res.arrayBuffer());
   const mime = type.split(';')[0].trim() || 'application/octet-stream';
-  const cd = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(res.headers.get('content-disposition') ?? '')?.[1];
   const ext = ({ 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png' } as Record<string, string>)[mime] ?? 'bin';
-  let name = `dekont-${doc}.${ext}`;
-  if (cd) { try { name = decodeURIComponent(cd); } catch { name = cd; } }
-  await saveAndShare(name, bytes, mime);
+  await saveAndShare(serverName(res) ?? `dekont-${doc}.${ext}`, bytes, mime);
 }
 
 // Dekont (payment receipt) upload for one debt, found by its assessment id (`key`), never by row position.
@@ -500,7 +520,7 @@ export async function uploadDekont(key: string, file: { uri: string; name: strin
   if (!row.field) throw new Error('Bu borç için dekont yükleme kapalı');
   const fd = new FormData();
   for (const [k, v] of Object.entries({ ...hiddenFields(html), ...selectValues(html), __EVENTTARGET: '', __EVENTARGUMENT: '', __LASTFOCUS: '' })) fd.append(k, v);
-  fd.append(row.field, { uri: file.uri, name: file.name, type: file.mimeType ?? 'application/octet-stream' } as any); // RN file part
+  attach(fd, row.field, file);
   const sent = await page(maliURL, { method: 'POST', body: fd, headers: { Origin: portalBASE, Referer: maliURL } }).then(() => null, (e) => e);
   const now = await getMali().then((h) => parseMali(h).borcDekont.find((d) => d.key === key), () => { throw new Error('Yükleme durumu doğrulanamadı, Yurt ekranını yenileyip bak'); });
   if (now?.doc) return;
@@ -659,8 +679,15 @@ export function purgeCache(all = false) {
   try { walk(new Directory(Paths.cache)); } catch { /* cache dir unreadable */ }
 }
 
+const safeName = (s: string) => s.replace(/[\\/:*?"<>|]/g, '_');
+// The file name the server sends (Content-Disposition), if any.
+function serverName(res: Response) {
+  const n = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(res.headers.get('content-disposition') ?? '')?.[1];
+  try { return n && decodeURIComponent(n); } catch { return n; }
+}
+
 export async function saveAndShare(name: string, bytes: Uint8Array, mime: string) {
-  const f = new File(Paths.cache, name.replace(/[\\/:*?"<>|]/g, '_'));
+  const f = new File(Paths.cache, safeName(name));
   f.create({ overwrite: true });
   await f.write(bytes);
   await Sharing.shareAsync(f.uri, { mimeType: mime, dialogTitle: name });
@@ -681,18 +708,14 @@ export async function openResourceFile(o: Odev, file: Odev['DosyaList'][number])
 // Dosyalar" table (what the submission must contain). If the page can't be read, fall back to the feed's description.
 export async function odevDetails(o: Odev): Promise<{ description: string; slots: UploadSlot[] | null }> {
   try {
-    await ensureWebSession();
-    const d = parseOdevPage(await (await page(ninovaBASE + odevPath(o))).res.text());
+    const d = parseOdevPage(await ninovaHtml(odevPath(o)));
     return { description: d.description || (o as { OdevAciklama?: string }).OdevAciklama || '', slots: d.slots };
   } catch { return { description: (o as { OdevAciklama?: string }).OdevAciklama ?? '', slots: null }; }
 }
 
 // 2. The files you submitted, as Ninova's zip ("Yüklediğiniz ödev dosyalarını indirin").
 export async function downloadSubmitted(o: Odev) {
-  await ensureWebSession();
-  const url = ninovaBASE + odevPath(o);
-  const p = await page(url);
-  const html = await p.res.text();
+  const url = ninovaBASE + odevPath(o), html = await ninovaHtml(odevPath(o));
   if (!/lbOdevDosyalar/.test(html)) throw new Error('Bu ödeve henüz dosya yüklememişsin');
   const r = await page(url, {
     method: 'POST',
@@ -706,16 +729,13 @@ export async function downloadSubmitted(o: Odev) {
 
 // Is this assignment already uploaded? One GET of its page. Throws on any failure (caller keeps the reminder).
 export async function isSubmitted(o: Odev) {
-  await ensureWebSession();
-  return submittedOnPage(await (await page(ninovaBASE + odevPath(o))).res.text());
+  return submittedOnPage(await ninovaHtml(odevPath(o)));
 }
 
 // 3. Upload a submission (web only; the official app can't). REPLACES the previous submission.
 // Several files go on the form's file rows in order (one $fuUpload input per row); a single file behaves as before.
 export async function uploadSubmission(o: Odev, files: PickedFile[]) {
-  await ensureWebSession();
-  const url = `${ninovaBASE}${odevPath(o)}/OdevGonder`;
-  const html = await (await page(url)).res.text();
+  const path = `${odevPath(o)}/OdevGonder`, url = ninovaBASE + path, html = await ninovaHtml(path);
   const plan = planUpload(parseUploadRows(html), files);
   for (const { file } of plan) { // PDF signature check before anything is sent
     if (extOf(file.name) !== 'pdf') continue;
@@ -727,7 +747,7 @@ export async function uploadSubmission(o: Odev, files: PickedFile[]) {
   }
   const fd = new FormData();
   for (const [k, v] of Object.entries({ ...hiddenFields(html), __EVENTTARGET: 'ctl00$ContentPlaceHolder1$lbEkle', __EVENTARGUMENT: '' })) fd.append(k, v);
-  for (const { row, file } of plan) fd.append(row.field, { uri: file.uri, name: file.name, type: file.mimeType ?? 'application/octet-stream' } as any); // RN file part
+  for (const { row, file } of plan) attach(fd, row.field, file);
   const r = await page(url, { method: 'POST', body: fd });
   if (!/uyari-yesil/.test(await r.res.text())) throw new Error('Ninova yüklemeyi onaylamadı (dosya türünü kontrol et)');
 }
@@ -761,14 +781,15 @@ export async function findExamSeat(url: string, no: string): Promise<SeatResult[
 }
 
 // 4. Course files ("Ders Dosyaları"), scraped from the web (mobile NinovaGetirDosyalar returns empty).
-// A Ninova page that isn't a real page (maintenance/error text, login) would parse as "no courses/files" and `cached`
-// would store that over the good copy. Every real Ninova page is a WebForms page, so require a <form>.
+// Every Ninova page read goes through here (see sitePage). A page that didn't open also drops the remembered session, so
+// "tekrar dene" logs in again instead of trusting it for the rest of the 5 minutes.
 async function ninovaHtml(path: string) {
   await ensureWebSession();
-  const { res, url } = await page(ninovaBASE + path);
-  const html = await res.text();
-  if (!res.ok || /girisv3|tbPassword/.test(url + html.slice(0, 2000)) || !/<form[\s>]/i.test(html)) throw new Error('Ninova sayfası açılmadı, tekrar dene');
-  return html;
+  try {
+    const html = await sitePage(ninovaBASE + path, 'Ninova');
+    if (/girisv3/.test(html.slice(0, 2000))) throw new Error('Ninova oturumu açılamadı, tekrar dene'); // a hop to the login site
+    return html;
+  } catch (e) { ninovaAt = 0; throw e; }
 }
 
 export const listCourses = () => cached('ninova:courses', async () => parseCourses(await ninovaHtml('/Kampus1')));
@@ -807,11 +828,8 @@ async function fetchNinovaFile(f: NinovaFile): Promise<Fetched> {
     return { rows: parseFiles(html) };
   }
   // Prefer the server's filename (has the real extension, e.g. .html/.pdf); the listing name often has none.
-  const cd = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disp)?.[1];
-  let name = f.name;
-  if (cd) { try { name = decodeURIComponent(cd); } catch { name = cd; } }
   // shortcut: whole file in memory; fine for course PDFs, stream to disk if 100MB+ files show up.
-  return { name, bytes: new Uint8Array(await res.arrayBuffer()), mime: type.split(';')[0] || 'application/octet-stream' };
+  return { name: serverName(res) ?? f.name, bytes: new Uint8Array(await res.arrayBuffer()), mime: type.split(';')[0] || 'application/octet-stream' };
 }
 
 // Files are shared; folders return their rows.
@@ -839,8 +857,8 @@ export async function zipNinovaFiles(items: NinovaFile[], zipName: string) {
     for (let i = 0; i < list.length; i += 4) await Promise.all(list.slice(i, i + 4).map(async (f) => {
       if (Object.keys(out).length >= MAX_ZIP) throw new Error(`En fazla ${MAX_ZIP} dosya indirilebilir, daha az seç`);
       const r = await fetchNinovaFile(f);
-      if ('rows' in r) return add(r.rows, `${dir}${f.name.replace(/[\\/:*?"<>|]/g, '_')}/`);
-      let n = `${dir}${r.name.replace(/[\\/:*?"<>|]/g, '_')}`;
+      if ('rows' in r) return add(r.rows, `${dir}${safeName(f.name)}/`);
+      let n = `${dir}${safeName(r.name)}`;
       for (let k = 2; out[n]; k++) n = n.replace(/(\.[^./]+)?$/, ` (${k})$1`); // same name twice
       if ((total += r.bytes.length) > MAX_ZIP_BYTES) throw new Error(`Toplam boyut ${MAX_ZIP_BYTES >> 20} MB'ı aşıyor, daha az dosya seç`);
       out[n] = r.bytes;
@@ -848,43 +866,44 @@ export async function zipNinovaFiles(items: NinovaFile[], zipName: string) {
   };
   await add(items, '');
   if (!Object.keys(out).length) throw new Error('İndirilecek dosya yok');
-  await saveAndShare(`${zipName.replace(/[\\/:*?"<>|]/g, '_')}.zip`, zipSync(out, { level: 0 }), 'application/zip');
+  await saveAndShare(`${zipName}.zip`, zipSync(out, { level: 0 }), 'application/zip');
 }
 
 // 5. Message boards ("Mesaj Panosu"), scraped per course: the mobile feed (GetNinovaSinif) only returns your own posts.
 export type BoardThread = Thread & { code: string; ts: number };
 // Boards that didn't load come back in `failed` (course codes), so the screen says so instead of silently missing them.
 export async function listBoard(): Promise<{ threads: BoardThread[]; failed: string[] }> {
-  const courses = await listCourses();
-  const failed: string[] = [];
-  const boards = await Promise.all(courses.map(async (c) => {
-    const code = c.code || c.label;
-    try {
-      const { res, url } = await page(`${ninovaBASE}${c.path}/MesajPanosu`);
-      if (!res.ok || /girisv3|Login\.aspx/i.test(url)) throw new Error(code);
-      return parseBoard(await res.text()).map((t) => ({ ...t, code, ts: trDate(t.date) }));
-    } catch { failed.push(code); return []; }
-  }));
-  return { threads: boards.flat().sort((a, b) => b.ts - a.ts), failed: [...new Set(failed)] }; // newest first across all courses
+  const courses = await listCourses(); // may come from the cache, so it doesn't prove there is a session
+  await ensureWebSession();
+  const failed: string[] = [], threads: BoardThread[] = [];
+  // 4 at a time: Android runs 5 requests per host, and a queued one would use up its 15 s waiting.
+  for (let i = 0; i < courses.length; i += 4) {
+    let err: unknown;
+    await Promise.all(courses.slice(i, i + 4).map(async (c) => {
+      const code = c.code || c.label;
+      try { threads.push(...parseBoard(await ninovaHtml(`${c.path}/MesajPanosu`)).map((t) => ({ ...t, code, ts: trDate(t.date) }))); }
+      catch (e) { failed.push(code); err = e; }
+    }));
+    if (failed.length === Math.min(i + 4, courses.length)) throw err; // not one board opened: Ninova is down, don't walk the rest
+  }
+  return { threads: threads.sort((a, b) => b.ts - a.ts), failed: [...new Set(failed)] }; // newest first across all courses
 }
 
 export async function getThread(href: string) {
-  await ensureWebSession();
-  return parseThread(await (await page(ninovaBASE + href)).res.text());
+  return parseThread(await ninovaHtml(href));
 }
 
 // Board postbacks (plain WebForms, no __EVENTVALIDATION). These are visible to the whole class.
-async function boardPostback(url: string, target: string, fields: Record<string, string>) {
-  await ensureWebSession();
-  const html = await (await page(url)).res.text();
+async function boardPostback(path: string, target: string, fields: Record<string, string>) {
+  const html = await ninovaHtml(path);
   if (!Object.keys(fields).every((k) => html.includes(`name="${k}"`))) throw new Error('Bu panoya yazılamıyor');
-  const { res } = await page(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+  const { res } = await page(ninovaBASE + path, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: formBody({ ...hiddenFields(html), ...fields, __EVENTTARGET: target, __EVENTARGUMENT: '' }) });
   return { before: html, after: await res.text() };
 }
 
 export async function replyThread(href: string, text: string) {
-  const { before, after } = await boardPostback(ninovaBASE + href, 'ctl00$ContentPlaceHolder1$lbMesajEkle',
+  const { before, after } = await boardPostback(href, 'ctl00$ContentPlaceHolder1$lbMesajEkle',
     { ctl00$ContentPlaceHolder1$txtMesaj: text });
   const posts = parseThread(after);
   if (posts.length <= parseThread(before).length) throw new Error('Ninova mesajı kaydetmedi');
@@ -892,10 +911,10 @@ export async function replyThread(href: string, text: string) {
 }
 
 export async function newThread(coursePath: string, title: string, text: string) {
-  const url = `${ninovaBASE}${coursePath}/MesajPanosu`;
-  await boardPostback(url, 'ctl00$ContentPlaceHolder1$lbEkle',
+  const path = `${coursePath}/MesajPanosu`;
+  await boardPostback(path, 'ctl00$ContentPlaceHolder1$lbEkle',
     { ctl00$ContentPlaceHolder1$txtBaslik: title, ctl00$ContentPlaceHolder1$txtIcerik: text });
-  const board = parseBoard(await (await page(url)).res.text());
+  const board = parseBoard(await ninovaHtml(path));
   if (!board.some((t) => t.title.trim() === title.trim())) throw new Error('Ninova konuyu kaydetmedi');
 }
 
@@ -907,7 +926,18 @@ export async function newThread(coursePath: string, title: string, text: string)
 const ituhelperioBASE = 'https://raw.githubusercontent.com/itu-helper/data/refs/heads/main';
 const DAY = 24 * 60 * 60 * 1000;
 
-async function psv(name: string): Promise<string[][]> {
+// Parsed rows stay in memory for an hour: one prerequisite search reads courses.psv 16 times.
+const psvMem = new Map<string, { t: number; rows: Promise<string[][]> }>();
+function psv(name: string) {
+  const m = psvMem.get(name);
+  if (m && Date.now() - m.t < 3600e3) return m.rows;
+  const rows = loadPsv(name);
+  psvMem.set(name, { t: Date.now(), rows });
+  rows.catch(() => psvMem.delete(name));
+  return rows;
+}
+
+async function loadPsv(name: string): Promise<string[][]> {
   const key = `ituhelper:${name}`;
   const cached = await AsyncStorage.getItem(key).catch(() => null);
   const old = cached ? JSON.parse(cached) : null;
@@ -916,7 +946,9 @@ async function psv(name: string): Promise<string[][]> {
   const r = await fetch(`${ituhelperioBASE}/${name}`).catch(() => null);
   if (!r?.ok) { if (old) return old.rows; throw new Error('Ders verisi indirilemedi, tekrar dene'); }
   const text = await r.text();
-  const rows = text.split('\n').filter(Boolean).map((l) => l.split('|').map((c) => c.trim()));
+  // Android can't read back a stored value over 2 MB, and courses.psv is 4 MB because of its descriptions (column 7): drop them.
+  const cols = name === 'courses.psv' ? 6 : undefined;
+  const rows = text.split('\n').filter(Boolean).map((l) => l.split('|', cols).map((c) => c.trim()));
   AsyncStorage.setItem(key, JSON.stringify({ t: Date.now(), rows })).catch(() => {});
   return rows;
 }
@@ -944,8 +976,9 @@ export async function searchCourses(query: string): Promise<CatalogCourse[]> {
 // Courses that list `code` among their prerequisites ("bu ders neyi açar").
 export async function unlocks(code: string): Promise<string[]> {
   const re = new RegExp(`(^|[^A-Z0-9])${code.replace(/\s+/g, ' ')}( |$)`);
+  const no = code.split(/\s+/).pop()!; // cheap check first: prettyPrereq on all 11 000 courses is slow
   const out = new Set<string>();
-  for (const [c, , , , , prereq] of await psv('courses.psv')) if (prereq && re.test(prettyPrereq(prereq))) out.add(c);
+  for (const [c, , , , , prereq] of await psv('courses.psv')) if (prereq?.includes(no) && re.test(prettyPrereq(prereq))) out.add(c);
   return [...out].sort();
 }
 

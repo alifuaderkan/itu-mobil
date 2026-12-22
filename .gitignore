@@ -3,3 +3,7 @@
 re/
 # Personal test files (homework PDFs)
 uploads/
+# Local graphify knowledge graph (rebuilt by `graphify update .` and the git hooks)
+graphify-out/
+# Machine-local Claude Code hooks (absolute paths to this VDS)
+.claude/
