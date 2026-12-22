@@ -3,7 +3,7 @@ import * as BackgroundTask from 'expo-background-task';
 import * as Notifications from 'expo-notifications';
 import * as TaskManager from 'expo-task-manager';
 import { isSubmitted, ituLive, kepler, loadSaved, type Notification } from './api';
-import { type Checked, cleanText, diff, fmtDate, type Item, odevOpen, odevToCheck, parseDate, pruneChecked, take } from './logic';
+import { type Checked, cleanText, diff, fmtDate, type Item, odevOpen, notifText, odevToCheck, parseDate, pruneChecked, take } from './logic';
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Appbar, Banner, Chip, List, Text } from 'react-native-paper';
@@ -196,7 +196,7 @@ export function NotificationsScreen({ onUnread }: { onUnread: (n: number) => voi
               {!!n.ApplicationName && (
                 <Chip compact style={[styles.chip, { backgroundColor: n.ApplicationTagColor }]} textStyle={styles.chipText}>{n.ApplicationName}</Chip>
               )}
-              <LinkText>{cleanText(n.ContentText)}</LinkText>
+              <LinkText>{cleanText(notifText(n.ContentText))}</LinkText>
             </View>
           </Accordion>
         ))}</ListGroup>

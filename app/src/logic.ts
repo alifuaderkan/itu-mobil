@@ -56,9 +56,18 @@ export const rankedUsage = (u: Usage) => Object.entries(u).sort((a, b) => b[1] -
 // Pure HTML helpers for ITU's server-rendered pages (no RN imports, so they can be unit-checked in Node).
 
 // girisv3 encodes hidden values as entities (e.g. hfAppName "Öğrenci&#32;…"); sending them raw → Error.aspx.
-export const unescapeHtml = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|amp|quot|lt|gt|apos|nbsp);/gi, (_, e: string) =>
-  e[0] === '#' ? String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : +e.slice(1))
-  : { amp: '&', quot: '"', lt: '<', gt: '>', apos: "'", nbsp: ' ' }[e.toLowerCase()]!);
+const ENTITIES: Record<string, string> = { amp: '&', quot: '"', lt: '<', gt: '>', apos: "'", nbsp: ' ', ouml: 'ö', Ouml: 'Ö', uuml: 'ü', Uuml: 'Ü', ccedil: 'ç', Ccedil: 'Ç',
+  gbreve: 'ğ', Gbreve: 'Ğ', scedil: 'ş', Scedil: 'Ş', imath: 'ı', Idot: 'İ', ldquo: '“', rdquo: '”', lsquo: '‘', rsquo: '’', ndash: '–', mdash: '—', hellip: '…', bull: '•' };
+export const unescapeHtml = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) =>
+  e[0] === '#' ? String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : +e.slice(1)) : ENTITIES[e] ?? ENTITIES[e.toLowerCase()] ?? m);
+
+// Portal notifications arrive as a whole HTML page with JSON-escaped quotes (and cut mid-tag in the list view).
+export const notifText = (s: string) => {
+  if (!/<(?:html|p|br|div|h\d)\b/i.test(s ?? '')) return s ?? '';
+  return unescapeHtml(s.replace(/\\"/g, '"').replace(/<(head|style|script)\b[\s\S]*?<\/\1>/gi, '')
+    .replace(/<br\s*\/?>|<\/(?:p|div|h\d|li|tr)>/gi, '\n').replace(/<li\b[^>]*>/gi, '• ').replace(/<[^>]*>?$|<[^>]*>/g, ''))
+    .split('\n').map((x) => x.trim()).join('\n');
+};
 
 export function hiddenFields(html: string) {
   const out: Record<string, string> = {};
