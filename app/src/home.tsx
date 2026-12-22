@@ -1,5 +1,5 @@
 import { type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
-import { Alert, Dimensions, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
+import { Alert, BackHandler, Dimensions, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Avatar, Banner, Button, Card, Dialog, HelperText, Icon, IconButton, List, Portal, Text, TextInput, useTheme } from 'react-native-paper';
 import type { WebViewProps } from 'react-native-webview';
@@ -497,6 +497,12 @@ export function ServicesSheet({ open, onClose, go, who }: { open: boolean; onClo
       p.value = withTiming(0, { duration: 250, easing: Easing.bezier(0.3, 0, 0.8, 0.15) }, (fin) => { if (fin) runOnJS(done)(); });
     }
     return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { onClose(); return true; });
+    return () => sub.remove();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
   const scrimStyle = useAnimatedStyle(() => ({ opacity: p.value * 0.5 }));

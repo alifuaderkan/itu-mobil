@@ -15,34 +15,44 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { BackCtx, BarInset, DrawerCtx, EMPHASIZED_RN, type Hue, haptic, humanError, Kitty, ModuleIcon, screenEnter } from './ui';
 import { bumpUsage, isoDay, prefetch, rankedUsage, type Usage } from './logic';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { createMaterial3Theme, type Material3Scheme, useMaterial3Theme } from '@pchmn/expo-material3-theme';
+import { createMaterial3Theme, getMaterial3Theme, isDynamicThemeSupported, type Material3Scheme } from '@pchmn/expo-material3-theme';
 import { StatusBar } from 'expo-status-bar';
 
 // ─── theme ───────────────────────────────────────────────────────────────────────────────────────────────
-// ITU brand blue as the Material 3 seed/primary (also the fallback for dynamic color).
-export const ITU_SEED = '#004B93';
-const ITU = ITU_SEED;
+// ITU brand blue: the Material 3 seed of the İTÜ palette and the fallback for dynamic color.
+const ITU_SEED = '#004B93';
 
-// Fixed theme = full tonal palette from ITU blue, with a warm orange tertiary so tiles/accents aren't all blue.
-const itu = createMaterial3Theme(ITU), warm = createMaterial3Theme('#F4511E', { colorFidelity: true });
-const withWarm = (s: Material3Scheme, w: Material3Scheme) => ({ ...s, tertiary: w.primary, onTertiary: w.onPrimary, tertiaryContainer: w.primaryContainer, onTertiaryContainer: w.onPrimaryContainer });
+// Color choices (Ayarlar › Görünüm), for the normal and the cat look. `seed` grows into a full tonal palette; `accent` becomes
+// the tertiary color, so tiles aren't all one hue. No seed = Material You (the phone's wallpaper colors).
+// `true` keeps a muted seed muted (M3 would turn brown into orange and gray into blue).
+export const PALETTES: [key: string, title: string, seed?: string, accent?: string, muted?: boolean][] = [
+  ['dynamic', isDynamicThemeSupported ? 'Material You' : 'Material'], ['itu', 'İTÜ', ITU_SEED, '#F4511E'],
+  ['civit', 'Çivit', '#3F51B5', '#FFB300'], ['turkuaz', 'Turkuaz', '#00838F', '#FF7043'],
+  ['custom', 'Zümrüt', '#0E7C66', '#E0A100'], ['orman', 'Orman', '#2E7D32', '#F9A825'],
+  ['zeytin', 'Zeytin', '#6B7F1E', '#C0562B'], ['bal', 'Bal', '#C99700', '#00796B'],
+  ['ginger', 'Zencefil', '#E8833A', '#616134'], ['kahve', 'Kahve', '#795548', '#00897B', true],
+  ['nar', 'Nar', '#C62828', '#00838F'], ['gul', 'Gül', '#C2185B', '#F9A825'],
+  ['fusya', 'Fuşya', '#D81B8C', '#5E35B1'], ['murdum', 'Mürdüm', '#8E24AA', '#F9A825'],
+  ['lavanta', 'Lavanta', '#7E57C2', '#E91E63'], ['grafit', 'Grafit', '#546E7A', '#FF7043', true],
+];
 
-export const lightTheme = {
-  ...MD3LightTheme,
-  colors: { ...MD3LightTheme.colors, ...withWarm(itu.light, warm.light), primary: ITU },
-};
-
-// Own palette ("Özel"): emerald seed + amber tertiary, generated light and dark variants.
-const emerald = createMaterial3Theme('#0E7C66'), amber = createMaterial3Theme('#E0A100', { colorFidelity: true });
-const ownTheme = (dark: boolean) => ({ ...(dark ? MD3DarkTheme : MD3LightTheme), colors: { ...(dark ? MD3DarkTheme : MD3LightTheme).colors, ...withWarm(dark ? emerald.dark : emerald.light, dark ? amber.dark : amber.light) } });
-
-// Cat mode palette (warm ginger), see Kitty.
-const ginger = createMaterial3Theme('#E8833A');
-
-export const darkTheme = {
-  ...MD3DarkTheme,
-  colors: { ...MD3DarkTheme.colors, ...withWarm(itu.dark, warm.dark) },
-};
+// Built on first use and kept: generating a palette is slow enough on a phone to notice when done for all of them.
+const schemes = new Map<string, { light: Material3Scheme; dark: Material3Scheme }>();
+export function schemeOf(key: string) {
+  const [k, , seed, accent, muted] = PALETTES.find((p) => p[0] === key) ?? PALETTES[0];
+  let s = schemes.get(k);
+  if (!s) {
+    s = seed ? createMaterial3Theme(seed, { colorFidelity: muted }) : getMaterial3Theme(ITU_SEED);
+    if (accent) {
+      const a = createMaterial3Theme(accent, { colorFidelity: true });
+      const add = (x: Material3Scheme, w: Material3Scheme) => ({ ...x, tertiary: w.primary, onTertiary: w.onPrimary, tertiaryContainer: w.primaryContainer, onTertiaryContainer: w.onPrimaryContainer });
+      s = { light: add(s.light, a.light), dark: add(s.dark, a.dark) };
+    }
+    if (k === 'itu') s.light.primary = ITU_SEED; // the exact brand blue
+    schemes.set(k, s);
+  }
+  return s;
+}
 
 // ─── LoginScreen ─────────────────────────────────────────────────────────────────────────────────────────
 // First thing a student sees: brand mark, one sentence on what happens to the password, two fields, one big button.
@@ -249,14 +259,13 @@ export function MainTabs({ session, onSignOut }: { session: LoginSession; onSign
   const ctx: Ctx = { session, setUnread, onSignOut, go, gno, unread };
   // Leave a sheet-only module for the last bottom tab (header arrow and Android back).
   const goBack = () => { back.current = true; setCurrent(tabs.includes(lastTab) ? lastTab : tabs[0]); };
+  // Registered once, so whatever opens later (the services sheet, a settings page, a WebModal) gets the back press first.
+  const onBack = useRef<() => boolean>(() => false);
+  onBack.current = () => { if (tabIndex >= 0) return false; goBack(); return true; };
   useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (open) { setOpen(false); return true; }
-      if (tabIndex < 0) { goBack(); return true; }
-      return false;
-    });
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => onBack.current());
     return () => sub.remove();
-  }, [open, tabIndex, lastTab, tabs.join()]);
+  }, []);
 
   return (
     <DrawerCtx.Provider value={() => setOpen(true)}>
@@ -294,8 +303,6 @@ const mainTabsStyles = StyleSheet.create({ flex: { flex: 1 }, // zIndex: Paper p
 export function App() {
   const system = useColorScheme();
   const [session, setSession] = useState<LoginSession | null | undefined>(undefined); // undefined = restoring
-  // Material You: the phone's wallpaper palette on Android 12+, else a palette generated from ITU blue.
-  const { theme: m3 } = useMaterial3Theme({ fallbackSourceColor: ITU_SEED });
 
   const [rejected, setRejected] = useState(false); // saved password refused: cached screens would show old data silently
   useEffect(() => { restore(() => setRejected(true)).then(setSession, () => setSession(null)); }, []);
@@ -305,13 +312,8 @@ export function App() {
     <SafeAreaProvider>
       <SettingsProvider>{(settings) => {
         const dark = settings.theme === 'system' ? system === 'dark' : settings.theme === 'dark';
-        // Palette: Material You (device) | fixed ITU | own emerald. Keep Paper's extra keys (elevation…).
-        const kitty = settings.kitty;
-        const theme = kitty ? (dark ? { ...MD3DarkTheme, colors: { ...MD3DarkTheme.colors, ...ginger.dark } } : { ...MD3LightTheme, colors: { ...MD3LightTheme.colors, ...ginger.light } })
-          : settings.palette === 'custom' ? ownTheme(dark)
-          : settings.palette === 'dynamic'
-          ? (dark ? { ...MD3DarkTheme, colors: { ...MD3DarkTheme.colors, ...m3.dark } } : { ...MD3LightTheme, colors: { ...MD3LightTheme.colors, ...m3.light } })
-          : (dark ? darkTheme : lightTheme);
+        const kitty = settings.kitty, base = dark ? MD3DarkTheme : MD3LightTheme; // Paper's extra keys stay
+        const theme = { ...base, colors: { ...base.colors, ...schemeOf(kitty ? settings.kittyPalette : settings.palette)[dark ? 'dark' : 'light'] } };
         return (
       <Kitty.Provider value={kitty}>
       <PaperProvider theme={{ ...theme, roundness: 6 }}>

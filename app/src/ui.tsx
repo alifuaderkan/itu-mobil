@@ -103,7 +103,7 @@ export const ModuleIcon = createContext<{ icon: string; hue: Hue } | undefined>(
 const SEEDS = { blue: '#1E88E5', teal: '#00897B', green: '#43A047', amber: '#FFB300', orange: '#F4511E', red: '#E53935', pink: '#D81B60', purple: '#8E24AA', indigo: '#3949AB' };
 export type Hue = keyof typeof SEEDS;
 type Pal = Record<Hue, { light: Material3Scheme; dark: Material3Scheme }>;
-const PALS = new Map<string, Pal>(); // per source color; only a couple ever exist (light/dark primary)
+const PALS = new Map<string, Pal>(); // per source color: light and dark primary of each palette the user tries
 function palette(source: string) {
   let p = PALS.get(source);
   if (!p) {

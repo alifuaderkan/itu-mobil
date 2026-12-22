@@ -6,44 +6,16 @@ import * as IntentLauncher from 'expo-intent-launcher';
 import { File, Paths } from 'expo-file-system';
 import { getContentUriAsync } from 'expo-file-system/legacy';
 import * as Network from 'expo-network';
-import { Alert, Animated as RNAnimated, Easing as RNEasing, Linking, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, BackHandler, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Checkbox, Dialog, Icon, IconButton, List, Portal, SegmentedButtons, Switch, Text, useTheme } from 'react-native-paper';
-import { BarSpace, haptic, Header, humanError, ListGroup, hueOf, setHaptics } from './ui';
-import { byKey, MODULES } from './app';
+import Animated from 'react-native-reanimated';
+import { BackCtx, BarSpace, haptic, Header, humanError, ListGroup, hueOf, Pressable, screenEnter, setHaptics } from './ui';
+import { byKey, MODULES, PALETTES, schemeOf } from './app';
 import { setNotifications } from './notifications';
-import { isDynamicThemeSupported } from '@pchmn/expo-material3-theme';
-
-// ─── screen rate meter ─────────────────────────────────────────────────────────────────────────────────
-// Frames per second the display actually hands the app (requestAnimationFrame follows the vsync), measured while a native
-// animation runs, like the sheet does. Independent of screen recorders, which can change the rate themselves.
-function RateMeter() {
-  const [fps, setFps] = useState(0);
-  const spin = useRef(new RNAnimated.Value(0)).current;
-  useEffect(() => {
-    const loop = RNAnimated.loop(RNAnimated.timing(spin, { toValue: 1, duration: 1200, easing: RNEasing.linear, useNativeDriver: true }));
-    loop.start();
-    let n = 0, t0 = performance.now(), raf = 0, alive = true;
-    const tick = () => {
-      if (!alive) return;
-      n++;
-      const t = performance.now();
-      if (t - t0 >= 1000) { setFps(Math.round((n * 1000) / (t - t0))); n = 0; t0 = t; }
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => { alive = false; cancelAnimationFrame(raf); loop.stop(); };
-  }, [spin]);
-  return (
-    <List.Item title="Ekran hızı testi" description={fps ? `${fps} kare/sn ölçüldü` : 'ölçülüyor…'}
-      left={(p) => <List.Icon {...p} icon="speedometer" />}
-      right={() => <RNAnimated.View style={{ transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }}><Icon source="loading" size={24} /></RNAnimated.View>} />
-  );
-}
 
 // ─── settings ────────────────────────────────────────────────────────────────────────────────────────────
 // User prefs (bottom-bar modules, theme), persisted in AsyncStorage.
 
-export type Palette = 'dynamic' | 'itu' | 'custom';
 export type ThemePref = 'system' | 'light' | 'dark';
 // Home screen blocks the user can show, hide and reorder (Ayarlar › Ana ekran düzeni).
 export const HOME_BLOCKS: [key: string, title: string, icon: string][] = [
@@ -54,9 +26,9 @@ export const HOME_BLOCKS: [key: string, title: string, icon: string][] = [
   ['ders', 'Bugünün dersleri', 'school-outline'], ['duyuru', 'Son duyurular', 'bullhorn-outline'], ['yurt', 'Yurt özeti', 'bed-outline'], ['takvim', 'Akademik takvim: sıradaki tarih', 'calendar-star'],
   ['ring', 'Ring: sıradaki sefer', 'bus'], ['sinav', 'Sıradaki final', 'calendar-clock-outline'], ['devam', 'Devamsızlık özeti', 'account-check-outline'],
 ];
-export type Settings = { tabs: string[]; theme: ThemePref; notify: boolean; palette: Palette; haptics: boolean; kitty: boolean; home: string[]; shortcuts: string[] };
+export type Settings = { tabs: string[]; theme: ThemePref; notify: boolean; palette: string; haptics: boolean; kitty: boolean; kittyPalette: string; home: string[]; shortcuts: string[] };
 export const MAX_SHORTCUTS = 8;
-export const DEFAULTS: Settings = { tabs: ['home', 'ninova', 'kepler', 'food', 'notif'], theme: 'system', notify: true, palette: 'dynamic', haptics: true, kitty: false, home: ['kart', 'teslim', 'yemek'], shortcuts: [] };
+export const DEFAULTS: Settings = { tabs: ['home', 'ninova', 'kepler', 'food', 'notif'], theme: 'system', notify: true, palette: 'dynamic', haptics: true, kitty: false, kittyPalette: 'ginger', home: ['kart', 'teslim', 'yemek'], shortcuts: [] };
 export const MAX_TABS = 5; // Material 3 bottom bar limit
 const KEY = 'itu.settings';
 
@@ -65,7 +37,7 @@ const Ctx = createContext<{ settings: Settings; update: (p: Partial<Settings>) =
 export function SettingsProvider({ children }: { children: (s: Settings) => ReactNode }) {
   const [settings, setSettings] = useState<Settings | null>(null);
   useEffect(() => {
-    AsyncStorage.getItem(KEY).then((v) => { const o = v ? JSON.parse(v) : {}; setSettings({ ...DEFAULTS, ...(o.dynamicColor === false && !o.palette ? { palette: 'itu' as Palette } : {}), ...o }); }, () => setSettings(DEFAULTS));
+    AsyncStorage.getItem(KEY).then((v) => { const o = v ? JSON.parse(v) : {}; setSettings({ ...DEFAULTS, ...(o.dynamicColor === false && !o.palette ? { palette: 'itu' } : {}), ...o }); }, () => setSettings(DEFAULTS));
   }, []);
   if (!settings) return null;
   setHaptics(settings.haptics);
@@ -219,10 +191,39 @@ function Section({ title, hint, children, reset }: { title: string; hint?: strin
   );
 }
 
+// One palette: its main color with the accent as a small dot. Seeds, not generated schemes: those take too long for a whole grid.
+function Swatch({ palette: [key, title, seed, accent], on, onPress }: { palette: (typeof PALETTES)[number]; on: boolean; onPress: () => void }) {
+  const { colors: c, dark } = useTheme();
+  const own = seed ? null : schemeOf(key)[dark ? 'dark' : 'light']; // Material You: the wallpaper's real colors
+  return (
+    <Pressable onPress={onPress} style={styles.swatch} android_ripple={{ borderless: true, radius: 40 }}
+      accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={title}>
+      <View style={[styles.ring, { borderColor: on ? c.primary : 'transparent' }]}>
+        <View style={[styles.disc, { backgroundColor: seed ?? own!.primary }]}>{own && <Icon source="wallpaper" size={20} color={own.onPrimary} />}</View>
+        <View style={[styles.dot, { backgroundColor: on ? c.primary : accent ?? own!.tertiary, borderColor: c.elevation.level1 }]}>{on && <Icon source="check-bold" size={12} color={c.onPrimary} />}</View>
+      </View>
+      <Text variant="labelMedium" numberOfLines={1} style={{ color: on ? c.primary : c.onSurfaceVariant, fontWeight: on ? '700' : '500' }}>{title}</Text>
+    </Pressable>
+  );
+}
+
+const THEMES: [ThemePref, string, string][] = [['system', 'Sistem', 'theme-light-dark'], ['light', 'Açık', 'white-balance-sunny'], ['dark', 'Koyu', 'weather-night']];
+const PAGES = { look: 'Görünüm', tabs: 'Alt menü', home: 'Ana ekran', shortcuts: 'Kısayollar' };
+type Page = keyof typeof PAGES;
+
+// A short first page that fits the screen; everything with a long list opens as its own page.
 export function SettingsScreen({ onSignOut }: { onSignOut: () => void }) {
   const theme = useTheme();
   const { settings, update } = useSettings();
-  const { tabs } = settings;
+  const leave = useContext(BackCtx);
+  const [page, setPage] = useState<Page | null>(null);
+  const moved = useRef(false); // the first page arrives with the screen's own transition
+  const open = (p: Page | null) => { moved.current = true; setPage(p); };
+  useEffect(() => {
+    if (!page) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { open(null); return true; });
+    return () => sub.remove();
+  }, [page]);
   const [release, setRelease] = useState<Release | null>(null);
   const [upd, setUpd] = useState<string | null>(null);
   const check = async () => {
@@ -233,69 +234,89 @@ export function SettingsScreen({ onSignOut }: { onSignOut: () => void }) {
       setUpd(await checkOta());
     } catch (e) { setUpd(`Denetlenemedi: ${e instanceof Error ? e.message : e}`); }
   };
+  const tabs = settings.tabs.filter((k) => byKey[k]);
   const shortcuts = settings.shortcuts.filter((k) => byKey[k]);
   const home = settings.home.filter((k) => HOME_BLOCKS.some((b) => b[0] === k));
-  const mods = MODULES.filter((m) => m.key !== 'settings');
-  return (
-    <View style={styles.flex}>
-      <Header title="Ayarlar" />
-      <ScrollView>
-        <Section title="Görünüm">
+  const modules = (skip: string) => MODULES.filter((m) => m.key !== skip).map((m) => ({ key: m.key, title: m.title, icon: m.icon, color: hueOf(m.hue, theme).primary }));
+  // The cat look remembers its own color, so switching it on and off changes nothing else.
+  const slot = settings.kitty ? 'kittyPalette' : 'palette';
+  const palette = (PALETTES.find((p) => p[0] === settings[slot]) ?? PALETTES[0]);
+  const link = (p: Page, icon: string, description: string) => (
+    <List.Item key={p} title={PAGES[p]} description={description} descriptionNumberOfLines={1} onPress={() => open(p)}
+      left={(q) => <List.Icon {...q} icon={icon} color={theme.colors.primary} />} right={(q) => <List.Icon {...q} icon="chevron-right" />} />
+  );
+
+  const pages: Record<Page, () => ReactNode> = {
+    look: () => (
+      <>
+        <Section title="Tema">
           <ListGroup>
-            <SegmentedButtons key="theme" style={styles.seg} value={settings.theme} onValueChange={(v) => update({ theme: v as ThemePref })} buttons={[
-              { value: 'system', label: 'Sistem', icon: 'theme-light-dark' },
-              { value: 'light', label: 'Açık', icon: 'white-balance-sunny' },
-              { value: 'dark', label: 'Koyu', icon: 'weather-night' }]} />
-            <SegmentedButtons key="palette" style={styles.seg} value={settings.palette} onValueChange={(v) => update({ palette: v as Palette })} buttons={[
-              { value: 'dynamic', label: isDynamicThemeSupported ? 'Material You' : 'Material', icon: 'palette-outline' },
-              { value: 'itu', label: 'İTÜ', icon: 'school-outline' },
-              { value: 'custom', label: 'Özel', icon: 'leaf' }]} />
-            <List.Item key="kitty" title="Kedi modu" description="Kedi simgeleri ve zencefil renkleri (palet seçimini geçersiz kılar)" descriptionNumberOfLines={2}
-              left={(p) => <List.Icon {...p} icon="cat" />}
+            <SegmentedButtons key="theme" style={styles.seg} value={settings.theme} onValueChange={(v) => update({ theme: v as ThemePref })}
+              buttons={THEMES.map(([value, label, icon]) => ({ value, label, icon }))} />
+            <List.Item key="kitty" title="Kedi modu" description="Kedi simgeleri ve kendi rengi" left={(p) => <List.Icon {...p} icon="cat" />}
               right={() => <Switch value={settings.kitty} onValueChange={(v) => { haptic.toggle(v); update({ kitty: v }); }} />} />
-            <List.Item key="haptics" title="Dokunsal geri bildirim" description="Dokunuş, sekme, anahtar ve sonuçlarda hafif titreşim (cihazın dokunma geri bildirimi kapalıysa çalışmaz)"
-              descriptionNumberOfLines={3} left={(p) => <List.Icon {...p} icon="vibrate" />}
-              right={() => <Switch value={settings.haptics} onValueChange={(v) => { setHaptics(v); update({ haptics: v }); if (v) haptic.toggle(true); }} />} />
-            <RateMeter />
           </ListGroup>
         </Section>
-
-        <Section title="Bildirimler">
+        <Section title={settings.kitty ? 'Kedi modunun rengi' : 'Renk'} hint={settings.kitty ? 'Kedi modunu kapatınca normal rengin geri gelir.' : undefined}>
           <ListGroup>
-            <List.Item key="notify" title="Bildirim gönder" description="Yeni not, ödev, duyuru ve teslimden 1 gün önce hatırlatma"
-              descriptionNumberOfLines={3} left={(p) => <List.Icon {...p} icon="bell-ring-outline" />}
-              right={() => <Switch value={settings.notify} onValueChange={async (v) => { haptic.toggle(v); update({ notify: await setNotifications(v) }); }} />} />
+            <View key="grid" style={styles.grid} accessibilityRole="radiogroup">
+              {PALETTES.map((p) => <Swatch key={p[0]} palette={p} on={p === palette} onPress={() => update({ [slot]: p[0] })} />)}
+            </View>
           </ListGroup>
         </Section>
+      </>
+    ),
+    tabs: () => (
+      <Section title={`${tabs.length}/${MAX_TABS} seçili`} hint={'En az 2. Seçilmeyenler "Tüm hizmetler"de durur.'} reset={() => update({ tabs: DEFAULTS.tabs })}>
+        <OrderList items={modules('settings')} on={tabs} onChange={(t) => update({ tabs: t })} max={MAX_TABS} min={2} />
+      </Section>
+    ),
+    home: () => (
+      <Section title="Bloklar" hint="Açık olanlar bu sırayla görünür." reset={() => update({ home: DEFAULTS.home, shortcuts: DEFAULTS.shortcuts })}>
+        <OrderList items={HOME_BLOCKS.map(([key, title, icon]) => ({ key, title, icon }))} on={home} onChange={(h) => update({ home: h })} />
+      </Section>
+    ),
+    shortcuts: () => (
+      <Section title={`${shortcuts.length}/${MAX_SHORTCUTS} seçili`} hint="Ana ekrandaki Kısayollar bloğunda görünür.">
+        <OrderList items={modules('home')} on={shortcuts} onChange={(s) => update({ shortcuts: s })} max={MAX_SHORTCUTS} />
+      </Section>
+    ),
+  };
 
-        <Section title="Alt menü" hint={`${tabs.length}/${MAX_TABS} seçili · en az 2. Seçilmeyenler "Tüm hizmetler"de durur.`} reset={() => update({ tabs: DEFAULTS.tabs })}>
-          <OrderList items={mods.map((m) => ({ key: m.key, title: m.title, icon: m.icon, color: hueOf(m.hue, theme).primary }))}
-            on={tabs} onChange={(t) => update({ tabs: t })} max={MAX_TABS} min={2} />
-        </Section>
-
-        <Section title="Ana ekran" hint="Açık olanlar bu sırayla görünür." reset={() => update({ home: DEFAULTS.home, shortcuts: DEFAULTS.shortcuts })}>
-          <OrderList items={HOME_BLOCKS.map(([key, title, icon]) => ({ key, title, icon }))} on={home} onChange={(h) => update({ home: h })} />
-        </Section>
-
-        {home.includes('kisayol') && (
-          <Section title="Kısayollar" hint={`Kısayollar bloğundaki hizmetler (${shortcuts.length}/${MAX_SHORTCUTS}).`}>
-            <OrderList items={MODULES.filter((m) => m.key !== 'home').map((m) => ({ key: m.key, title: m.title, icon: m.icon, color: hueOf(m.hue, theme).primary }))}
-              on={shortcuts} onChange={(s) => update({ shortcuts: s })} max={MAX_SHORTCUTS} />
-          </Section>
-        )}
-
-        <Section title="Uygulama">
-          <ListGroup>
-            <List.Item key="upd" title="Güncellemeleri denetle" descriptionNumberOfLines={2}
-              description={canUpdate() ? `build ${currentBuild()}${otaLabel()}${upd ? ` · ${upd}` : ''}` : 'Expo Go içinde güncelleme yok'}
-              left={(p) => <List.Icon {...p} icon="update" />} onPress={canUpdate() ? check : undefined} />
-            <List.Item key="out" title="Çıkış yap" titleStyle={{ color: theme.colors.error }} left={(p) => <List.Icon {...p} icon="logout" color={theme.colors.error} />} onPress={onSignOut} />
-          </ListGroup>
-        </Section>
+  return (
+    <BackCtx.Provider value={page ? () => open(null) : leave}>
+      <Animated.View key={page ?? 'main'} entering={moved.current ? screenEnter(!page) : undefined} style={styles.flex}>
+        <Header title={page ? PAGES[page] : 'Ayarlar'} subtitle={page ? 'Ayarlar' : undefined} />
+        <ScrollView>
+          {page ? pages[page]() : (
+            <>
+              <ListGroup title="Kişiselleştirme">
+                {link('look', 'palette-outline', [THEMES.find((t) => t[0] === settings.theme)?.[1], palette[1], settings.kitty && 'Kedi modu'].filter(Boolean).join(' · '))}
+                {link('tabs', 'dock-bottom', tabs.map((k) => byKey[k].title).join(', '))}
+                {link('home', 'view-dashboard-outline', `${home.length} blok açık`)}
+                {home.includes('kisayol') && link('shortcuts', 'star-outline', shortcuts.length ? shortcuts.map((k) => byKey[k].title).join(', ') : 'Henüz seçilmedi')}
+              </ListGroup>
+              <ListGroup title="Bildirim ve titreşim">
+                <List.Item key="notify" title="Bildirim gönder" description="Yeni not, ödev, duyuru ve teslimden 1 gün önce hatırlatma"
+                  descriptionNumberOfLines={3} left={(p) => <List.Icon {...p} icon="bell-ring-outline" />}
+                  right={() => <Switch value={settings.notify} onValueChange={async (v) => { haptic.toggle(v); update({ notify: await setNotifications(v) }); }} />} />
+                <List.Item key="haptics" title="Dokunsal geri bildirim" description="Dokunuşlarda hafif titreşim (telefonun dokunma titreşimi de açık olmalı)"
+                  descriptionNumberOfLines={3} left={(p) => <List.Icon {...p} icon="vibrate" />}
+                  right={() => <Switch value={settings.haptics} onValueChange={(v) => { setHaptics(v); update({ haptics: v }); if (v) haptic.toggle(true); }} />} />
+              </ListGroup>
+              <ListGroup title="Uygulama">
+                <List.Item key="upd" title="Güncellemeleri denetle" descriptionNumberOfLines={2}
+                  description={canUpdate() ? `build ${currentBuild()}${otaLabel()}${upd ? ` · ${upd}` : ''}` : 'Expo Go içinde güncelleme yok'}
+                  left={(p) => <List.Icon {...p} icon="update" />} onPress={canUpdate() ? check : undefined} />
+                <List.Item key="out" title="Çıkış yap" titleStyle={{ color: theme.colors.error }} left={(p) => <List.Icon {...p} icon="logout" color={theme.colors.error} />} onPress={onSignOut} />
+              </ListGroup>
+            </>
+          )}
+          <BarSpace />
+        </ScrollView>
         <UpdateDialog release={release} onClose={() => setRelease(null)} />
-        <BarSpace />
-      </ScrollView>
-    </View>
+      </Animated.View>
+    </BackCtx.Provider>
   );
 }
 
@@ -305,4 +326,9 @@ const styles = StyleSheet.create({
   sectionHead: { flexDirection: 'row', alignItems: 'center', paddingLeft: 24, paddingRight: 8 },
   sectionTitle: { fontWeight: '600' },
   hint: { opacity: 0.7, paddingBottom: 4 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', paddingVertical: 12, paddingHorizontal: 8, rowGap: 12 },
+  swatch: { width: '25%', alignItems: 'center', gap: 4 },
+  ring: { width: 60, height: 60, borderRadius: 30, borderWidth: 3, alignItems: 'center', justifyContent: 'center' },
+  disc: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
+  dot: { position: 'absolute', right: -1, bottom: -1, width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
 });
