@@ -36,12 +36,13 @@ const HIGH_REFRESH = `
       if (best != null) window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId; preferredRefreshRate = best.refreshRate }
     } catch (e: Throwable) {}
     // Android 15+ (adaptive refresh rate): every View votes "Normal" (~60 Hz) unless it asks otherwise, only views that redraw
-    // vote, and setRequestedFrameRate on a ViewGroup does NOT reach its children. So ask on every view, again after layouts
-    // (React Native adds/removes views all the time). Seen on a HyperOS/Android 16 phone: stuck at 60 Hz without this.
+    // vote, and setRequestedFrameRate on a ViewGroup does NOT reach its children. So ask on every view, before every frame:
+    // React Native adds views all the time and its ViewGroup swallows requestLayout, so a global-layout listener never saw
+    // views mounted later (the services sheet stayed at 60 Hz). Seen on a HyperOS/Android 16 phone.
     try {
       if (Build.VERSION.SDK_INT >= 35) {
         val root = window.decorView
-        root.viewTreeObserver.addOnGlobalLayoutListener { wantHighFrameRate(root) }
+        root.viewTreeObserver.addOnPreDrawListener { wantHighFrameRate(root); true }
       }
     } catch (e: Throwable) {}
 `;
