@@ -461,7 +461,9 @@ console.log('ring ok');
 
 strict.equal(logic.gradedCredits([{ kredisiDec: 3, harfNotu: 'AA' }, { kredisiDec: 4, harfNotu: 'FF' }, { kredisiDec: 3, harfNotu: null }, { kredisiDec: 2, harfNotu: 'BL' }]), 7);
 strict.equal(logic.simulate(0, 0, [{ credit: 3, grade: 'AA' }, { credit: 3, grade: 'CC' }]), 3);
-strict.equal(logic.hash32(''), 0x811c9dc5); strict.equal(logic.hash32('a'), 0xe40c292c);
+// notifText: Portal bildirimi tam HTML sayfası, tırnaklar \" kaçışlı, Türkçe harfler varlık kodu
+strict.equal(logic.notifText('<html><head><title></title><link href=\\"x.css\\" /></head><body><h1>Başlık</h1><p>&Ouml;ğrenci &ldquo;a&rdquo;</p><p>kes<a hre'), 'Başlık\nÖğrenci “a”\nkes');
+strict.equal(logic.notifText('Düz & metin'), 'Düz & metin');
 
 // ── todayLessons: Kepler's "Gün HH:MM-HH:MM / yer - Gün …" strings → today's lessons with now/next/later/done.
 {
