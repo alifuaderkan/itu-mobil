@@ -371,10 +371,12 @@ export function webLogin(loginUrl: string, host: string): Promise<void> {
 
 async function walkLogin(loginUrl: string, host: string) {
   let p = await page(loginUrl), posted = false;
+  const saved = await SecureStore.getItemAsync(K.session), studentNo: string = saved ? JSON.parse(saved).ITUNumber ?? '' : '';
   for (let i = 0; i < 8; i++) {
-    if (new URL(p.url).host === host) return;
+    const at = new URL(p.url);
+    if (at.host === host && !/SelectIdentity/i.test(at.pathname)) return; // OBS asks which student record on its own host
     if (/girisv3.*Error\.aspx/.test(p.url)) throw new Error('ITU girişi hata verdi, tekrar dene');
-    const html = await p.res.text(), step = loginStep(html, p.url);
+    const html = await p.res.text(), step = loginStep(html, p.url, studentNo);
     if (step?.step === 'password') {
       if (posted) throw new Error('ITU girişi reddetti (şifre değişmiş olabilir)');
       // The password only ever goes to an ITU host, whatever hops led here.
@@ -384,7 +386,8 @@ async function walkLogin(loginUrl: string, host: string) {
       posted = true;
       p = await post(step.action, { ...hiddenFields(html), ctl00$ContentPlaceHolder1$tbUserName: creds.userName,
         ctl00$ContentPlaceHolder1$tbPassword: creds.password, ctl00$ContentPlaceHolder1$btnLogin: 'Giriş / Login' });
-    } else if (step?.step === 'hop') p = await page(step.url);
+    } else if (step?.step === 'unclear') throw new Error('ITU birden fazla öğrenci kaydı gösterdi, hangisinin güncel olduğu anlaşılamadı');
+    else if (step?.step === 'hop') p = await page(step.url);
     else if (step?.step === 'post') p = await post(step.action, hiddenFields(html));
     else break;
   }

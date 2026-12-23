@@ -1016,11 +1016,30 @@ export const loginTargetOk = (action: string) => {
 // ─── web login steps (girisv3) ───────────────────────────────────────────────────────────────────────────────
 // What to do with the page the SSO walk just fetched: fill the password form, follow a meta/JS redirect, post an
 // auto-submit form (only hidden inputs), or nothing (null = unknown page, give up).
-export type LoginStep = { step: 'password' | 'post'; action: string } | { step: 'hop'; url: string };
-export function loginStep(html: string, base: string): LoginStep | null {
+// Accounts with several student records (yatay geçiş, ÇAP) must first pick one: on OBS (/login/SelectIdentity, a card per
+// record + SetIdentity link) or on girisv3 (identityGuid links). Take the active record, preferring studentNo, the number the
+// official app shows. No clue which one is current → don't guess (Kampüs Kart: money could go to the old card).
+// shortcut: a link's record is the text before/in it (true on OBS; girisv3's page not seen live), revisit with a real page.
+const IDENTITY = /<a\b[^>]*?\shref\s*=\s*(["'])((?:(?!\1).)*(?:SetIdentity|identityGuid)(?:(?!\1).)*)\1[^>]*>[\s\S]*?<\/a>/gi;
+function pickIdentity(html: string, studentNo: string): string | null {
+  let from = 0;
+  const all = [...html.matchAll(IDENTITY)].map((m) => {
+    const text = cellText(html.slice(from, m.index + m[0].length)); from = m.index + m[0].length;
+    return { href: unescapeHtml(m[2]), active: /Durum\s*:?\s*akt[iıİ]f/i.test(text), mine: !!studentNo && text.includes(studentNo) };
+  }).filter((x) => !/yetkiAnahtari=(?!ogrenci\b)/i.test(x.href)); // staff roles of the same person
+  if (!all.length) return null;
+  const active = all.filter((x) => x.active);
+  return (active.find((x) => x.mine) ?? active[0] ?? all.find((x) => x.mine) ?? (all.length === 1 ? all[0] : null))?.href ?? 'unclear';
+}
+
+export type LoginStep = { step: 'password' | 'post'; action: string } | { step: 'hop'; url: string } | { step: 'unclear' };
+export function loginStep(html: string, base: string, studentNo = ''): LoginStep | null {
   const act = /<form[^>]*action="([^"]*)"/.exec(html)?.[1];
   const action = act ? new URL(unescapeHtml(act), base).href : base;
   if (/tbPassword/.test(html)) return { step: 'password', action };
+  const id = pickIdentity(html, studentNo);
+  if (id) return id === 'unclear' ? { step: id } : { step: 'hop', url: new URL(id, base).href };
+  if (/SelectIdentity/i.test(new URL(base).pathname)) return { step: 'unclear' };
   const hop = /http-equiv="refresh"[^>]*url=([^"']+)/i.exec(html) ?? /location(?:\.href)?\s*=\s*['"]([^'"]+)['"]/.exec(html);
   if (hop) return { step: 'hop', url: new URL(hop[1], base).href };
   if (act && !/type="(text|password)"/i.test(html)) return { step: 'post', action };

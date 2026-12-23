@@ -95,6 +95,7 @@ Kendi hesabımızla canlı yakalamadan çıkarılan akış. **Not: mobil `servic
 - **Mobil API:** `LoginSessionEncoded` → Token. Kullanıcı adı/şifre cihazda SecureStore'da (Android Keystore); her açılışta token sessizce yenilenir.
 - **Web siteleri (Ninova, Kepler/OBS, Kampüs Kart):** hepsi girisv3 SSO. WebView/cookie kütüphanesi gerekmedi: düz HTTP ile girisv3 formu doldurulur, native cookie jar (OkHttp ↔ `CookieManager`) oturumu taşır. Kod: `app/src/api.ts` (`webLogin`).
 - **Tuzak 2:** girisv3 gizli alanları HTML entity'li (ör. `hfAppName` = `Öğrenci&#32;…`). Çözülmeden geri gönderilirse `Error.aspx` döngüsü.
+- **Tuzak 3: birden fazla öğrenci kaydı (yatay geçiş, ÇAP).** Girişten sonra kayıt seçtiren bir sayfa çıkar; seçilmeden JWT/oturum yok. OBS'de kendi host'unda: `/login/SelectIdentity` → kart başına Seviye/Bölüm/Öğrenci No/Durum tablosu + `/login/SetIdentity?id=…&yetkiAnahtari=ogrenci&ogrNo=…` (itu-sdk ve itu-mcp'nin gerçek sayfadan notları). girisv3'te `/Login.aspx?identityGuid=…` bağlantıları (tek kaynak: kececi24/itu-ders-bot; **sayfa canlı görülmedi**, Kampüs Kart'ın bunu kullandığı tahmin). Seçim: `logic.ts` `pickIdentity`.
 
 ## 7. Kepler (OBS) notları
 `obs.itu.edu.tr/ogrenci/` → girisv3 → `GET /ogrenci/auth/jwt` (ham JWT, ~5.4 saat) → `Authorization: Bearer` ile `/api/ogrenci/*`: `DonemListesi`, `AkademikDurum/{donemId}`, `Sinif/SinifHarfNotuListesi/{donemId}`, `sinif/KayitliSinifListesi/{donemId}`, `Sinif/SinifDonemIciNotListesi/{sinifId}` (sayılar string gelir). Not giriş tarihi API'de yok.

@@ -513,6 +513,25 @@ strict.equal(logic.notifText('Düz & metin'), 'Düz & metin');
   strict.deepEqual(logic.loginStep('<form action="https://ninova.itu.edu.tr/cb"><input type="hidden" name="a" value="1"></form>', base), { step: 'post', action: 'https://ninova.itu.edu.tr/cb' });
   strict.equal(logic.loginStep('<form action="/s"><input type="text" name="q"></form>', base), null); // a form that needs typing is not auto-posted
   strict.equal(logic.loginStep('<p>hello</p>', base), null);
+  // Several student records (yatay geçiş, ÇAP): the active one is opened, never a staff role, never a guess.
+  const obs = 'https://obs.itu.edu.tr/login/SelectIdentity?returnURL=%2Fogrenci%2F';
+  const card = (no, durum, key = 'ogrenci') => `<div class="card identity-card" data-key="${key}"><table><tr><th>B&#xF6;l&#xFC;m:</th><td>Deneme</td></tr>
+    <tr><th>Öğrenci No:</th><td>${no}</td></tr><tr><th>Durum:</th><td>${durum}</td></tr></table>
+    <a class="stretched-link" data-select-identity="u${no}" href="/login/SetIdentity?id=u${no}&amp;returnURL=%2Fogrenci%2F&amp;yetkiAnahtari=${key}&amp;ogrNo=${no}"><i></i></a></div>`;
+  const cards = (...c) => `<title>OBS - Kimlik Seçim</title><script>location.href = '/x'</script><form action="/dil"></form>${c.join('')}`;
+  const went = (html, no) => { const s = logic.loginStep(html, obs, no); return s.url ? new URL(s.url).searchParams.get('ogrNo') : s.step; };
+  const [old, now] = [card('010000001', 'Yatay Ge&#xE7;i&#x15F;'), card('020000002', 'Aktif')];
+  strict.equal(logic.loginStep(cards(old, now), obs).url, 'https://obs.itu.edu.tr/login/SetIdentity?id=u020000002&returnURL=%2Fogrenci%2F&yetkiAnahtari=ogrenci&ogrNo=020000002');
+  strict.equal(went(cards(now, old)), '020000002');
+  strict.equal(went(cards(old, now), '010000001'), '020000002'); // the app may still know the old number: active wins
+  strict.equal(went(cards(now, card('030000003', 'AKTİF')), '030000003'), '030000003'); // ÇAP: two active
+  strict.equal(went(cards(card('040000004', 'Aktif', 'personel'), old, now)), '020000002');
+  strict.equal(went(cards(old)), '010000001');
+  strict.equal(went(cards(old, card('050000005', 'Mezun'))), 'unclear');
+  strict.equal(went('<p>tasarım değişti</p>'), 'unclear');
+  const guid = (id, t) => `<a href='/Login.aspx?identityGuid=${id}&amp;s=1'>${t}</a>`;
+  strict.deepEqual(logic.loginStep(`<form action="./x">${guid('a', '010000001')}${guid('b', '020000002')}</form>`, base, '020000002'), { step: 'hop', url: 'https://girisv3.itu.edu.tr/Login.aspx?identityGuid=b&s=1' });
+  strict.deepEqual(logic.loginStep(guid('a', 'Bir') + guid('b', 'İki'), base, '020000002'), { step: 'unclear' });
   strict.equal(logic.izinIso('5.1.2026'), '2026-01-05');
   strict.equal(logic.izinIso('25.12.2026'), '2026-12-25');
   const d = logic.izinDates('End', '5.1.2026');
@@ -662,6 +681,27 @@ strict.equal(logic.notifText('Düz & metin'), 'Düz & metin');
   const r = await Promise.all([api.searchCourses('BLG100'), ...Array.from({ length: 15 }, () => api.unlocks('BLG 100'))]);
   strict.equal(hits.length, 1); strict.equal(r[1].length, 10999);
   strict.ok(store.get('ituhelper:courses.psv').length < 2 ** 21);
+
+  // Two student records: Kepler (picked on OBS itself) and Kampüs Kart (picked on girisv3) both end up logged in, as the active one.
+  secure.set('itu.creds', '{"userName":"a","password":"b"}'); secure.set('itu.session', '{"ITUNumber":"020000002"}');
+  const SSO = 'https://girisv3.itu.edu.tr/', OBS = 'https://obs.itu.edu.tr/', KART = 'https://kampuskart.itu.edu.tr/';
+  const rec = (href, no, durum) => `<table><tr><th>Öğrenci No:</th><td>${no}</td></tr><tr><th>Durum:</th><td>${durum}</td></tr></table><a href="${href}${no}">Seç</a>`;
+  const recs = (href) => rec(href, '010000001', 'Yatay Geçiş') + rec(href, '020000002', 'Aktif');
+  const form = { url: `${SSO}Login.aspx`, body: '<form action="./Login.aspx"><input name="tbPassword" type="password"></form>' };
+  const server = (as = '', sso = false) => (u, i) => {
+    if (u === `${OBS}ogrenci/auth/jwt`) return { body: as ? 'a.b.c' : '<html>' };
+    if (u.startsWith(`${OBS}api/`)) return { body: '{"ogrenciProgramBilgiListesi":[]}' };
+    if (u.includes('SetIdentity?no=')) { as = u.slice(-9); return { url: `${OBS}ogrenci/`, body: '' }; }
+    if (u.includes('identityGuid=')) { as = u.slice(-9); return { url: KART, body: '' }; }
+    if (u === KART) return as ? { body: `KART NO ${as}</span><form id="FORM_PARA_YUKLEME"><input type="hidden" name="__RequestVerificationToken" value="t"></form>` } : { url: `${KART}User/Login`, body: '' };
+    if (i?.method === 'POST') sso = true; else if (!sso) return form;
+    return hits.some((h) => h.startsWith(KART)) ? { url: `${SSO}SelectIdentity.aspx`, body: recs('/Login.aspx?identityGuid=') } : { url: `${OBS}login/SelectIdentity`, body: recs('/login/SetIdentity?no=') };
+  };
+  api.resetKepler(); hits = []; reply = server();
+  strict.deepEqual(await api.kepler.programlar(), []);
+  strict.deepEqual(hits.filter((h) => /Identity\?/.test(h)), [`${OBS}login/SetIdentity?no=020000002`]);
+  hits = []; reply = server();
+  strict.equal((await api.kartHome()).cardNo, '020000002');
 
   // Sign out while the start-up login is still running: the old session must not come back.
   secure.set('itu.creds', '{"userName":"a","password":"b"}'); secure.set('itu.session', '{"Token":"old"}');
